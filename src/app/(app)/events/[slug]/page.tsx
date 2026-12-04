@@ -80,7 +80,7 @@ export default async function EventPage({ params }: PageProps<"/events/[slug]">)
               {canList ? "If you've got a spare, you'd be the first." : "Listings for this event aren't open on ResTix."}
             </EmptyState>
           ) : (
-            <ul className="flex flex-col gap-4">
+            <ul className="rise-list grid gap-5 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
               {items.map((l) => (
                 <li key={l.id}>
                   <TicketCard
@@ -88,7 +88,7 @@ export default async function EventPage({ params }: PageProps<"/events/[slug]">)
                     status={displayStatus(l)}
                     href={`/listings/${l.id}`}
                     showEvent={false}
-                    aside={l.sellerId === viewer.id ? undefined : <SaveButton listingId={l.id} saved={Boolean(l.saved)} />}
+                    save={l.sellerId === viewer.id ? undefined : <SaveButton listingId={l.id} saved={Boolean(l.saved)} />}
                   />
                 </li>
               ))}

@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
+import { Confetti } from "@/components/confetti";
+import { NumberRoll } from "@/components/ui/number-roll";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDays, Clock, Flame, Lock, MapPin, Sparkles } from "lucide-react";
+import { BadgeCheck, CalendarDays, CheckCircle2, Clock, Flame, Lock, MapPin, Sparkles, Zap } from "lucide-react";
 import { requireBrowser } from "@/server/auth/viewer";
 import { displayStatus, getListing, moreFromEvent, sellerStats } from "@/server/listings";
 import { TicketCard } from "@/components/ticket-card";
 import { myInquiryFor } from "@/server/inquiries";
 import { FORMAT_LABEL, HANDOVER_LABEL, STATUS_LABEL, sellerCan, type TicketFormat } from "@/lib/listing-rules";
 import { dealFor, REF_LABEL } from "@/lib/deal";
-import { formatDateTime, formatLongDate, relativeTime } from "@/lib/format";
+import { formatMonthYear, formatDateTime, formatLongDate, relativeTime } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { bandStyle } from "@/lib/tint";
 import { ContactForm, OwnerActions, ReportForm } from "./listing-panels";
@@ -77,6 +79,11 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
         {status === "active" && (
           <div className="flex flex-none items-center gap-2">
           {!mine && <SaveButton listingId={listing.id} saved={Boolean(listing.saved)} label />}
+          {/* Owners get their two most-used moves up top instead of below the fold. */}
+          {mine && sellerCan("edit", status) && (
+            <ButtonLink href={`/listings/${listing.id}/edit#askingPrice`} variant="secondary" size="sm">Change price</ButtonLink>
+          )}
+          {mine && <ButtonLink href="#manage" variant="secondary" size="sm">Manage</ButtonLink>}
           <ShareButton
             path={`/e/${listing.eventSlug}`}
             title={`${listing.eventName} on ResTix`}
@@ -87,11 +94,15 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
       </div>
 
       {saved && mine && (
-        <Notice tone="success" className="mb-5" title={saved}>
-          <Link href={`/sell?from=${listing.id}`} className="font-medium underline">List another like this</Link>
-          {" · "}
-          <Link href="/selling" className="font-medium underline">See all my listings</Link>
-        </Notice>
+        <div className="pop relative mb-5">
+          {/* Going live is the moment worth a little party; drafts and edits just get the note. */}
+          {sp.saved === "publish" && <Confetti />}
+          <Notice tone="success" title={saved}>
+            <Link href={`/sell?from=${listing.id}`} className="font-medium underline">List another like this</Link>
+            {" · "}
+            <Link href="/selling" className="font-medium underline">See all my listings</Link>
+          </Notice>
+        </div>
       )}
 
       {/* The object header is the ticket itself: body, perforation, stub. */}
@@ -119,10 +130,10 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
         </div>
         <div className="flex items-center justify-between gap-6 border-t-2 border-dashed border-[color-mix(in_oklab,var(--band-ink)_30%,transparent)] bg-[var(--band-strong)] px-5 py-4 sm:w-64 sm:flex-col sm:items-end sm:justify-center sm:border-t-0 sm:border-l-2 sm:px-7 sm:py-6">
           <div className="sm:text-right">
-            <p className={`num font-display text-4xl leading-none font-extrabold ${deal.tier ? PRICE_TONE[deal.tier] : ""}`}>{formatPaise(listing.askingPricePaise)}</p>
+            <p className={`num font-display text-4xl leading-none font-extrabold ${deal.tier ? PRICE_TONE[deal.tier] : ""}`}><NumberRoll rollIn text={formatPaise(listing.askingPricePaise)} /></p>
             <p className="mt-1.5 text-[13px] text-[var(--band-ink)]">
               {listing.quantity > 1 ? "per ticket" : "asking"}
-              {listing.priceNegotiable ? " · open to offers" : ""}
+              {listing.priceNegotiable ? " · open to offers" : " · fixed price"}
             </p>
           </div>
           <div className="flex flex-col items-end gap-1 text-right text-[13px] text-[var(--band-ink)]">
@@ -186,23 +197,34 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
         <aside className="flex flex-col gap-6">
           <Panel className="p-5 sm:p-6">
             <h2 className="text-[17px] font-semibold">{mine ? "Your listing" : "Seller"}</h2>
-            <div className="mt-3 flex items-center gap-3">
-              <span aria-hidden className="flex size-10 items-center justify-center rounded-full bg-[var(--band-strong)] font-semibold" style={style}>
+            <div className="mt-3 flex items-start gap-3">
+              <span aria-hidden className="flex size-11 flex-none items-center justify-center rounded-full bg-[var(--band-strong)] text-[17px] font-semibold text-[var(--band-ink)]" style={style}>
                 {listing.sellerName.slice(0, 1).toUpperCase()}
               </span>
-              <div className="min-w-0">
-                <p className="truncate font-medium">{listing.sellerName}</p>
-                <p className="text-[13px] text-muted">
-                  on ResTix since {formatLongDate(listing.sellerMemberSince)} · {listing.sellerActiveListings} live {listing.sellerActiveListings === 1 ? "listing" : "listings"}
-                </p>
-                <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] font-medium text-positive-ink">
-                  {stats.handovers > 0 && <span>✓ {stats.handovers} {stats.handovers === 1 ? "handover" : "handovers"} done</span>}
-                  {stats.medianReplyMinutes !== null && <span>⚡ {replyTime(stats.medianReplyMinutes)}</span>}
-                  {stats.handovers === 0 && stats.medianReplyMinutes === null && <span className="font-normal text-muted">New on ResTix</span>}
+              <div className="min-w-0 flex-1 pt-0.5">
+                <p className="truncate text-[16px] font-semibold leading-tight">{listing.sellerName}</p>
+                <p className="mt-1 text-[13px] text-muted">
+                  <span className="whitespace-nowrap">Joined {formatMonthYear(listing.sellerMemberSince)}</span>
+                  {" · "}
+                  <span className="whitespace-nowrap">{listing.sellerActiveListings} live {listing.sellerActiveListings === 1 ? "listing" : "listings"}</span>
                 </p>
               </div>
             </div>
-            {listing.sellerVerified && <div className="mt-3"><VerifiedEmail /></div>}
+            {/* Track record and the verified email, as one row of facts under the name. */}
+            <p className="mt-3 flex flex-wrap items-center gap-1.5 text-[12.5px] font-medium">
+              {listing.sellerVerified && (
+                <span className="inline-flex h-7 items-center gap-1 rounded-full bg-positive-soft px-2.5 text-positive-ink"><BadgeCheck className="size-3.5" aria-hidden /> College email verified</span>
+              )}
+              {stats.handovers > 0 && (
+                <span className="inline-flex h-7 items-center gap-1 rounded-full bg-positive-soft px-2.5 text-positive-ink"><CheckCircle2 className="size-3.5" aria-hidden /> {stats.handovers} {stats.handovers === 1 ? "handover" : "handovers"} done</span>
+              )}
+              {stats.medianReplyMinutes !== null && (
+                <span className="inline-flex h-7 items-center gap-1 rounded-full bg-raised px-2.5 text-ink"><Zap className="size-3.5" aria-hidden /> {replyTime(stats.medianReplyMinutes)}</span>
+              )}
+              {stats.handovers === 0 && stats.medianReplyMinutes === null && (
+                <span className="inline-flex h-7 items-center rounded-full bg-raised px-2.5 font-normal text-muted">New on ResTix</span>
+              )}
+            </p>
 
             <div className="mt-5 border-t border-rule pt-5">
               {mine ? (
@@ -216,7 +238,9 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
                   {(status === "sold" || status === "unavailable" || status === "expired") && (
                     <ButtonLink href={`/sell?from=${listing.id}`} variant="primary">List it again</ButtonLink>
                   )}
-                  <OwnerActions listingId={listing.id} version={listing.version} status={status} />
+                  <div id="manage" className="scroll-mt-20">
+                    <OwnerActions listingId={listing.id} version={listing.version} status={status} />
+                  </div>
                   <p className="flex gap-2 text-[13px] text-muted">
                     <Lock className="mt-0.5 size-4 flex-none" aria-hidden />
                     Your number stays private. A buyer only gets your WhatsApp after you accept their request.
@@ -275,7 +299,7 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
             <h2 id="more-heading" className="font-display text-2xl font-bold tracking-[-0.02em]">More for {listing.eventName}</h2>
             <Link href={`/events/${listing.eventSlug}`} className="text-sm text-muted underline-offset-4 hover:text-ink hover:underline">See all</Link>
           </div>
-          <ul className="flex flex-col gap-5">
+          <ul className="rise-list grid gap-5 md:grid-cols-2">
             {more.map((l) => (
               <li key={l.id}>
                 <TicketCard listing={l} href={`/listings/${l.id}`} showEvent={false} />

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { NumberRoll } from "./number-roll";
 
 /** A count that filters the list below it. The selected one is filled with the accent. */
 export function CountTile({ href, label, count, selected, className = "" }: { href: string; label: string; count: number; selected: boolean; className?: string }) {
@@ -11,7 +12,7 @@ export function CountTile({ href, label, count, selected, className = "" }: { hr
       } ${className}`}
     >
       <span className={`text-[13px] ${selected ? "text-white" : "text-muted"}`}>{label}</span>
-      <span className="num text-2xl leading-none font-bold tracking-[-0.02em]">{count.toLocaleString("en-IN")}</span>
+      <span className="num text-2xl leading-none font-bold tracking-[-0.02em]"><NumberRoll rollIn text={count.toLocaleString("en-IN")} /></span>
     </Link>
   );
 }

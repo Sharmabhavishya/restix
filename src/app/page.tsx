@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, BadgeCheck, Check, Flag, Lock, MessageCircle } from "lucide-react";
+import { ArrowRight, BadgeCheck, Flag, Lock } from "lucide-react";
 import { getViewer } from "@/server/auth/viewer";
 import { publicUpcomingEvents } from "@/server/events";
 import { env } from "@/server/env";
 import { formatPaise } from "@/lib/money";
-import { formatDate, formatTime } from "@/lib/format";
+import { formatDate, formatTime, TIME_ZONE } from "@/lib/format";
 import { bandStyle } from "@/lib/tint";
 import type { TicketFormat } from "@/lib/listing-rules";
 import { PublicHeader } from "@/components/shell/public-header";
@@ -14,11 +14,13 @@ import { ButtonLink } from "@/components/ui/button";
 import { Notice } from "@/components/ui/bits";
 import { TrackView } from "@/components/track";
 import { SiteFooter } from "@/components/site-footer";
-import { BAND_PHOTOS, CLIPS, MOMENT_PHOTO } from "@/components/landing-photos";
+import { CLIPS, MOMENT_PHOTO } from "@/components/landing-photos";
 import { LoopVideo } from "@/components/loop-video";
 import { TicketCard, type TicketData } from "@/components/ticket-card";
+import { NumberRoll } from "@/components/ui/number-roll";
 import { MotionRoot } from "@/components/motion-root";
 import { FormatShowcase } from "@/components/format-showcase";
+import { HowItWorks } from "@/components/how-it-works";
 
 // The tape strip under the hero: the rules, said the way people say them.
 const TAPE = ["spare ticket? sorted", "your number stays private", "₹0 fees. no cap.", "verified college emails only", "no group-chat spam", "wristbands · QR · paper · passes", "check it before you pay", "report anything sus"];
@@ -133,7 +135,7 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
       )}
 
       {/* Hero: the line, and a real night on stage carrying the live exchange. */}
-      <section className="mx-auto grid max-w-[1200px] grid-cols-[minmax(0,1fr)] items-center gap-10 px-4 pt-8 pb-20 sm:px-6 md:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] md:pt-14 md:pb-28">
+      <section className="mx-auto grid max-w-[1200px] grid-cols-[minmax(0,1fr)] items-center gap-10 px-4 pt-8 pb-14 sm:px-6 md:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] md:pt-14 md:pb-28">
         <div>
           <h1 className="font-display text-[clamp(3rem,7vw,6.25rem)] leading-[0.88] font-extrabold tracking-[-0.045em]">
             <span className="hero-line" style={{ "--i": 0 } as React.CSSProperties}>spare ticket?</span>
@@ -141,72 +143,85 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
             <span className="hero-line text-accent-strong" style={{ "--i": 1 } as React.CSSProperties}>sorted.</span>
           </h1>
           <p className="mt-7 max-w-[40ch] text-lg leading-relaxed text-ink-soft">
-            Sell the ticket you can&apos;t use without spamming every group chat. Your number stays private until you accept a buyer. Then you both get one tap to WhatsApp, and the deal&apos;s on.
+            Sell the ticket you can&apos;t use, no group-chat spam. Your number stays hidden till you say yes.
           </p>
-          <div className="mt-8 flex flex-wrap items-center gap-3">
+          {/* Phones: one full-width main button, then two equal ones under it, so nothing hangs off to one side. */}
+          <div className="hero-cta mt-8 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
             {cta}
-            <Link href="#how" className="rounded-[var(--radius-control)] px-3 py-3 text-[15px] font-medium underline-offset-4 hover:underline">
-              how it works
-            </Link>
-            {/* Signed out, this goes through sign-in first and lands on the request form. */}
-            <Link href="/events#suggest" className="rounded-[var(--radius-control)] px-3 py-3 text-[15px] font-medium text-accent-strong underline-offset-4 hover:underline">
-              event missing? request it
-            </Link>
+            <div className="grid grid-cols-2 gap-2.5 sm:flex sm:gap-3">
+              <Link href="#how" className="inline-flex h-12 items-center justify-center rounded-[var(--radius-control)] border border-control bg-surface px-4 text-[15px] font-medium transition-[border-color,transform] hover:border-control-hover active:scale-[0.98]">
+                How it works
+              </Link>
+              {/* Signed out, this goes through sign-in first and lands on the request form. */}
+              <Link href="/events#suggest" className="inline-flex h-12 items-center justify-center rounded-[var(--radius-control)] border border-control bg-surface px-4 text-[15px] font-medium text-accent-strong transition-[border-color,transform] hover:border-control-hover active:scale-[0.98]">
+                Add an event
+              </Link>
+            </div>
           </div>
-          <p className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
-            <span className="flex items-center gap-1.5"><Lock className="size-4 text-positive" aria-hidden />Number hidden until you say yes</span>
-            <span className="flex items-center gap-1.5"><BadgeCheck className="size-4 text-positive" aria-hidden />Verified college emails only</span>
-            <span className="flex items-center gap-1.5"><Check className="size-4 text-positive" aria-hidden />Free, never touches your money</span>
-          </p>
         </div>
 
         <div className="relative md:-mr-[max(0px,calc((100vw-1200px)/2+24px))]">
-          <div className="relative overflow-hidden rounded-[36px] bg-accent py-8 pr-6 pl-6 sm:py-10 sm:pl-10 md:rounded-r-none md:pr-[max(24px,calc((100vw-1200px)/2+24px))]">
+          <div className="relative overflow-hidden rounded-[30px] bg-accent px-3 py-5 sm:rounded-[36px] sm:py-10 sm:pr-6 sm:pl-10 md:rounded-r-none md:pr-[max(24px,calc((100vw-1200px)/2+24px))]">
             <LoopVideo priority src={CLIPS.stageLights.src} poster={CLIPS.stageLights.poster} className="absolute inset-0" />
             {/* A wash of the accent keeps the panel ours, whatever colour the stage was. */}
             <span aria-hidden className="absolute inset-0 bg-accent opacity-35 mix-blend-multiply" />
-            <div data-ui className="relative rounded-[20px] bg-surface p-5 shadow-[0_24px_60px_-28px_rgba(56,10,30,0.7)]">
-              <span className="sticker absolute -top-4 -right-3 z-10 rounded-full bg-sticker px-3.5 py-1.5 text-sm font-bold whitespace-nowrap text-sticker-ink sm:-right-5">
+            <div data-ui className="relative rounded-[20px] bg-surface p-4 shadow-[0_24px_60px_-28px_rgba(56,10,30,0.7)] sm:p-5">
+              <span className="sticker absolute -right-2 -bottom-4 z-10 rounded-full bg-sticker px-3.5 py-1.5 text-sm font-bold whitespace-nowrap text-sticker-ink sm:-right-5">
                 free. no cap.
               </span>
-              <div className="flex items-baseline justify-between gap-4">
-                <h2 className="flex items-center gap-2 text-base font-semibold">
+              <div className="flex items-end justify-between gap-4">
+                <h2 className="flex items-center gap-2 text-[15px] font-semibold">
                   <span aria-hidden className="live-dot size-2 rounded-full bg-positive" />
                   On the exchange right now
                 </h2>
-                <span className="num text-[13px] text-muted">
-                  {totalTickets} {totalTickets === 1 ? "ticket" : "tickets"} live
-                </span>
+                <p className="text-right leading-none">
+                  <span className="num block font-display text-[28px] font-extrabold tracking-[-0.03em]"><NumberRoll rollIn text={String(totalTickets)} /></span>
+                  <span className="text-[11px] text-muted">{totalTickets === 1 ? "ticket" : "tickets"} live</span>
+                </p>
               </div>
               {events.length === 0 ? (
                 <p className="mt-6 mb-2 text-sm text-muted">
                   no upcoming events listed yet. when the next one is announced, it shows up here.
                 </p>
               ) : (
-                <ul className="mt-4 flex flex-col gap-2">
-                  {events.slice(0, 5).map((e) => (
-                    <li key={e.id} style={bandStyle(e.id) as React.CSSProperties} className="flex overflow-hidden rounded-[10px]">
-                      <div className="min-w-0 flex-1 bg-[var(--band)] px-3 py-2.5">
-                        <p className="flex items-center gap-2 truncate text-sm font-semibold">
-                          <span className="truncate">{e.name}</span>
-                          {e.isFixture && <span className="flex-none rounded-full bg-notice-soft px-1.5 text-[11px] font-medium text-notice-ink">sample</span>}
-                        </p>
-                        <p className="truncate text-[12px] text-[var(--band-ink)]">
-                          {formatDate(e.startsAt)} · {formatTime(e.startsAt)}{e.venue ? ` · ${e.venue}` : ""}
-                        </p>
-                      </div>
-                      <div className="flex min-w-28 flex-none flex-col items-end justify-center border-l-2 border-dashed border-[color-mix(in_oklab,var(--band-ink)_28%,transparent)] bg-[var(--band-strong)] px-3 py-2 text-right">
-                        {e.availableTickets > 0 ? (
-                          <>
-                            <span className="num text-sm font-semibold whitespace-nowrap">from {formatPaise(e.lowestPricePaise!)}</span>
-                            <span className="text-[11px] text-[var(--band-ink)]">{e.availableTickets} up</span>
-                          </>
-                        ) : (
-                          <span className="text-[12px] text-[var(--band-ink)]">none yet</span>
-                        )}
-                      </div>
-                    </li>
-                  ))}
+                <ul className="rise-list mt-4 flex flex-col gap-2.5">
+                  {events.slice(0, 5).map((e) => {
+                    const [wd, day, mon] = landingDate(e.startsAt);
+                    return (
+                      <li key={e.id}>
+                        {/* Each row is a small ticket: date block, the event, and a stub with the live price. */}
+                        <Link
+                          href={`/events/${e.slug}`}
+                          style={bandStyle(e.id) as React.CSSProperties}
+                          className="mini-tix group flex items-stretch overflow-hidden rounded-[14px] bg-[var(--band)] transition-transform duration-300 ease-[var(--ease-out-expo)] active:scale-[0.98] motion-safe:hover:-translate-y-0.5"
+                        >
+                          <span aria-hidden className="m-2 mr-0 flex w-11 flex-none flex-col items-center justify-center rounded-[10px] bg-[var(--band-strong)] py-1 leading-none text-[var(--band-ink)]">
+                            <span className="num font-display text-[19px] font-extrabold tracking-[-0.03em] text-ink">{day}</span>
+                            <span className="mt-0.5 text-[10px] font-bold">{mon}</span>
+                            <span className="text-[9.5px] opacity-80">{wd}</span>
+                          </span>
+                          <span className="flex min-w-0 flex-1 flex-col justify-center px-3 py-2.5">
+                            <span className="line-clamp-2 text-[14px] leading-snug font-semibold">{e.name}</span>
+                            <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-[var(--band-ink)]">
+                              {e.isFixture && <span className="flex-none rounded-full bg-notice-soft px-1.5 text-[10.5px] font-medium text-notice-ink">sample</span>}
+                              <span className="truncate"><span className="sr-only">{formatDate(e.startsAt)}, </span>{formatTime(e.startsAt)}{e.venue ? ` · ${e.venue}` : ""}</span>
+                            </span>
+                          </span>
+                          <span className="relative flex w-[5.6rem] flex-none flex-col items-end justify-center bg-[var(--band-strong)] px-3 py-2 text-right before:absolute before:top-2 before:bottom-2 before:left-0 before:border-l-2 before:border-dotted before:border-[color-mix(in_oklab,var(--band-ink)_35%,transparent)]">
+                            {e.availableTickets > 0 ? (
+                              <>
+                                <span className="text-[10.5px] text-[var(--band-ink)]">from</span>
+                                <span className="num text-[16px] leading-tight font-bold whitespace-nowrap"><NumberRoll rollIn text={formatPaise(e.lowestPricePaise!)} /></span>
+                                <span className="text-[10.5px] text-[var(--band-ink)]">{e.availableTickets} up</span>
+                              </>
+                            ) : (
+                              <span className="text-[12px] text-[var(--band-ink)]">none yet</span>
+                            )}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
               <p className="mt-4 text-[12px] text-muted">Live counts. Seller names and details are only visible once you sign in.</p>
@@ -231,47 +246,26 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
         </div>
       </div>
 
-      {/* The world it's for: real nights, laid end to end. */}
-      <section aria-labelledby="fest-heading" className="mx-auto max-w-[1200px] px-4 pt-24 pb-20 sm:px-6 md:pt-32 md:pb-28">
-        <div className="grid gap-5 md:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] md:items-end">
-          <h2 id="fest-heading" data-reveal className={H2}>every night starts with a ticket.</h2>
-          <p data-reveal style={{ "--i": 1 } as React.CSSProperties} className="max-w-[42ch] text-lg leading-relaxed text-ink-soft">
-            Plans change, exams move, friends bail. The ticket you can&apos;t use is the one someone else is hunting for.
-          </p>
-        </div>
-        <div className="mt-12 grid grid-cols-2 gap-[6px] md:flex">
-          {BAND_PHOTOS.map((p, i) => {
-            const shape = i === 0 ? "md:rounded-l-[32px]" : i === BAND_PHOTOS.length - 1 ? "md:rounded-r-[32px]" : "";
-            return (
-              <div
-                key={p.alt}
-                data-reveal
-                style={{ "--i": i } as React.CSSProperties}
-                className={`group/photo relative aspect-[3/4] min-w-0 overflow-hidden rounded-[18px] bg-raised md:aspect-auto md:h-[clamp(340px,36vw,500px)] md:rounded-none ${shape} ${i === 0 ? "md:flex-[5]" : "md:flex-[3]"}`}
-              >
-                <Image
-                  src={p.src}
-                  alt={p.alt}
-                  placeholder="blur"
-                  sizes={i === 0 ? "(min-width: 768px) 36vw, 50vw" : "(min-width: 768px) 22vw, 50vw"}
-                  className="size-full object-cover transition-transform duration-1000 ease-[var(--ease-out-expo)] motion-safe:group-hover/photo:scale-[1.06]"
-                  style={{ objectPosition: p.focus, transformOrigin: "100% 100%" }}
-                />
-              </div>
-            );
-          })}
+      {/* How it works first: the clearest argument is watching it happen. */}
+      <section id="how" aria-labelledby="how-heading" className="bg-[#0e0e10] py-16 text-white md:py-28">
+        <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
+          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+            <h2 id="how-heading" data-reveal className={H2}>how it works</h2>
+            <p data-reveal style={{ "--i": 1 } as React.CSSProperties} className="max-w-[34ch] text-[17px] text-white/70">Four moves, about a minute. No middleman, no fees.</p>
+          </div>
+          <HowItWorks />
         </div>
       </section>
 
-      {/* Every kind of ticket gets its own shape. */}
-      <section aria-labelledby="kinds-heading" className="relative overflow-hidden bg-accent-soft py-24 md:py-32">
-        <div className="mx-auto grid max-w-[1200px] grid-cols-[minmax(0,1fr)] gap-12 px-4 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center">
+      {/* Every kind of ticket carries its own mark. */}
+      <section aria-labelledby="kinds-heading" className="relative overflow-hidden bg-accent-soft py-16 md:py-28">
+        <div className="mx-auto grid max-w-[1200px] grid-cols-[minmax(0,1fr)] gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-14">
           <div>
             <h2 id="kinds-heading" data-reveal className={H2}>wristband, QR, paper, whatever.</h2>
-            <p data-reveal style={{ "--i": 1 } as React.CSSProperties} className="mt-5 max-w-[40ch] text-lg leading-relaxed text-ink-soft">
-              Every kind of ticket looks like itself on ResTix, so you know what you&apos;re getting at a glance. Prices go green when they&apos;re under face value, and the real steals get a sticker.
+            <p data-reveal style={{ "--i": 1 } as React.CSSProperties} className="mt-5 max-w-[38ch] text-lg leading-relaxed text-ink-soft">
+              Each kind carries its own mark, prices go green under face value, and real steals get a badge.
             </p>
-            <p data-reveal style={{ "--i": 2 } as React.CSSProperties} className="mt-6 text-[13px] text-muted">Examples, not real listings.</p>
+            <p data-reveal style={{ "--i": 2 } as React.CSSProperties} className="mt-4 text-[13px] text-muted">Examples, not real listings.</p>
           </div>
           <FormatShowcase
             items={EXAMPLES.map((e, i) => ({
@@ -279,73 +273,38 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
               label: FORMAT_NOTES[e.format][0],
               note: FORMAT_NOTES[e.format][1],
               ticket: <TicketCard listing={example(e, i)} />,
+              tint: bandStyle(example(e, i).eventId) as React.CSSProperties,
             }))}
           />
         </div>
       </section>
 
-      {/* How it works: four moves, each with the bit of the app you'll actually see. */}
-      <section id="how" aria-labelledby="how-heading" className="bg-[#0e0e10] py-24 text-white md:py-32">
-        <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
-          <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-            <h2 id="how-heading" data-reveal className={H2}>how it works</h2>
-            <p data-reveal style={{ "--i": 1 } as React.CSSProperties} className="max-w-[36ch] text-[17px] text-white/70">Four moves. No middleman, no fees, no strangers from the internet.</p>
-          </div>
-          <ol className="mt-14 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {STEPS.map((step, i) => (
-              <li
-                key={step.title}
-                data-reveal
-                style={{ "--i": i } as React.CSSProperties}
-                className="group/step flex flex-col gap-6 rounded-[24px] border border-white/10 bg-white/[0.04] p-6 transition-[background-color,border-color,transform] duration-300 ease-[var(--ease-out-expo)] hover:border-white/25 hover:bg-white/[0.07] motion-safe:hover:-translate-y-1.5"
-              >
-                <div className="flex items-start justify-between">
-                  <span aria-hidden className="font-display text-[5.5rem] leading-[0.8] font-extrabold tracking-[-0.06em] text-transparent [-webkit-text-stroke:1.5px_rgb(255_255_255/0.35)] transition-colors duration-300 group-hover/step:[-webkit-text-stroke-color:var(--step)]" style={{ "--step": step.color } as React.CSSProperties}>
-                    {i + 1}
-                  </span>
-                  <span aria-hidden className="mt-2 size-3 rounded-full" style={{ background: step.color }} />
-                </div>
-                <div>
-                  <h3 className="font-display text-[1.65rem] leading-[1.05] font-bold tracking-[-0.02em]">{step.title}</h3>
-                  <p className="mt-2 text-[15px] leading-relaxed text-white/70">{step.body}</p>
-                </div>
-                <div aria-hidden className="mt-auto rounded-[16px] bg-white p-3 text-[13px] text-[#111827] shadow-[0_20px_40px_-24px_rgba(0,0,0,0.8)] transition-transform duration-500 ease-[var(--ease-out-expo)] motion-safe:group-hover/step:-rotate-2">
-                  {step.vignette}
-                </div>
-              </li>
-            ))}
-          </ol>
+      {/* Safe by default: four promises, one quiet grid, every tile built the same way. */}
+      <section aria-labelledby="safe-heading" className="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 md:py-28">
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+          <h2 id="safe-heading" data-reveal className={H2}>no randoms. no screenshots.</h2>
+          <p data-reveal style={{ "--i": 1 } as React.CSSProperties} className="max-w-[34ch] text-[17px] text-ink-soft">What keeps it safe, without you having to think about it.</p>
         </div>
-      </section>
-
-      {/* What keeps it safe: one mark per promise, every tile built the same way so they line up. */}
-      <section aria-labelledby="safe-heading" className="mx-auto max-w-[1200px] px-4 py-24 sm:px-6 md:py-36">
-        <div className="grid gap-2 md:grid-cols-12">
-          <div data-reveal className="flex flex-col justify-end rounded-[24px] bg-primary p-7 text-on-primary md:col-span-6 md:min-h-72">
-            <h2 id="safe-heading" className={H2}>no randoms. no screenshots.</h2>
-          </div>
+        <ul className="mt-10 grid grid-cols-2 gap-3 md:mt-12 lg:grid-cols-4">
           {[
-            { span: "md:col-span-6", tone: "bg-positive-soft", mark: "text-positive", body: "text-positive-ink", icon: <BadgeCheck className="size-[1em] flex-none" strokeWidth={1.75} />, label: "college email", title: "Verified student accounts", text: "Everyone signs in with a verified college Google account. That proves the email; it doesn't vouch for the ticket." },
-            { span: "md:col-span-6 lg:col-span-4", tone: "bg-accent-soft", mark: "text-accent-strong", body: "text-accent-ink", icon: <Lock className="size-[1em] flex-none" strokeWidth={1.75} />, label: "Private", title: "Your number stays yours", text: "Nobody sees your phone number while you list or ask. It's shared with one person, only after the seller says yes." },
-            { span: "md:col-span-6 lg:col-span-4", tone: "bg-raised", mark: "text-ink", body: "text-muted", icon: null, label: "₹0 fees", title: "We never touch money", text: "No payments, no fees, no escrow. Pay at the handover, after you've checked the ticket." },
-            { span: "md:col-span-12 lg:col-span-4", tone: "bg-negative-soft", mark: "text-negative-ink", body: "text-negative-ink", icon: <Flag className="size-[0.9em] flex-none" strokeWidth={1.75} />, label: "Report this", title: "Real moderators", text: "Reports go to a queue. Listings come down, accounts get restricted, every action is logged and can be appealed." },
+            { icon: <BadgeCheck className="size-5" strokeWidth={2} />, tone: "bg-positive-soft text-positive", title: "Verified students", text: "College Google sign-in only. It proves the email, not the ticket." },
+            { icon: <Lock className="size-5" strokeWidth={2} />, tone: "bg-accent-soft text-accent-strong", title: "Number stays yours", text: "Shared with one person, only after the seller says yes." },
+            { icon: <span className="font-display text-[15px] font-extrabold">₹0</span>, tone: "bg-raised text-ink", title: "We never touch money", text: "No payments, no fees, no escrow. Pay after you've checked it." },
+            { icon: <Flag className="size-5" strokeWidth={2} />, tone: "bg-negative-soft text-negative-ink", title: "Real moderators", text: "Reports get reviewed, every action is logged and can be appealed." },
           ].map((t, i) => (
-            <div key={t.title} data-reveal style={{ "--i": i + 1 } as React.CSSProperties} className={`${t.span} ${t.tone} flex flex-col gap-16 rounded-[24px] p-7 md:gap-24`}>
-              <p data-ui aria-hidden className={`${t.mark} num flex items-center gap-3 font-display text-[2.4rem] leading-none font-bold tracking-[-0.03em]`}>
-                {t.icon}
-                <span className="truncate">{t.label}</span>
-              </p>
-              <div>
-                <h3 className="text-lg font-semibold">{t.title}</h3>
-                <p className={`mt-1 max-w-[46ch] text-base leading-relaxed ${t.body}`}>{t.text}</p>
-              </div>
-            </div>
+            <li key={t.title} data-reveal style={{ "--i": i } as React.CSSProperties} className="flex flex-col gap-4 rounded-[22px] border border-border bg-surface p-5 transition-[border-color,transform] duration-300 ease-[var(--ease-out-expo)] hover:border-control motion-safe:hover:-translate-y-1 sm:p-6">
+              <span aria-hidden className={`grid size-11 place-items-center rounded-[14px] ${t.tone}`}>{t.icon}</span>
+              <span>
+                <span className="block text-[16px] leading-snug font-semibold tracking-[-0.01em]">{t.title}</span>
+                <span className="mt-1 block text-[14px] leading-relaxed text-muted">{t.text}</span>
+              </span>
+            </li>
           ))}
-        </div>
+        </ul>
       </section>
 
-      {/* The moment: the whole width, one night. */}
-      <section aria-labelledby="moment-heading" className="relative isolate flex min-h-[min(88vh,820px)] items-end overflow-hidden bg-primary">
+      {/* The moment: the whole width, one night (the page's one big photo). */}
+      <section aria-labelledby="moment-heading" className="relative isolate flex min-h-[min(80vh,760px)] items-end overflow-hidden bg-primary">
         <Image
           src={MOMENT_PHOTO.wide}
           alt={MOMENT_PHOTO.alt}
@@ -362,51 +321,56 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
           className="absolute inset-0 -z-10 size-full object-cover md:hidden"
           style={{ objectPosition: MOMENT_PHOTO.focus }}
         />
-        <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-black/75 via-black/35 to-black/10" />
-        <div className="mx-auto w-full max-w-[1200px] px-4 pt-40 pb-16 text-white sm:px-6 md:pb-24">
+        <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-black/80 via-black/35 to-black/5" />
+        <div className="mx-auto w-full max-w-[1200px] px-4 pt-40 pb-14 text-white sm:px-6 md:pb-20">
           <h2 id="moment-heading" data-reveal className="max-w-[13ch] font-display text-[clamp(2.75rem,7.5vw,6.5rem)] leading-[0.9] font-extrabold tracking-[-0.045em] text-balance">
             don&apos;t watch it on someone&apos;s story.
           </h2>
-          <div data-reveal style={{ "--i": 1 } as React.CSSProperties} className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
+          <p data-reveal style={{ "--i": 1 } as React.CSSProperties} className="mt-5 max-w-[38ch] text-[17px] text-white/85">
+            Plans change, exams move, friends bail. Their spare is your whole night.
+          </p>
+          <div data-reveal style={{ "--i": 2 } as React.CSSProperties} className="mt-7">
             <ButtonLink href={signedIn ? "/tickets" : "/sign-in"} size="lg" variant="buy">
               Find tickets <ArrowRight className="size-4" aria-hidden />
             </ButtonLink>
-            <p className="max-w-[36ch] text-[15px] text-white/90">If someone can&apos;t make it, their ticket shows up here first.</p>
           </div>
         </div>
       </section>
 
-      {/* Questions: one clean list, the topic as a small label beside each. */}
-      <section aria-labelledby="faq-heading" className="mx-auto max-w-[1000px] px-4 pt-24 pb-24 sm:px-6 md:pt-36 md:pb-36">
-        <h2 id="faq-heading" data-reveal className={`mb-12 ${H2}`}>questions, answered</h2>
+      {/* Questions: heading on the left, one clean list on the right. */}
+      <section aria-labelledby="faq-heading" className="mx-auto grid max-w-[1200px] gap-8 px-4 py-16 sm:px-6 md:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] md:gap-14 md:py-28">
+        <div>
+          <h2 id="faq-heading" data-reveal className={`${H2} md:sticky md:top-10`}>questions, answered</h2>
+        </div>
         <div className="border-b border-border">
           {FAQ.map((f, i) => (
             <details key={f.q} open={i === 0} data-reveal style={{ "--i": i } as React.CSSProperties} className="faq-item group border-t border-border">
-              <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 py-6 sm:grid-cols-[8.5rem_minmax(0,1fr)_auto] [&::-webkit-details-marker]:hidden">
-                <span className="text-[12px] font-bold tracking-[0.14em] text-accent-strong uppercase sm:pt-1">{f.tab}</span>
-                <span className="col-start-1 font-display text-[clamp(1.25rem,2.4vw,1.625rem)] leading-tight font-extrabold tracking-[-0.025em] text-ink sm:col-start-2">
-                  {f.q}
-                </span>
-                <span aria-hidden className="faq-plus col-start-2 row-span-2 row-start-1 grid size-10 place-items-center rounded-full border border-border text-xl leading-none text-ink group-hover:bg-raised sm:col-start-3">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-5 [&::-webkit-details-marker]:hidden">
+                <span className="font-display text-[clamp(1.15rem,2.2vw,1.5rem)] leading-tight font-extrabold tracking-[-0.025em] text-ink">{f.q}</span>
+                <span aria-hidden className="faq-plus grid size-10 flex-none place-items-center rounded-full border border-border text-xl leading-none text-ink group-hover:bg-raised">
                   +
                 </span>
               </summary>
-              <p className="max-w-[60ch] pb-7 text-base leading-relaxed text-ink-soft sm:ml-[calc(8.5rem+1.5rem)]">{f.a}</p>
+              <p className="max-w-[60ch] pb-6 text-base leading-relaxed text-ink-soft">{f.a}</p>
             </details>
           ))}
         </div>
       </section>
 
-      {/* Closing statement, beside the crowd it is for. */}
-      <section aria-labelledby="closing-heading" className="mx-auto max-w-[1200px] px-4 pb-24 sm:px-6 md:pb-32">
-        <div className="grid items-end gap-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-10">
-          <div data-reveal className="flex flex-col items-start gap-8">
-            <h2 id="closing-heading" className={`max-w-[12ch] ${H2}`}>your night. your tickets.</h2>
-            {cta}
-          </div>
-          <div data-reveal style={{ "--i": 1 } as React.CSSProperties}>
-            <LoopVideo src={CLIPS.handsUp.src} poster={CLIPS.handsUp.poster} className="relative aspect-[16/9] rounded-[28px] bg-raised" />
-          </div>
+      {/* One closing ask, with the live count. */}
+      <section aria-labelledby="closing-heading" className="mx-auto max-w-[1200px] px-4 pb-16 sm:px-6 md:pb-28">
+        <div data-reveal className="relative overflow-hidden rounded-[32px] bg-accent px-6 py-12 text-center text-white sm:px-10 md:py-20">
+          <span aria-hidden className="absolute -top-16 -right-10 size-56 rounded-full border-[18px] border-white/10" />
+          <span aria-hidden className="absolute -bottom-20 -left-12 size-64 rounded-full border-[18px] border-white/10" />
+          <h2 id="closing-heading" className="relative mx-auto max-w-[12ch] font-display text-[clamp(2.5rem,6vw,5rem)] leading-[0.92] font-extrabold tracking-[-0.04em]">
+            your night. your tickets.
+          </h2>
+          {totalTickets > 0 && (
+            <p className="relative mt-4 text-[17px] text-white">
+              <span className="num font-semibold"><NumberRoll rollIn text={String(totalTickets)} /></span> {totalTickets === 1 ? "ticket is" : "tickets are"} up right now.
+            </p>
+          )}
+          <div className="relative mt-8 flex justify-center">{cta}</div>
         </div>
       </section>
 
@@ -416,56 +380,10 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
   );
 }
 
-// The four steps, each with a little piece of the real interface as its picture.
-const STEPS: { title: string; body: string; color: string; vignette: React.ReactNode }[] = [
-  {
-    title: "List it in a minute.",
-    body: "Pick the event, the kind of ticket, the price. Everything else is optional.",
-    color: "#ff7eb3",
-    vignette: (
-      <ul className="flex flex-col gap-1.5">
-        {["Fest night", "Wristband", "₹600 each"].map((t) => (
-          <li key={t} className="flex items-center justify-between rounded-[10px] bg-[#f3f4f6] px-3 py-2 font-medium">
-            {t} <Check className="size-4 text-[#166534]" strokeWidth={2.5} />
-          </li>
-        ))}
-      </ul>
-    ),
-  },
-  {
-    title: "Requests roll in.",
-    body: "Verified students ask for it, or make an offer. You see their name, never their email.",
-    color: "#ffd84d",
-    vignette: (
-      <div className="flex flex-col gap-1.5">
-        <p className="rounded-[12px] rounded-bl-[4px] bg-[#f3f4f6] px-3 py-2"><b>Aarav</b> wants 2 · offers ₹550</p>
-        <p className="rounded-[12px] rounded-bl-[4px] bg-[#f3f4f6] px-3 py-2"><b>Diya</b> wants 1</p>
-      </div>
-    ),
-  },
-  {
-    title: "You pick who.",
-    body: "Your number stays hidden until you say yes. Then you both get one tap to WhatsApp, message already written.",
-    color: "#7ee0a1",
-    vignette: (
-      <div className="flex flex-col gap-1.5">
-        <span className="flex items-center justify-center gap-2 rounded-[10px] bg-[#166534] px-3 py-2 font-semibold text-white">Accept &amp; share contact</span>
-        <span className="flex items-center justify-center gap-2 rounded-[10px] border border-[#d1d5db] px-3 py-2 font-medium"><MessageCircle className="size-4" /> WhatsApp Aarav</span>
-      </div>
-    ),
-  },
-  {
-    title: "Swap. Keep the cash.",
-    body: "Meet somewhere public or send it over. Check it, pay each other. ResTix takes nothing.",
-    color: "#8fb8ff",
-    vignette: (
-      <div className="flex items-center justify-between gap-3 px-1 py-1">
-        <span>
-          <span className="block font-display text-[1.75rem] leading-none font-extrabold tracking-[-0.03em]">₹0</span>
-          <span className="text-[12px] text-[#5f6672]">fees, ever</span>
-        </span>
-        <span className="flex items-center gap-1.5 rounded-full bg-[#dcfce7] px-3 py-1.5 font-semibold text-[#14532d]"><Check className="size-4" strokeWidth={2.5} /> Handed over</span>
-      </div>
-    ),
-  },
-];
+const LANDING_PARTS = new Intl.DateTimeFormat("en-IN", { timeZone: TIME_ZONE, weekday: "short", day: "numeric", month: "short" });
+/** ["Sat", "12", "Dec"] in campus time, for the small date blocks. */
+function landingDate(d: Date): [string, string, string] {
+  const parts = LANDING_PARTS.formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return [get("weekday"), get("day"), get("month")];
+}

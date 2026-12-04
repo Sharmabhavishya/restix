@@ -22,3 +22,15 @@ export function paiseToInput(paise: number | null | undefined): string {
   if (paise === null || paise === undefined) return "";
   return paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2);
 }
+
+/**
+ * What a rupee field keeps while someone types: digits and one decimal point with up to two
+ * places. "700rs", "₹ 1,250" and "700/-" become "700", "1250" and "700", so a careless entry still
+ * works; the server parses and checks the result as before.
+ */
+export function cleanRupeesTyping(input: string): string {
+  const kept = input.replace(/[^\d.]/g, "");
+  const dot = kept.indexOf(".");
+  if (dot === -1) return kept.slice(0, 7);
+  return `${kept.slice(0, dot).slice(0, 7)}.${kept.slice(dot + 1).replace(/\./g, "").slice(0, 2)}`;
+}

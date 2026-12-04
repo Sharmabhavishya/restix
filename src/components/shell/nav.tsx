@@ -134,7 +134,11 @@ export function MobileBar({ groups, footer, scope }: { groups: NavGroup[]; foote
         >
           <Menu className="size-5" aria-hidden />
           <span className="sr-only">Open menu{waiting ? `, ${waiting} waiting` : ""}</span>
-          {waiting > 0 && <span aria-hidden className="absolute top-2.5 right-2.5 size-2 rounded-full bg-accent" />}
+          {waiting > 0 && (
+            <span aria-hidden className="num absolute top-1 right-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1 text-[11px] leading-none font-bold text-white">
+              {waiting > 9 ? "9+" : waiting}
+            </span>
+          )}
         </button>
       </div>
       {open && (

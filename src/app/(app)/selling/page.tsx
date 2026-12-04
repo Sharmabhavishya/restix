@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireBrowser } from "@/server/auth/viewer";
 import { displayStatus, myListings } from "@/server/listings";
-import type { ListingStatus } from "@/lib/listing-rules";
+import { sellerCan, STATUS_LABEL, type ListingStatus } from "@/lib/listing-rules";
+import { formatDateTime, relativeTime } from "@/lib/format";
 import { TicketCard } from "@/components/ticket-card";
 import { EmptyState, Notice, PageTitle } from "@/components/ui/bits";
 import { ButtonLink } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { CountTile } from "@/components/ui/count-tile";
 export const metadata: Metadata = { title: "My listings" };
 
 const GROUPS: { key: string; label: string; statuses: ListingStatus[] }[] = [
-  { key: "live", label: "Live or paused", statuses: ["active", "paused"] },
+  { key: "live", label: "Live & paused", statuses: ["active", "paused"] },
   { key: "waiting", label: "Drafts & review", statuses: ["draft", "pending_review"] },
   { key: "closed", label: "Sold & closed", statuses: ["sold", "unavailable", "expired"] },
   { key: "problems", label: "Taken down", statuses: ["removed", "rejected"] },
@@ -59,7 +60,7 @@ export default async function SellingPage({ searchParams }: PageProps<"/selling"
           {shown.length === 0 ? (
             <EmptyState title={`nothing in "${group.label.toLowerCase()}"`} />
           ) : (
-            <ul className="flex flex-col gap-4">
+            <ul className="rise-list grid gap-5 md:grid-cols-2">
               {shown.map((l) => (
                 <li key={l.id}>
                   <TicketCard
@@ -67,11 +68,27 @@ export default async function SellingPage({ searchParams }: PageProps<"/selling"
                     status={l.shown}
                     href={`/listings/${l.id}`}
                     aside={
-                      l.openInquiries > 0 ? (
-                        <Link href="/inquiries" className="hidden flex-none rounded-full bg-accent px-3 py-1.5 text-[13px] font-medium text-white hover:bg-accent-hover sm:block">
-                          {l.openInquiries} {l.openInquiries === 1 ? "request" : "requests"}
-                        </Link>
-                      ) : null
+                      // The seller's view of the card: where it stands, when it comes down, and the quick moves.
+                      <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1">
+                        <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] text-muted">
+                          <span className={`inline-flex items-center gap-1.5 font-semibold ${l.shown === "active" ? "text-positive" : "text-ink"}`}>
+                            {l.shown === "active" && <span aria-hidden className="live-dot size-2 rounded-full bg-positive" />}
+                            {l.shown === "active" ? "Live" : STATUS_LABEL[l.shown]}
+                          </span>
+                          {(l.shown === "active" || l.shown === "paused") && <span>· comes down {formatDateTime(l.expiresAt)}</span>}
+                          <span>· listed {relativeTime(l.publishedAt ?? l.createdAt)}</span>
+                        </p>
+                        <span className="flex flex-none items-center gap-2">
+                          {sellerCan("edit", l.shown) && (
+                            <Link href={`/listings/${l.id}/edit#askingPrice`} className="tap text-[13px] font-medium text-accent-strong underline-offset-4 hover:underline">Change price</Link>
+                          )}
+                          {l.openInquiries > 0 && (
+                            <Link href="/inquiries" className="tap flex-none rounded-full bg-accent px-3 py-1.5 text-[13px] font-medium text-white hover:bg-accent-hover">
+                              {l.openInquiries} {l.openInquiries === 1 ? "request" : "requests"}
+                            </Link>
+                          )}
+                        </span>
+                      </div>
                     }
                   />
                 </li>

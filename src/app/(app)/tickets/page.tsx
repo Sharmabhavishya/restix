@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Flame, Heart, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowDownWideNarrow, ChevronDown, Flame, Heart, Search, SlidersHorizontal } from "lucide-react";
+import { closestName } from "@/lib/did-you-mean";
 import { requireBrowser } from "@/server/auth/viewer";
 import { formatCounts, PAGE_SIZE, SORTS, searchListings, displayStatus } from "@/server/listings";
 import { eventOptions } from "@/server/events";
@@ -34,7 +35,10 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
   const totalAll = Object.values(counts).reduce((a, b) => a + b, 0);
   const filters = activeFilterCount(f);
   // Filters that live in the folded panel, so it opens when one is in use.
-  const deep = [f.event, f.category, f.minPaise, f.maxPaise, f.from, f.to, f.offers].filter((v) => v !== undefined).length + (f.sort !== "newest" ? 1 : 0);
+  // "Cheapest first" has its own chip, so only the other sorts count here.
+  const deep = [f.event, f.category, f.minPaise, f.maxPaise, f.from, f.to, f.offers].filter((v) => v !== undefined).length + (f.sort !== "newest" && f.sort !== "price_asc" ? 1 : 0);
+  // Nothing found for typed words: offer the closest event name (typos like "sprng fest").
+  const suggestion = result.total === 0 && f.q ? closestName(f.q, events.map((e) => e.name)) : null;
   const firstShown = result.total === 0 ? 0 : (result.page - 1) * PAGE_SIZE + 1;
   const lastShown = Math.min(result.page * PAGE_SIZE, result.total);
   const dateInput = (d?: Date, inclusive = false) => (d ? toLocalInput(inclusive ? new Date(d.getTime() - 86_400_000) : d).slice(0, 10) : "");
@@ -47,11 +51,13 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
         sub={
           totalAll === 0 && filters === 0
             ? `hey ${firstName(viewer.displayName)}, nothing's listed rn. check back closer to the next one.`
-            : `hey ${firstName(viewer.displayName)}, ${totalAll.toLocaleString("en-IN")} ${totalAll === 1 ? "listing is" : "listings are"} live rn.`
+            : filters > 0
+              ? `hey ${firstName(viewer.displayName)}, here's what matches.`
+              : `hey ${firstName(viewer.displayName)}, ${totalAll.toLocaleString("en-IN")} ${totalAll === 1 ? "listing is" : "listings are"} live rn.`
         }
         actions={
           <div className="flex flex-wrap gap-2">
-            <ButtonLink href="/events#suggest" variant="secondary">Request an event</ButtonLink>
+            <ButtonLink href="/events#suggest" variant="secondary">Add an event</ButtonLink>
             <ButtonLink href="/sell">Sell a ticket</ButtonLink>
           </div>
         }
@@ -83,7 +89,10 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
           <Flame className="size-3.5" aria-hidden /> Good deals
         </Chip>
         <Chip href={`/tickets${withParams(sp, { saved: f.saved ? undefined : "1", page: undefined })}`} on={Boolean(f.saved)}>
-          <Heart className="size-3.5" aria-hidden /> Saved
+          <Heart className={`size-3.5 ${f.saved ? "fill-current" : ""}`} aria-hidden /> Saved
+        </Chip>
+        <Chip href={`/tickets${withParams(sp, { sort: f.sort === "price_asc" ? undefined : "price_asc", page: undefined })}`} on={f.sort === "price_asc"}>
+          <ArrowDownWideNarrow className="size-3.5" aria-hidden /> Cheapest first
         </Chip>
         {kinds.length > 1 && (
           <>
@@ -97,13 +106,13 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
         )}
       </nav>
 
-      <details className="group mb-8 rounded-[16px] border border-border bg-surface open:shadow-[0_8px_30px_-18px_rgb(0_0_0/0.25)]" open={deep > 0 || undefined}>
+      <details className="group mb-8 rounded-[16px] border border-border bg-surface open:border-control">
         <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-5 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
           <span className="flex items-center gap-2">
             <SlidersHorizontal className="size-4" aria-hidden />
             More filters{deep ? ` (${deep})` : ""}
           </span>
-          <span className="text-muted transition-transform duration-300 group-open:rotate-180" aria-hidden>▾</span>
+          <ChevronDown aria-hidden className="size-4 flex-none text-muted transition-transform duration-300 group-open:rotate-180" />
         </summary>
         <div className="border-t border-border px-5 pt-5 pb-6">
           <FilterForm f={f} events={events} dateInput={dateInput} />
@@ -113,7 +122,7 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
       <section aria-labelledby="results-heading">
         <div className="mb-5 flex items-baseline justify-between gap-4">
           <h2 id="results-heading" className="text-[15px] text-muted">
-            {result.total === 0 ? "No matches" : <><span className="font-semibold text-ink">{result.total.toLocaleString("en-IN")}</span> {result.total === 1 ? "ticket" : "tickets"}{result.pages > 1 ? ` · showing ${firstShown}–${lastShown}` : ""}</>}
+            {result.total === 0 ? "No matches" : <><span className="font-semibold text-ink">{result.total.toLocaleString("en-IN")}</span> {result.total === 1 ? "listing" : "listings"}{result.pages > 1 ? ` · showing ${firstShown}–${lastShown}` : ""}</>}
           </h2>
           {filters > 0 && (
             <Link href="/tickets" className="text-sm text-muted underline hover:text-ink">
@@ -128,23 +137,32 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
               Tap the heart on any listing to keep it here. Only you can see what you save.
             </EmptyState>
           ) : filters > 0 ? (
-            <EmptyState title="nothing matches that. yet." action={<ButtonLink href="/tickets" variant="secondary">Clear filters</ButtonLink>}>
-              Try fewer filters, or check the event page; new listings show up there first.
-            </EmptyState>
+            suggestion ? (
+              <EmptyState
+                title="nothing for that spelling."
+                action={<ButtonLink href={`/tickets${withParams(sp, { q: suggestion, page: undefined })}`}>Did you mean {suggestion}?</ButtonLink>}
+              >
+                Search looks for the words as typed.
+              </EmptyState>
+            ) : (
+              <EmptyState title="nothing matches that. yet." action={<ButtonLink href="/tickets" variant="secondary">Clear filters</ButtonLink>}>
+                Try fewer filters, or check the event page; new listings show up there first.
+              </EmptyState>
+            )
           ) : (
             <EmptyState title="it's quiet. too quiet." action={<ButtonLink href="/sell">List yours</ButtonLink>}>
               Got a spare ticket you can&apos;t use? Be the first to list it.
             </EmptyState>
           )
         ) : (
-          <ul className="flex flex-col gap-6">
+          <ul className="rise-list grid gap-5 md:grid-cols-2">
             {result.items.map((l) => (
               <li key={l.id}>
                 <TicketCard
                   listing={l}
                   status={displayStatus(l)}
                   href={`/listings/${l.id}`}
-                  aside={l.sellerId === viewer.id ? undefined : <SaveButton listingId={l.id} saved={Boolean(l.saved)} />}
+                  save={l.sellerId === viewer.id ? undefined : <SaveButton listingId={l.id} saved={Boolean(l.saved)} />}
                 />
               </li>
             ))}

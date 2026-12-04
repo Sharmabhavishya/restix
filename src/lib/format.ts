@@ -21,6 +21,11 @@ export function formatDayMonth(d: Date): string {
 export function formatLongDate(d: Date): string {
   return longDate.format(d);
 }
+const monthYear = new Intl.DateTimeFormat("en-IN", { timeZone: TIME_ZONE, month: "short", year: "numeric" });
+/** "Dec 2026". */
+export function formatMonthYear(d: Date): string {
+  return monthYear.format(d);
+}
 export function formatTime(d: Date): string {
   return timeOnly.format(d).toLowerCase();
 }

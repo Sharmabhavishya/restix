@@ -3,11 +3,12 @@
 import type { ReactNode } from "react";
 import { CalendarDays, Music, PartyPopper, Sparkles, Trophy, Wine, Wrench } from "lucide-react";
 import { Field, Input, describedBy } from "@/components/ui/field";
-import { toLocalInput } from "@/lib/format";
+import { countdown, formatDateTime, fromLocalInput, toLocalInput } from "@/lib/format";
+import { DateTimeWheel } from "@/components/ui/date-time-wheel";
 import { QUICK_TIMES, joinLocal, plusHours, quickDays, splitLocal, tillLate } from "@/lib/quick-dates";
 
 const chip =
-  "inline-flex h-10 cursor-pointer sm:h-9 items-center rounded-full border border-border bg-surface px-3.5 text-[14px] font-medium transition-[border-color,background-color,transform] " +
+  "chip-pop inline-flex h-10 cursor-pointer sm:h-9 items-center rounded-full border border-border bg-surface px-3.5 text-[14px] font-medium transition-[border-color,background-color,transform] " +
   "hover:border-control-hover active:scale-[0.97] aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent-ink " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
@@ -19,13 +20,21 @@ function Chip({ pressed, onClick, children }: { pressed?: boolean; onClick: () =
   );
 }
 
+/** A one-tap shortcut for a date-time field: what it says and the value it sets ("" clears it). */
+export interface DateChip {
+  label: string;
+  value: string;
+}
+
 /**
- * A date-and-time field with one-tap shortcuts. The value is the same "YYYY-MM-DDTHH:mm" text a
- * datetime-local input holds, so the server contract doesn't change; the chips just fill it in.
- * `startValue` turns the shortcuts into end-time ones (+2 h, +3 h, till late).
+ * A date-and-time field with one-tap shortcuts and an iOS-style wheel. The value is the same
+ * "YYYY-MM-DDTHH:mm" text a datetime-local input holds, so the server contract doesn't change.
+ * The real input stays (typing, keyboards, screen readers); the chips and the wheel fill it in.
+ * `startValue` turns the shortcuts into end-time ones (+2 h, +3 h, till late); `chips` replaces
+ * them outright.
  */
 export function DateTimeQuick({
-  id, name, label, value, onChange, error, hint, optional, startValue,
+  id, name, label, value, onChange, error, hint, optional, startValue, chips, max,
 }: {
   id: string;
   name: string;
@@ -36,17 +45,27 @@ export function DateTimeQuick({
   hint?: ReactNode;
   optional?: boolean;
   startValue?: string;
+  chips?: DateChip[];
+  /** Latest allowed value ("YYYY-MM-DDTHH:mm"); also where the wheel's days stop. */
+  max?: string;
 }) {
   const { ymd, time } = splitLocal(value);
   const isEnd = startValue !== undefined;
-  const inPast = !isEnd && Boolean(value) && value < toLocalInput(new Date());
+  const now = toLocalInput(new Date());
+  const today = now.slice(0, 10);
+  const inPast = !isEnd && Boolean(value) && value < now;
   const beforeStart = isEnd && Boolean(value) && Boolean(startValue) && value <= startValue!;
+  const picked = fromLocalInput(value);
 
   return (
     <Field label={label} htmlFor={id} optional={optional} error={error ?? (beforeStart ? "That's before it starts." : undefined)} hint={inPast ? <span className="font-medium text-notice-ink">That date has already passed. Is that right?</span> : hint}>
-      <Input id={id} name={name} type="datetime-local" value={value} onChange={(e) => onChange(e.target.value)} {...describedBy(id, error ?? (beforeStart ? "x" : undefined), Boolean(hint))} />
+      <Input id={id} name={name} type="datetime-local" value={value} max={max} onChange={(e) => onChange(e.target.value)} {...describedBy(id, error ?? (beforeStart ? "x" : undefined), Boolean(hint))} />
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick picks">
-        {isEnd ? (
+        {chips ? (
+          chips.map((c) => (
+            <Chip key={c.label} pressed={value === c.value} onClick={() => onChange(c.value)}>{c.label}</Chip>
+          ))
+        ) : isEnd ? (
           <>
             {[2, 3, 4].map((h) => (
               <Chip key={h} pressed={Boolean(startValue) && value === plusHours(startValue!, h)} onClick={() => onChange(plusHours(startValue!, h))}>
@@ -57,7 +76,7 @@ export function DateTimeQuick({
           </>
         ) : (
           <>
-            {quickDays(toLocalInput(new Date()).slice(0, 10)).map((d) => (
+            {quickDays(today).map((d) => (
               <Chip key={d.key} pressed={ymd === d.ymd} onClick={() => onChange(joinLocal(d.ymd, time))}>{d.label}</Chip>
             ))}
             {ymd && QUICK_TIMES.map((t) => (
@@ -66,6 +85,15 @@ export function DateTimeQuick({
           </>
         )}
       </div>
+      {picked && (
+        <>
+          <DateTimeWheel value={value} onChange={onChange} today={today} maxYmd={max?.slice(0, 10)} />
+          <p className="flex items-center justify-between gap-3 text-[13px]" aria-live="polite">
+            <span className="num font-medium text-ink">{formatDateTime(picked)}</span>
+            <span className="text-muted">{countdown(picked)}</span>
+          </p>
+        </>
+      )}
     </Field>
   );
 }
@@ -91,7 +119,7 @@ export function KindPicker({ value, onChange, optional }: { value: string; onCha
         {KINDS.map(([v, label, Icon]) => (
           <label
             key={v}
-            className="flex h-12 cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-[14px] font-medium transition-[border-color,background-color,transform] hover:border-control-hover active:scale-[0.98] has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-ink has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent"
+            className="opt-pop flex h-12 cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-[14px] font-medium transition-[border-color,background-color,transform] hover:border-control-hover active:scale-[0.98] has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-ink has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent"
           >
             <input type="radio" name="category" value={v} checked={value === v} onChange={() => onChange(v)} className="sr-only" />
             <Icon className="size-4 shrink-0" aria-hidden />

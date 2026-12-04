@@ -37,6 +37,8 @@ export function useFormFeedback(state: ActionState) {
     target.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
     // A notice isn't focusable by itself; make it so, only to move the screen reader's cursor there.
     if (!target.matches("input, select, textarea, button, a[href]")) target.tabIndex = -1;
+    // Tells pop-up fields (the event search) not to open: the error under them must stay in view.
+    target.dataset.feedbackFocus = "1";
     target.focus({ preventScroll: true });
   }, [state]);
 

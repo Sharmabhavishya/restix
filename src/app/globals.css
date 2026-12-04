@@ -363,6 +363,8 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 /* Landing format showcase (components/format-showcase.tsx). Every ticket sits in the same grid
    cell; only the current one is shown. A faint dot grid gives the stage some depth. */
 .fmt-stage {
+  /* Takes on the current example's tint (set inline), so each switch reads at a glance. */
+  background-color: color-mix(in oklab, var(--band, var(--color-surface)) 55%, var(--color-surface));
   background-image: radial-gradient(color-mix(in oklab, var(--color-ink) 9%, transparent) 1px, transparent 1.2px);
   background-size: 18px 18px;
 }
@@ -389,7 +391,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   .fmt-row { mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 32px), transparent); }
 }
 .fmt-slide[data-on="false"] { opacity: 0; visibility: hidden; }
-.fmt-slide .tk { filter: drop-shadow(0 18px 28px rgb(56 10 30 / 0.14)) drop-shadow(0 2px 4px rgb(56 10 30 / 0.08)); }
+.fmt-slide .tk-link { filter: drop-shadow(0 18px 28px rgb(56 10 30 / 0.14)) drop-shadow(0 2px 4px rgb(56 10 30 / 0.08)); }
 
 /* FAQ accordion: the plus turns into a cross when a question is open. */
 .faq-item[open] .faq-plus { rotate: 45deg; }
@@ -401,6 +403,8 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   .fmt-pill:hover:not([data-on="true"]) { translate: 0 -2px; }
   .fmt-pill:active { scale: 0.95; }
   .fmt-pill[data-on="true"] .fmt-badge { animation: pop 450ms var(--ease-out-expo); }
+  .fmt-stage { transition: background-color 500ms var(--ease-out-quart); }
+  .fmt-slide[data-on="true"] .fmt-medal { animation: medal-in 650ms var(--ease-out-expo); }
   .faq-plus { transition: rotate 350ms var(--ease-out-expo), background-color 200ms; }
   /* An answer slides in as its question opens. */
   .faq-item[open] > p { animation: prose-in 500ms var(--ease-out-expo); }
@@ -524,318 +528,305 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 }
 
 /* ---------------------------------------------------------------------------
-   Ticket shapes (components/ticket-card.tsx). One silhouette per kind of ticket, all drawn from
-   the event's tint: --band (body), --band-strong (stub), --band-ink (text and marks). Pure
-   decoration: the facts inside are the same for every shape.
+   Ticket card (components/ticket-card.tsx). One vertical ticket on every screen, drawn from the
+   event's tint: --band (body), --band-strong (date block and stub), --band-ink (text and marks).
+   Details on top, a dotted tear line with a bite on each side, the price stub across the bottom.
+   No drop shadow at rest; a hairline in the tint gives the edge.
    --------------------------------------------------------------------------- */
-.tk {
-  --stub: 7rem;
-  --weave: repeating-linear-gradient(90deg, transparent 0 3px, color-mix(in oklab, var(--band-ink) 7%, transparent) 3px 4px),
-           repeating-linear-gradient(0deg, transparent 0 3px, color-mix(in oklab, var(--band-ink) 5%, transparent) 3px 4px);
+.tix {
+  --stub-h: 4.75rem;
+  --notch: 10px;
   position: relative;
-  display: flex;
-  min-height: 5.5rem;
-}
-.tk-qr { --stub: 8.5rem; }
-/* Room under the price for the save heart, which sits there on phones (see TicketCard). */
-@media (max-width: 639px) {
-  .tk-saveable .tk .tk-stub { flex-direction: column; justify-content: center; align-items: flex-end; gap: 0.35rem; padding-bottom: 3.3rem; }
-}
-@media (min-width: 640px) {
-  .tk, .tk-qr { --stub: 9.5rem; }
-}
-.tk-body {
-  position: relative;
-  flex: 1;
-  min-width: 0;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 0.3rem;
-  padding: 1rem 1.25rem;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 20px;
   background: var(--band);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--band-ink) 14%, transparent);
+  -webkit-mask:
+    radial-gradient(circle var(--notch) at 0 calc(100% - var(--stub-h)), #0000 97%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% calc(100% - var(--stub-h)), #0000 97%, #000) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle var(--notch) at 0 calc(100% - var(--stub-h)), #0000 97%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% calc(100% - var(--stub-h)), #0000 97%, #000) right / 51% 100% no-repeat;
 }
-.tk-stub {
+/* A big, faint mark of the kind of ticket fills the empty corner. */
+.tix-watermark {
+  position: absolute;
+  z-index: -1;
+  right: -0.9rem;
+  bottom: calc(var(--stub-h) - 1.4rem);
+  width: 7.5rem;
+  height: 7.5rem;
+  color: var(--band-ink);
+  opacity: 0.09;
+  transform: rotate(-14deg);
+  pointer-events: none;
+}
+.tix-watermark svg { width: 100%; height: 100%; }
+.tix-body {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding: 1.1rem 1.1rem 1.15rem;
+}
+@media (min-width: 640px) {
+  .tix-body { gap: 1rem; padding: 1.25rem 1.25rem 1.3rem; }
+}
+/* The date as a calendar block: big day, month, weekday. On an event's own page (one date for
+   all) it shows the kind of ticket instead. */
+.tix-date {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 3.4rem;
+  min-height: 3.9rem;
+  padding: 0.4rem 0;
+  border-radius: 14px;
+  background: var(--band-strong);
+  color: var(--band-ink);
+  line-height: 1;
+}
+.tix-date-day { font-family: var(--font-display); font-size: 1.55rem; font-weight: 800; letter-spacing: -0.03em; color: var(--color-ink); }
+.tix-date-month { margin-top: 0.2rem; font-size: 11.5px; font-weight: 700; }
+.tix-date-week { margin-top: 0.15rem; font-size: 10.5px; font-weight: 500; opacity: 0.8; }
+.tix-stub {
   position: relative;
   flex: none;
-  width: var(--stub);
+  height: var(--stub-h);
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 0.6rem;
-  padding: 0.75rem 0.85rem;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0 1.1rem;
   background: var(--band-strong);
 }
-.tk-lead {
-  flex: none;
-  display: flex;
-  align-items: center;
-  padding-left: 0.85rem;
-  background: var(--band);
+@media (min-width: 640px) {
+  .tix-stub { padding: 0 1.25rem; }
 }
-.tk-chip {
-  display: inline-flex;
-  align-items: center;
-  height: 1.25rem;
-  padding: 0 0.5rem;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--color-surface) 70%, transparent);
-  font-size: 11.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--band-ink);
-}
-
-/* Wristband: woven fabric, stitched edges, a plastic slider clasp, the tail cut on the bias. */
-.tk-wristband .tk-body {
-  border-radius: 5px 0 0 5px;
-  background-image: var(--weave);
-}
-.tk-wristband .tk-body::before {
+/* The tear line, stopping short of the bites. */
+.tix-stub::before {
   content: "";
   position: absolute;
-  inset: 5px 0 5px 7px;
-  border-block: 1.5px dashed color-mix(in oklab, var(--band-ink) 32%, transparent);
-  pointer-events: none;
+  top: -1px;
+  left: calc(var(--notch) + 8px);
+  right: calc(var(--notch) + 8px);
+  border-top: 2px dotted color-mix(in oklab, var(--band-ink) 40%, transparent);
 }
-.tk-wristband .tk-stub {
-  padding-left: 1.6rem;
-  padding-right: 1.75rem;
-  background-image: var(--weave);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
+.tix-price {
+  font-size: 1.6rem;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.03em;
 }
-.tk-clasp {
-  position: absolute;
-  z-index: 1;
-  top: -5px;
-  bottom: -5px;
-  right: calc(var(--stub) - 11px);
-  width: 22px;
-  border-radius: 7px;
-  background: linear-gradient(90deg, rgb(255 255 255 / 0.4), transparent 45%), var(--band-ink);
-  box-shadow: 0 2px 6px -2px rgb(0 0 0 / 0.35);
-}
-.tk-clasp::after {
-  content: "";
-  position: absolute;
-  inset: 9px 6px;
-  border-radius: 2px;
-  background: repeating-linear-gradient(0deg, rgb(255 255 255 / 0.45) 0 2px, transparent 2px 5px);
-}
-
-/* Paper: punched notches at the tear line, a perforated stub, "admit N" printed sideways. */
-.tk-paper {
-  border-radius: 10px;
-  overflow: hidden;
-  -webkit-mask:
-    radial-gradient(circle 9px at calc(100% - var(--stub)) 0, #0000 96%, #000) top / 100% 51% no-repeat,
-    radial-gradient(circle 9px at calc(100% - var(--stub)) 100%, #0000 96%, #000) bottom / 100% 51% no-repeat;
-  mask:
-    radial-gradient(circle 9px at calc(100% - var(--stub)) 0, #0000 96%, #000) top / 100% 51% no-repeat,
-    radial-gradient(circle 9px at calc(100% - var(--stub)) 100%, #0000 96%, #000) bottom / 100% 51% no-repeat;
-}
-.tk-paper .tk-stub {
-  padding-left: 1.9rem;
-  border-left: 2px dashed color-mix(in oklab, var(--band-ink) 35%, transparent);
-}
-.tk-admit {
-  position: absolute;
-  left: 0.55rem;
-  top: 50%;
-  writing-mode: vertical-rl;
-  transform: translateY(-50%) rotate(180deg);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--band-ink);
-}
-
-/* QR e-ticket: a wallet pass with a white stub and a code on it. */
-.tk-qr {
-  border-radius: 18px;
-  overflow: hidden;
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--band-ink) 14%, transparent);
-}
-.tk-qr .tk-body { background: linear-gradient(120deg, var(--band) 40%, var(--band-strong)); }
-.tk-qr .tk-stub {
-  /* White like a printed pass in light mode; the card's own colour in dark, so it stays one piece. */
-  background: light-dark(var(--color-surface), var(--band-strong));
-  border-left: 1.5px dashed color-mix(in oklab, var(--band-ink) 22%, transparent);
-}
-/* The code always sits on its own white tile, as a real one would. */
-.tk-qrmark {
-  padding: 3px;
-  border-radius: 6px;
-  background: #fff;
-  color: #141418;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08);
-}
-
-/* Email ticket: an envelope with an airmail edge, the price on a perforated stamp. */
-.tk-email {
-  border-radius: 6px;
-  overflow: hidden;
-}
-.tk-email .tk-body { padding-top: 1.1rem; padding-bottom: 1.05rem; }
-.tk-email .tk-body::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 16px;
-  background:
-    linear-gradient(to bottom right, transparent calc(50% - 0.75px), color-mix(in oklab, var(--band-ink) 30%, transparent) 50%, transparent calc(50% + 0.75px)) left / 50% 100% no-repeat,
-    linear-gradient(to bottom left, transparent calc(50% - 0.75px), color-mix(in oklab, var(--band-ink) 30%, transparent) 50%, transparent calc(50% + 0.75px)) right / 50% 100% no-repeat;
-}
-.tk-email::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0 0;
-  height: 5px;
-  background: repeating-linear-gradient(-45deg, #d9455f 0 7px, transparent 7px 14px, #3c6fd1 14px 21px, transparent 21px 28px);
-}
-.tk-email .tk-stub { background: var(--band); justify-content: center; padding: 0.6rem 0.75rem 0.9rem; }
-.tk-stamp {
-  display: block;
-  padding: 5px;
-  background: var(--color-surface);
-  rotate: 3deg;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, radial-gradient(3px at 3px 3px, #0000 98%, #000) -3px -3px / 7px 7px;
-  mask: linear-gradient(#000 0 0) content-box, radial-gradient(3px at 3px 3px, #0000 98%, #000) -3px -3px / 7px 7px;
-}
-.tk-stamp > span {
-  display: block;
-  padding: 0.45rem 0.6rem;
-  background: var(--band-strong);
-  outline: 1px solid color-mix(in oklab, var(--band-ink) 25%, transparent);
-  outline-offset: -3px;
-}
-
-/* App transfer: a notification card, an app tile, the price as a pill. */
-.tk-app {
-  border-radius: 22px;
-  overflow: hidden;
-  background: var(--band);
-}
-.tk-app .tk-stub { background: transparent; }
-.tk-app .tk-price {
-  align-items: center;
-  padding: 0.45rem 0.85rem;
-  border-radius: 999px;
-  background: light-dark(var(--color-surface), var(--band-strong));
-}
-.tk-appicon {
-  display: grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 0.8rem;
-  color: #fff;
-  background: linear-gradient(145deg, color-mix(in oklab, var(--band-ink) 70%, white), var(--band-ink));
-}
-
-/* Pass or lanyard: a punched slot for the lanyard and a printed header stripe. */
-.tk-pass {
-  border-radius: 12px;
-  overflow: hidden;
-}
-.tk-pass::before {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  inset: 0 0 auto 0;
-  height: 6px;
-  background: var(--band-ink);
-  opacity: 0.85;
-}
-.tk-pass .tk-body { padding-top: 1.05rem; }
-.tk-slot { padding-left: 0.9rem; padding-right: 0.15rem; }
-.tk-slot i {
-  display: block;
-  width: 8px;
-  height: 28px;
-  border-radius: 999px;
-  background: var(--color-ground);
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.3);
-}
-
-/* Token or coupon: a ridged coin on a coupon with a dashed edge. */
-.tk-token {
-  border-radius: 12px;
-  overflow: hidden;
-}
-.tk-token::after {
-  content: "";
-  position: absolute;
-  inset: 5px;
-  border: 1.5px dashed color-mix(in oklab, var(--band-ink) 30%, transparent);
-  border-radius: 8px;
-  pointer-events: none;
-}
-.tk-coin {
-  display: grid;
-  place-items: center;
-  width: 2.6rem;
-  height: 2.6rem;
-  padding: 4px;
-  border-radius: 50%;
-  background: repeating-conic-gradient(var(--band-ink) 0 6deg, color-mix(in oklab, var(--band-ink) 65%, white) 6deg 12deg);
-}
-.tk-coin b {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  background: var(--band-strong);
-  font-size: 13px;
-  color: var(--band-ink);
-}
-
-/* Anything else: a clean card. */
-.tk-other {
-  border-radius: 14px;
-  overflow: hidden;
-}
-
-/* The good-deal sticker, slapped on the top-right corner. */
-.deal-sticker {
-  position: absolute;
-  z-index: 2;
-  top: -0.6rem;
-  right: 1.1rem;
+.tix-deal {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  height: 1.4rem;
-  padding: 0 0.55rem;
+  height: 1.5rem;
+  padding: 0 0.6rem;
   border-radius: 999px;
   background: var(--color-buy);
   color: #fff;
   font-size: 11.5px;
   font-weight: 700;
   white-space: nowrap;
-  rotate: 3deg;
-  box-shadow: 0 4px 10px -4px rgb(20 83 45 / 0.6);
+}
+.tk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 1.5rem;
+  padding: 0 0.6rem;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-surface) 72%, transparent);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--band-ink);
+}
+.tix-soon { background: var(--band-ink); color: var(--band); }
+/* The save heart sits in the top-right corner, quiet until it's used. */
+.tix-save {
+  position: absolute;
+  z-index: 2;
+  top: 0.7rem;
+  right: 0.7rem;
+}
+.tix-save .save-heart[aria-pressed="false"] {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--color-surface) 60%, transparent);
+  color: var(--band-ink);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .tk-link { transition: transform 280ms var(--ease-out-expo); }
-  a.tk-link:hover { transform: translateY(-3px) rotate(-0.5deg); }
-  a.tk-link:active { transform: scale(0.99); }
-  .tk-clasp, .tk-paper .tk-stub, .tk-stamp, .tk-coin, .tk-appicon, .tk-qrmark, .deal-sticker {
-    transition: transform 420ms var(--ease-out-expo);
-  }
-  a.tk-link:hover .tk-clasp { transform: translateX(7px); }
-  a.tk-link:hover .tk-paper .tk-stub { transform: translateX(3px) rotate(2deg); transform-origin: 0 100%; }
-  a.tk-link:hover .tk-stamp { transform: rotate(-9deg) scale(1.06); }
-  a.tk-link:hover .tk-coin { transform: rotate(360deg); transition-duration: 800ms; }
-  a.tk-link:hover .tk-appicon { transform: scale(1.1) rotate(-6deg); }
-  a.tk-link:hover .tk-qrmark { transform: scale(1.12); }
-  a.tk-link:hover .deal-sticker { transform: rotate(-6deg) scale(1.08); }
-  .deal-sticker { animation: sticker-in 600ms var(--ease-out-expo) backwards; }
+  .tk-link .tix { transition: transform 320ms var(--ease-out-expo), box-shadow 200ms; }
+  .tk-link .tix-date, .tk-link .tix-price, .tk-link .tix-watermark { transition: transform 480ms var(--ease-out-expo); }
+  a.tk-link:hover .tix { transform: translateY(-3px); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--band-ink) 30%, transparent); }
+  a.tk-link:hover .tix-date { transform: rotate(-4deg) scale(1.04); }
+  a.tk-link:hover .tix-watermark { transform: rotate(-4deg) scale(1.08); }
+  a.tk-link:active .tix { transform: scale(0.985); }
+  .tix-deal { animation: sticker-in 600ms var(--ease-out-expo) backwards; }
 }
 @keyframes sticker-in {
-  from { transform: scale(0.4) rotate(-20deg); opacity: 0; }
+  from { transform: scale(0.6); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
+
+
+
+/* ---------------------------------------------------------------------------
+   Pickers and live form feedback (components/ui/wheel.tsx, date-time-wheel.tsx, listing form).
+   The wheel's drum tilt is set per row by the component (and skipped under reduced motion).
+   --------------------------------------------------------------------------- */
+.wheel {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+.wheel::-webkit-scrollbar { display: none; }
+.wheel > div { will-change: transform, opacity; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The wheel opens downwards from the field the first time a date is set. */
+  .wheel-in { animation: wheel-in 360ms var(--ease-out-expo); transform-origin: top center; }
+  /* A value that changed (a step ticked done, a stepper count) lands with a small pop. */
+  .tick-in { animation: tick-in 260ms var(--ease-out-expo); }
+  /* The marker on the price meter glides to where the price sits. */
+  .meter-mark { transition: transform 420ms var(--ease-out-expo), background-color 200ms; }
+  .meter-seg { transition: opacity 200ms; }
+}
+@keyframes wheel-in {
+  from { opacity: 0; transform: translateY(-6px) scaleY(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes tick-in {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Odometer numbers (components/ui/number-roll.tsx): each digit is a 0-9 strip in a one-line window. */
+.roll { display: inline-flex; font-variant-numeric: tabular-nums; }
+.roll-row { display: inline-flex; align-items: flex-start; }
+/* Each digit sits in its own box, so the text's tight tracking is lost between them; give it back
+   (measured against the same price set as plain text). */
+.roll-row > :not(:last-child) { margin-right: -0.045em; }
+.roll-char, .roll-col { display: inline-block; height: 1.15em; line-height: 1.15em; }
+.roll-col { overflow: hidden; }
+.roll-strip {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--d) * -1.15em));
+}
+.roll-strip > span { height: 1.15em; line-height: 1.15em; text-align: center; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .roll-strip { transition: transform 650ms var(--ease-out-expo) calc(var(--n, 0) * 35ms); }
+  @starting-style {
+    .roll-in .roll-strip { transform: translateY(0); }
+  }
+
+  /* A chip or option that was just chosen gives a small, springy press back. */
+  .chip-pop[aria-pressed="true"], .opt-pop:has(input:checked) { animation: chip-on 300ms var(--ease-out-expo); }
+
+  /* Lists of tickets and rows arrive one after another (only the first ten wait, and briefly). */
+  .rise-list > * { animation: rise 520ms var(--ease-out-expo) backwards; }
+  .rise-list > :nth-child(2) { animation-delay: 45ms; }
+  .rise-list > :nth-child(3) { animation-delay: 90ms; }
+  .rise-list > :nth-child(4) { animation-delay: 135ms; }
+  .rise-list > :nth-child(5) { animation-delay: 180ms; }
+  .rise-list > :nth-child(6) { animation-delay: 225ms; }
+  .rise-list > :nth-child(7) { animation-delay: 270ms; }
+  .rise-list > :nth-child(8) { animation-delay: 315ms; }
+  .rise-list > :nth-child(9) { animation-delay: 360ms; }
+  .rise-list > :nth-child(n + 10) { animation-delay: 400ms; }
+
+  /* Page titles rise in on arrival. */
+  .page-head > * { animation: rise 560ms var(--ease-out-expo) backwards; }
+  .page-head > :nth-child(2) { animation-delay: 60ms; }
+  .page-head > :nth-child(3) { animation-delay: 120ms; }
+
+  /* The sell preview changes shape with a little flip when the kind of ticket changes. */
+  .preview-swap { animation: preview-swap 480ms var(--ease-out-expo); transform-origin: 30% 50%; }
+}
+@keyframes chip-on {
+  0% { transform: scale(0.94); }
+  55% { transform: scale(1.04); }
+  100% { transform: none; }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes preview-swap {
+  0% { opacity: 0.4; transform: perspective(700px) rotateX(-18deg) scale(0.97); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* An on/off switch on a real checkbox (role="switch"), so forms and tests treat it as one. */
+.switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 3rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  background: var(--color-control);
+  cursor: pointer;
+  transition: background-color 200ms;
+}
+.switch::before {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 999px;
+  background: #fff;
+  transition: transform 320ms var(--ease-out-expo);
+}
+.switch:checked { background: var(--color-buy); }
+.switch:checked::before { transform: translateX(1.25rem); }
+.switch:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+@keyframes medal-in {
+  0% { opacity: 0; transform: translateY(10px) rotate(-14deg) scale(0.7); }
+  60% { opacity: 1; transform: rotate(4deg) scale(1.06); }
+  100% { transform: none; }
+}
+
+/* "How it works" demo (components/how-it-works.tsx). Resting styles are the final state, so with
+   reduced motion every screen simply shows; the motion only plays the way in. */
+.how-copy[data-on="false"] { opacity: 0; visibility: hidden; }
+.how-thumb { transform: translate(calc(31.8cqw - 50%), -50%); }
+.how-chip { border-color: var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent-ink); }
+.how-ripple { opacity: 0; transform: translate(-50%, -50%) scale(0); }
+@media (prefers-reduced-motion: no-preference) {
+  .how-fill { animation-name: how-fill; animation-timing-function: linear; animation-fill-mode: both; }
+  .how-copy { transition: opacity 420ms var(--ease-out-quart), transform 520ms var(--ease-out-expo), visibility 420ms; }
+  .how-copy[data-on="false"] { transform: translateY(10px); }
+  .how-in { animation: how-in 520ms var(--ease-out-expo) var(--d, 0ms) both; }
+  .how-pop { animation: how-pop 560ms var(--ease-out-expo) var(--d, 0ms) both; }
+  .how-thumb { animation: how-thumb 1400ms var(--ease-out-expo) 700ms both; }
+  .how-chip { animation: how-chip 300ms var(--ease-out-expo) 1700ms both; }
+  .how-price { display: inline-block; animation: how-price 400ms var(--ease-out-expo) 1700ms both; }
+  .how-press { animation: how-press 520ms var(--ease-out-expo) 1000ms both; }
+  .how-ripple { animation: how-ripple 700ms var(--ease-out-quart) 1050ms both; }
+}
+@keyframes how-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes how-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes how-pop { 0% { opacity: 0; transform: scale(0.88); } 60% { opacity: 1; transform: scale(1.03); } 100% { transform: none; } }
+@keyframes how-thumb { from { transform: translate(calc(54.5cqw - 50%), -50%); } to { transform: translate(calc(31.8cqw - 50%), -50%); } }
+@keyframes how-chip {
+  from { border-color: var(--color-border); background: var(--color-surface); color: var(--color-ink); transform: scale(0.94); }
+  to { border-color: var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent-ink); transform: none; }
+}
+@keyframes how-price { from { opacity: 0.2; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes how-press { 0%, 100% { transform: none; } 40% { transform: scale(0.95); } }
+@keyframes how-ripple { from { opacity: 0.9; transform: translate(-50%, -50%) scale(0); } to { opacity: 0; transform: translate(-50%, -50%) scale(9); } }

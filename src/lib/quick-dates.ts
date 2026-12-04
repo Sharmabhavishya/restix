@@ -3,7 +3,7 @@
 // "YYYY-MM-DDTHH:mm" text a datetime-local input uses, which the server already reads (fromLocalInput).
 
 export interface QuickDay {
-  key: "tonight" | "tomorrow" | "sat" | "sun";
+  key: "tonight" | "tomorrow" | "fri" | "sat" | "sun";
   label: string;
   ymd: string;
 }
@@ -15,6 +15,7 @@ export const QUICK_TIMES: { label: string; time: string }[] = [
   { label: "7 pm", time: "19:00" },
   { label: "8 pm", time: "20:00" },
   { label: "9 pm", time: "21:00" },
+  { label: "10 pm", time: "22:00" },
 ];
 
 export const DEFAULT_TIME = "19:00";
@@ -37,16 +38,17 @@ function nextWeekday(ymd: string, weekday: number): string {
   return addDays(ymd, ahead);
 }
 
-/** Day chips for a given "today": Tonight, Tomorrow, and the next Saturday and Sunday (no duplicates). */
+/** Day chips for a given "today": Tonight, Tomorrow, and the next Friday, Saturday and Sunday, in date order, without repeats. */
 export function quickDays(today: string): QuickDay[] {
   const days: QuickDay[] = [
     { key: "tonight", label: "Tonight", ymd: today },
     { key: "tomorrow", label: "Tomorrow", ymd: addDays(today, 1) },
+    { key: "fri", label: "This Fri", ymd: nextWeekday(today, 5) },
     { key: "sat", label: "This Sat", ymd: nextWeekday(today, 6) },
     { key: "sun", label: "This Sun", ymd: nextWeekday(today, 0) },
   ];
   const seen = new Set<string>();
-  return days.filter((d) => !seen.has(d.ymd) && seen.add(d.ymd));
+  return days.filter((d) => !seen.has(d.ymd) && seen.add(d.ymd)).sort((a, b) => a.ymd.localeCompare(b.ymd));
 }
 
 /** Splits "2026-11-06T19:00" into its date and time parts; empty strings when it isn't one. */

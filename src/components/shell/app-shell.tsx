@@ -19,13 +19,9 @@ async function navFor(viewer: Viewer): Promise<NavGroup[]> {
     offersWaiting(viewer.id).catch(() => 0),
   ]);
   const waiting = pending + replies + offers;
-  const kinds = [pending && "requests", offers && "offers", replies && "replies"].filter(Boolean) as string[];
-  const inboxLabel =
-    kinds.length > 1 ? "Things to answer"
-    : pending ? "Requests to answer"
-    : offers ? "Offers to answer"
-    : replies ? "New replies"
-    : "Inquiries";
+  // One name for one place (the page, the success notes and the menu all say "Inquiries"); the
+  // badge says how many things are waiting there.
+  const inboxLabel = "Inquiries";
   const groups: NavGroup[] = [
     {
       items: [

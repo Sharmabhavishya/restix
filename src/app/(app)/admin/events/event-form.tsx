@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { initialState } from "@/lib/action-state";
 import { checkSlugAction, saveEventAction } from "../actions";
 import { Field, Input, Select, Textarea, describedBy } from "@/components/ui/field";
@@ -114,7 +115,7 @@ export function EventForm({ d = {} }: { d?: EventDefaults }) {
             <span className="block text-[15px] font-semibold">Restrictions</span>
             <span className="block text-[13px] text-muted">{POLICIES.find(([p]) => p === policy)?.[1] ?? "None"}</span>
           </span>
-          <span aria-hidden className="text-muted transition-transform duration-300 group-open:rotate-180">▾</span>
+          <ChevronDown aria-hidden className="size-4 flex-none text-muted transition-transform duration-300 group-open:rotate-180" />
         </summary>
         <div className="flex flex-col gap-5 border-t border-border px-4 pt-4 pb-5">
           <Field label="Resale rule" htmlFor="transferPolicy" error={fe.transferPolicy} hint="Only use a restriction when the organisers actually ask for one.">

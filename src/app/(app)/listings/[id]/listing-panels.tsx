@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
+import { NumberRoll } from "@/components/ui/number-roll";
 import { initialState } from "@/lib/action-state";
 import { useFormFeedback } from "@/lib/use-form-feedback";
 import { REPORT_REASONS, type ReportReason } from "@/lib/report-reasons";
@@ -11,9 +12,10 @@ import { Notice } from "@/components/ui/bits";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { buttonClass } from "@/components/ui/button";
-import { formatPaise } from "@/lib/money";
+import { cleanRupeesTyping, formatPaise, parseRupees } from "@/lib/money";
 import { unitPrice } from "@/lib/listing-rules";
-import { ChevronDown, Lock, Minus, Plus } from "lucide-react";
+import { ChevronDown, Lock, MessageCircle, Minus, Plus, Tag } from "lucide-react";
+import { AmountChips, percentOff } from "@/components/ui/amount-chips";
 
 export function ContactForm({
   listingId, maxQuantity, sellerName, negotiable, askingPricePaise, bulkMinQuantity, bulkPricePaise, savedWhatsapp,
@@ -33,11 +35,14 @@ export function ContactForm({
   const fe = state.fieldErrors ?? {};
   const [share, setShare] = useState(state.values ? state.values.shareWhatsapp === "on" : true);
   const [qty, setQty] = useState(() => Math.min(maxQuantity, Math.max(1, Number(state.values?.quantity ?? 1) || 1)));
+  const [offerText, setOfferText] = useState(state.values?.offer ?? "");
+  const noteTouched = useRef(false);
   if (state.ok) {
     return <Notice tone="success" title="Request sent">{state.message}</Notice>;
   }
   const each = unitPrice({ askingPricePaise, bulkMinQuantity, bulkPricePaise }, qty);
   const dealOn = each < askingPricePaise;
+  const offerPaise = parseRupees(offerText);
   const toDeal = bulkMinQuantity !== null && bulkPricePaise !== null && qty < bulkMinQuantity && bulkMinQuantity <= maxQuantity ? bulkMinQuantity - qty : 0;
   return (
     <form ref={formRef} action={action} className="flex flex-col gap-4" noValidate>
@@ -57,7 +62,7 @@ export function ContactForm({
           <span className="text-sm text-muted">1 ticket</span>
         )}
         <div className="text-right">
-          <p className={`num text-xl leading-none font-bold ${dealOn ? "text-price-low" : ""}`}>{formatPaise(each * qty)}</p>
+          <p className={`num text-xl leading-none font-bold ${dealOn ? "text-price-low" : ""}`}><NumberRoll rollIn text={formatPaise(each * qty)} /></p>
           <p className="mt-1 text-[12px] text-muted">{qty > 1 ? `${formatPaise(each)} each${dealOn ? ", deal price" : ""}` : "total"}</p>
         </div>
       </div>
@@ -68,39 +73,60 @@ export function ContactForm({
       )}
 
       {/* Private until accepted: the core promise, said where the decision is made. */}
-      <div className="rounded-[10px] border border-border px-3 py-3">
-        <label className="flex cursor-pointer items-start gap-3">
-          <input key={`wa-${rev}`} type="checkbox" name="shareWhatsapp" checked={share} onChange={(e) => setShare(e.target.checked)} className="mt-0.5 size-[18px] shrink-0 accent-accent" />
-          <span className="text-sm leading-snug">
-            <span className="font-medium">Let {sellerName.split(/\s+/)[0]} WhatsApp me if they say yes</span>
+      <div className={`overflow-hidden rounded-[12px] border transition-colors duration-200 ${share ? "border-positive-line bg-positive-soft/40" : "border-border bg-surface"}`}>
+        <label className="flex cursor-pointer items-center gap-3 p-3.5">
+          <span aria-hidden className={`grid size-10 flex-none place-items-center rounded-full transition-colors duration-200 ${share ? "bg-buy text-white" : "bg-raised text-muted"}`}>
+            <MessageCircle className="size-5" strokeWidth={2} />
+          </span>
+          <span className="min-w-0 flex-1 leading-snug">
+            <span className="block text-[15px] font-semibold">Let {sellerName.split(/\s+/)[0]} WhatsApp me if they say yes</span>
             <span className="mt-0.5 flex items-center gap-1 text-[13px] text-muted">
               <Lock className="size-3.5 flex-none" aria-hidden />
-              {savedWhatsapp ? `Your number (•••• ${savedWhatsapp.slice(-4)}) stays hidden until then.` : "Your number stays hidden until then."}
+              {savedWhatsapp ? `Your number (•••• ${savedWhatsapp.slice(-4)}) stays hidden till then` : "Number stays hidden till then"}
             </span>
           </span>
+          <input
+            key={`wa-${rev}`}
+            type="checkbox"
+            role="switch"
+            name="shareWhatsapp"
+            checked={share}
+            onChange={(e) => setShare(e.target.checked)}
+            className="switch"
+          />
         </label>
         {share && !savedWhatsapp && (
-          <div className="mt-3 pl-[30px]">
+          <div className="wheel-in flex flex-col gap-1.5 border-t border-positive-line/70 px-3.5 pt-3 pb-3.5">
             <PhoneInput name="whatsapp" aria-label="Your WhatsApp number" defaultValue={state.values?.whatsapp ?? ""} aria-invalid={fe.whatsapp ? true : undefined} />
-            {fe.whatsapp && <p className="mt-1.5 text-[13px] font-medium text-negative" role="alert">{fe.whatsapp}</p>}
+            {fe.whatsapp ? (
+              <p className="text-[13px] font-medium text-negative" role="alert">{fe.whatsapp}</p>
+            ) : (
+              <p className="text-[12px] text-muted">Saved to your account for next time. Abroad? Type +country first.</p>
+            )}
           </div>
         )}
       </div>
 
       {negotiable && (
         <details className="group" open={Boolean(fe.offer || state.values?.offer) || undefined}>
-          <summary className="tap cursor-pointer list-none text-[14px] font-medium text-accent-strong underline-offset-4 hover:underline [&::-webkit-details-marker]:hidden">
-            Don&apos;t like the price? Make an offer
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-[12px] border border-dashed border-control px-3.5 py-2.5 text-[15px] font-medium transition-colors hover:border-accent group-open:rounded-b-none group-open:border-solid group-open:border-border [&::-webkit-details-marker]:hidden">
+            <Tag className="size-4 flex-none text-accent-strong" aria-hidden />
+            <span className="flex-1">Don&apos;t like the price? Make an offer</span>
+            <ChevronDown className="size-4 flex-none text-muted transition-transform duration-300 group-open:rotate-180" aria-hidden />
           </summary>
-          <div className="mt-3">
+          <div className="flex flex-col gap-3 rounded-b-[12px] border border-t-0 border-border px-3.5 pt-3 pb-4">
             <Field
-              label="Your offer per ticket (₹)"
+              label="Your offer per ticket"
               htmlFor="offer"
               optional
               error={fe.offer}
-              hint={`The seller can take it, counter or pass. It can't go above ${formatPaise(each)}.`}
+              hint={offerPaise !== null && offerPaise > each ? <span className="font-medium text-negative">{offerHint(offerPaise, each)}</span> : offerHint(offerPaise, each)}
             >
-              <Input id="offer" name="offer" inputMode="decimal" placeholder={String(Math.round((each * 0.9) / 100))} defaultValue={state.values?.offer ?? ""} className="w-36" {...describedBy("offer", fe.offer, true)} />
+              <div className="relative">
+                <span aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[20px] font-semibold text-muted">₹</span>
+                <Input id="offer" name="offer" inputMode="decimal" autoComplete="off" value={offerText} onChange={(e) => setOfferText(cleanRupeesTyping(e.target.value))} className="num h-12! rounded-[10px] pl-9 text-[20px] font-semibold" {...describedBy("offer", fe.offer, true)} />
+              </div>
+              <AmountChips grid chips={percentOff(each, [5, 10, 15])} value={offerText} onPick={setOfferText} label="Quick offers" />
             </Field>
           </div>
         </details>
@@ -116,6 +142,8 @@ export function ContactForm({
             <Textarea
               id="message"
               name="message"
+              // The suggested note is there so one tap can send; the first tap selects it, so typing replaces it.
+              onFocus={(e) => { if (!noteTouched.current) { noteTouched.current = true; e.currentTarget.select(); } }}
               rows={3}
               maxLength={1000}
               required
@@ -132,6 +160,15 @@ export function ContactForm({
       <p className="-mt-1 text-center text-[12px] text-muted">Free. The seller sees your name, never your email or number.</p>
     </form>
   );
+}
+
+/** Said back as the buyer types: how far under the price the offer is, or why it won't work. */
+function offerHint(offerPaise: number | null, each: number): string {
+  if (offerPaise === null || offerPaise <= 0) return `The seller can take it, counter or pass. It can't go above ${formatPaise(each)}.`;
+  if (offerPaise > each) return `That's above the price (${formatPaise(each)}). Offers can only go lower.`;
+  if (offerPaise === each) return "That's the asking price. You can just request it.";
+  const off = Math.round(((each - offerPaise) / each) * 100);
+  return `${formatPaise(each - offerPaise)} under the price${off > 0 ? ` (${off}% off)` : ""}. The seller can take it, counter or pass.`;
 }
 
 function QtyButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {

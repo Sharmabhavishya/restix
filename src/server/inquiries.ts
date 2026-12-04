@@ -209,15 +209,36 @@ export async function confirmOutcome(viewerId: string, input: { inquiryId: strin
       if (!role || !accepted) return null;
       await tx`insert into restix.transaction_confirmations (inquiry_id, user_id, party, outcome, note)
                values (${input.inquiryId}, ${viewerId}, ${role}, ${input.outcome}, ${input.note})`;
-      return { role, listingId: inq.listingId };
+      // The seller's own "handed over" taps are the truth about what's gone: once they cover every
+      // ticket on the listing, it's sold (same update and inquiry close-out as "Mark sold"). A
+      // listing with tickets left stays live. Only the seller's word counts, never the buyer's.
+      let soldOut = false;
+      if (role === "seller" && input.outcome === "completed") {
+        const [l] = await tx<{ status: string; quantity: number; handed: number }[]>`
+          select l.status, l.quantity,
+                 (select coalesce(sum(i.quantity_requested), 0)::int
+                    from restix.inquiries i
+                    join restix.transaction_confirmations c on c.inquiry_id = i.id and c.user_id = ${viewerId} and c.outcome = 'completed'
+                   where i.listing_id = l.id) as handed
+          from restix.ticket_listings l where l.id = ${inq.listingId} and l.seller_id = ${viewerId} for update of l`;
+        if (l && (l.status === "active" || l.status === "paused") && l.handed >= l.quantity) {
+          await tx`update restix.ticket_listings set status = 'sold', version = version + 1 where id = ${inq.listingId}`;
+          await tx`update restix.inquiries set status = 'closed' where listing_id = ${inq.listingId} and status = 'pending'`;
+          soldOut = true;
+        }
+      }
+      return { role, listingId: inq.listingId, soldOut };
     });
     if (!party) return { ok: false, error: "You can record an outcome once the seller has shared their contact." };
     await track("outcome_confirmed", { userId: viewerId, listingId: party.listingId, props: { party: party.role, outcome: input.outcome } });
+    if (party.soldOut) await track("listing_closed", { userId: viewerId, listingId: party.listingId, props: { action: "auto_sold" } });
     return {
       ok: true,
       message: input.outcome === "disputed"
         ? "Recorded. If something went wrong, report it so a moderator can look into it."
-        : "Thanks, recorded.",
+        : party.soldOut
+          ? "Recorded. That was your last ticket, so the listing is now marked sold."
+          : "Thanks, recorded.",
     };
   } catch (err) {
     if (pgCode(err) === PG.uniqueViolation) return { ok: false, error: "You've already recorded an outcome for this one." };

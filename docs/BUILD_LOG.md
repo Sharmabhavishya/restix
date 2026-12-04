@@ -247,3 +247,165 @@ found and fixed. Highlights:
 - Not built, on purpose: auto-hold after N reports (three accounts could take a rival's listing
   down) and push or email alerts (no messaging provider is set up).
 - Test-only: the dev sign-in limit is 120 per 10 minutes so the full e2e run doesn't trip it.
+
+## Forms feel pass (3 December 2026)
+
+Goal: fewer things to type, more to tap, and a live answer to every choice. Two research agents
+fed this pass (one read Apple HIG, NN/g, Baymard, MDN/caniuse and Emil Kowalski's animation notes;
+one audited every form input in `src/`). Server contracts are unchanged: every field posts the
+same name and format as before, and the server still checks every value.
+
+- **Time wheel:** an iOS-style day / hour / minute / am-pm picker (`src/components/ui/wheel.tsx`,
+  `date-time-wheel.tsx`, pure helpers in `src/lib/wheel-time.ts` with unit tests). Scroll-snap
+  drums, rows tilt by their distance from the middle, the value commits when scrolling settles
+  (`scrollend`, or a 140 ms pause where that event is missing), a 4 ms vibration tick on phones
+  that support it (Android Chrome; iOS ignores it). It appears under the real `datetime-local`
+  input once a date is set and follows chips and typing both ways. The wheel is `aria-hidden` and
+  out of the tab order; the labelled input stays the path for keyboards, screen readers and tests.
+  Used on event start / end (admin and student suggestion) and the listing's "take down at".
+- **Take-down shortcuts:** "Day before, 8 pm", "3 hours before", "When it starts" (only the ones
+  still ahead) and "When it ends" (clears the field, the default). The wheel's days stop at the
+  event's close.
+- **Sell form:** quick price chips (face value, 10% and 20% under, typical asking price), a price
+  meter from 40% to 150% of face value with bands that follow `src/lib/deal.ts`, step numbers that
+  turn into checks, and a 3-segment progress count beside the preview. The ticket count uses a
+  numeric text field (no scroll-to-change). The "people are looking" line lost its emoji (house
+  rule).
+- **Offers:** one-tap "5% / 10% / 15% off" under the buyer's offer field and the bargaining field;
+  "Meet halfway" when answering the other side's offer. All stay at or under the asking price.
+- **Checked:** typecheck, lint, 330 unit + integration tests, production build, 34 e2e tests
+  (axe in light and dark included). Seen in the browser at desktop and 375 px: chips, meter,
+  checks, wheel to input and input/chip to wheel, no horizontal overflow, no console errors.
+- **Not checked:** the wheel on a real iPhone. WebKit has open reports that mandatory scroll-snap
+  can cut flick momentum (bugs 243582, 253195); if it feels sticky there, switch the drums to
+  `proximity` snapping and snap in JS on settle.
+
+### Polish pass 2 (same day): alignment and motion
+
+- **Alignment:** every ticket shape now has the same lead column (its own mark for pass, token
+  and app; a small kind-of-ticket tile for the rest), so titles line up down any list. The email
+  stamp sits at the right like every other price. Sell-form kind cards are top-aligned with equal
+  height. Ticket lists share one gap. The loose "▾" characters are lucide chevrons. The sell
+  preview's stand-in date is a week from today, not a fixed past date.
+- **Motion (CSS, transform/opacity, all behind reduced motion):** prices roll like an odometer
+  (`src/components/ui/number-roll.tsx`, no script; listing price, request total and count tiles
+  also roll up on arrival via `@starting-style`); chosen chips and options give a springy press
+  back (`chip-pop`, `opt-pop`); ticket lists rise in one after another (`rise-list`, max 400 ms
+  delay); page titles and empty states rise in (`page-head`); the sell preview flips when the kind
+  of ticket changes; going live shows confetti on the listing page.
+- **Checked:** typecheck, lint, 330 unit + integration tests, build, 34 e2e (axe light and dark).
+  A 30-visit phone probe of an event page found no text off screen.
+- **Found on the way:** one `next build` produced a stale CSS file (JS new, CSS from the previous
+  build) and the phone test failed on it once; a clean rebuild fixed it. If a style looks missing
+  in e2e, rebuild before you debug.
+
+### Request panel on phones (same day, owner feedback)
+
+- **WhatsApp:** the checkbox became a switch row (a real checkbox with `role="switch"`, so the
+  form and tests are unchanged): WhatsApp icon, the promise, and the switch on the right. The
+  number field sits full width under it, not indented. `PhoneInput` (also on Account) is a 48px
+  box with a "+91" tile, groups Indian numbers as you type ("98765 43210", `src/lib/phone.ts`
+  with tests), shows a lock until the number is complete and a green check after. The number rule
+  (`normalizeWhatsapp`) moved to `src/lib/phone.ts` so the field doesn't ship zod; validation.ts
+  re-exports it.
+- **Offer:** a full-width row opens it; the field is full width with a large rupee amount; the
+  5/10/15% chips are three equal tiles; the hint says live how far under the price the offer is
+  (or that it's above the price).
+- **Seller block:** avatar aligned to the name, "Joined Dec 2026 · 8 live listings" without
+  awkward wraps, and the verified / track-record facts as one row of pills with icons (the old
+  "✓" and "⚡" characters are gone).
+- **Checked:** typecheck, lint, 333 unit + integration tests, clean build, 34 e2e (axe light and
+  dark); seen at 375 px dark and 1280 px light.
+- **Dev note:** Turbopack twice served a `globals.css` one edit behind (dev and build). If a new
+  rule seems missing, touch the file or `rm -rf .next` and rebuild.
+
+### Ticket card rebuilt (same day, owner request)
+
+- First a softer horizontal card, then (owner: "unsymmetric" on phones, "doesn't cover the
+  area") a vertical ticket on every screen, with ticket lists as a two-column grid from `md`.
+  Details in docs/DESIGN.md, "Ticket card". No facts removed; the kind of ticket is now a visible
+  chip and the corner mark. Honest nudges only: face value struck through when the price is
+  lower, a countdown chip within a week, the deal badge on the stub.
+- The save heart moved inside the card (`save` prop); `aside` now sits under the card, and the
+  "N requests" pill on My listings shows on phones too.
+- The sell form's preview no longer sticks to the top (the taller card would cover the form), and
+  lost its blur (house rule).
+- Landing copy now says each kind "carries its own mark" and steals "get a badge", to stay true.
+
+## Phone test pass (4 December 2026)
+
+Four simulated students (first-time seller, bargain hunter, brand-new visitor, a buyer and seller
+closing a deal) used the app on a Pixel 7 profile in headless Chrome; a fifth agent checked their
+findings against NN/g, Baymard and GOV.UK guidance. Two reports of "the sticky Request bar sends
+the request" were false: their scripts tapped the form's own submit button (same label); a real
+tap on the bar only scrolls (re-tested).
+
+- **Phone showed pages but nothing responded (owner report).** `next dev` blocked its scripts
+  for any origin other than localhost, so a phone on the Wi-Fi got no JavaScript: no menu, no
+  buttons. `next.config.ts` now allows this machine's own private network addresses in dev
+  (`allowedDevOrigins`, read at start-up; production ignores it). Re-tested through the LAN
+  address in a phone browser: menu, chips, heart, filters, offer chips, switch, wheel all respond.
+- **Price slider:** the sell form's price meter is now a slider (pointer events, ₹10 steps, arrow
+  keys; `role="slider"`). Touch drag to 80% of the bar set 128% of face value; a tap at 30% set
+  the matching price; typing moves the thumb. Capped events stop at face value.
+- **Forms:** rupee fields drop anything but the number as you type (`cleanRupeesTyping`, tests:
+  "700rs" → 700); no fake-value placeholders in price, offer or counter; error texts say "Type
+  the price as a number, like 700"; the event search stays shut when an error moves focus to it
+  (so the error is visible); the welcome "tick this" error clears on tick; the prefilled note is
+  selected on first tap so typing replaces it; an offer above the price turns its hint red as
+  you type; counter chips sit above the field.
+- **Sell form:** the eight ticket-kind cards are compact 4×2 tiles with the chosen one's
+  description underneath (price is about a screen higher).
+- **Add an event:** name, when, where up front; kind, ticket type, levels and a note under "More
+  details". Date chips add "This Fri" and "10 pm"; the wheel's day column is centred. One name
+  everywhere: "Add an event".
+- **Find tickets:** a "Cheapest first" chip; "More filters" no longer stays open after applying;
+  "Did you mean …?" for typos (`src/lib/did-you-mean.ts`, tests); greeting no longer shows a
+  filtered count as the total; results count says listings; filled heart on the active Saved chip.
+- **Deals:** the inbox is always "Inquiries" with a number badge (also on the phone menu button);
+  a price agreed before the seller accepts reads "Price agreed · waiting for X" / "your move";
+  after the seller marks a handover done on a live listing, a line links to "mark the listing
+  sold"; "Add a WhatsApp number" is a link; listing pages say "fixed price" when there's no
+  bargaining.
+- **Owners:** "Change price" and "Manage" at the top of your own listing; My listings shows Live /
+  Paused, when it comes down, when it was listed, and a "Change price" link per card.
+- **Polish:** cancelled events sink to the end of Events; rolling prices no longer gap between
+  digits (measured within 1px of plain text); landing hero copy is two short sentences and phone
+  section padding is smaller (page 490px shorter, no empty band).
+- **One-tap accept (owner said yes):** a seller with a WhatsApp number saved gets one green
+  button on a waiting request: "Take ₹X & share WhatsApp" (their open offer), "Share WhatsApp ·
+  confirm ₹X" (after the buyer took the seller's counter), or "Say yes & share WhatsApp". It uses
+  the existing accept path, which already agrees the open offer in the same transaction; the
+  button says what happens before the tap, and nothing is shared without the seller's tap. The
+  duplicate "Take" inside the bargaining box is hidden for them. "Reply with a note instead" opens
+  the old form; sellers without a number keep "Accept & share contact". e2e updated.
+- **Landing hero on phones:** a full-width main button with two equal buttons under it ("How it
+  works", "Add an event"), the three promises as even pills, and the live exchange rows rebuilt
+  as small tickets (date block, full event name on up to two lines, sample tag beside the time,
+  a stub with a rolling "from ₹X"); a big rolling live-ticket count; rows rise in and link to the
+  event. Less side padding inside the panel on phones; the sticker no longer covers the count.
+- **Sold after the last handover:** when the seller records "Done, ticket handed over" and their
+  handed-over requests cover every ticket on a live or paused listing, the same transaction marks
+  it sold and closes its waiting requests (as "Mark sold" does). The buyer's word alone never sells
+  it; "didn't happen" never does; a listing with tickets left stays live. Tests in
+  `tests/integration/handoff.test.ts`.
+- **Finished requests fold:** declined, withdrawn and closed requests, and accepted ones where
+  both sides recorded the handover, sit under "Done · N" as one line each (event, who, outcome,
+  agreed price); tap to open the full card. One-sided records stay open so the tap is confirmed.
+- **How it works, rebuilt:** four story-style step bars beside a phone that plays the real flow
+  (sell with the price slider and chips, requests with an offer, "Take ₹550 & share WhatsApp",
+  handed over and sold). Plays while on screen, tap to jump, no autoplay with reduced motion
+  (`src/components/how-it-works.tsx`).
+- **Ticket showcase:** it did play on its own (the owner's phone wasn't running scripts, see
+  above), but with one card shape the slides looked alike. The stage now takes each example's
+  tint and a big medallion of the ticket kind pops in per slide.
+
+### Homepage trim (same day, owner: "repeated and clustered")
+
+- Removed the repeats: the hero promise pills (the tape and the safety tiles say it), the
+  four-photo grid and the closing video (one crowd photo now, plus the hero clip), and the
+  uppercase topic labels on the questions (house rule: no eyebrows).
+- New order: hero → tape → how it works → ticket kinds → safe by default (four even tiles, one
+  icon badge each) → the photo moment (with the "plans change" line) → questions (heading left,
+  list right on desktop) → one closing card with the live count.
+- Page height on a phone 7,804 → 5,986px; on desktop 7,193 → 5,676px. Checked in light and dark.

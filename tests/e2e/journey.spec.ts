@@ -105,7 +105,8 @@ test("list a wristband, get contacted, sell, report, moderate, measure", async (
   // The seller accepts and shares a contact note privately.
   await page.goto("/inquiries");
   await expect(page.getByText("Hey! Can we meet at the library at 6?")).toBeVisible();
-  await page.getByRole("button", { name: "Accept" }).click();
+  // With a number saved the note form sits behind "Reply with a note instead"; without one it's "Accept & share contact".
+  await page.getByRole("button", { name: /^(Accept & share contact|Reply with a note instead)$/ }).click();
   await page.getByLabel(/Or a note with how to reach you/).fill("Insta @tara.s, see you at 6");
   await page.getByRole("button", { name: "Share & accept" }).click();
   // The card refreshes into its accepted state.

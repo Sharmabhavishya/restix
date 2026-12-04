@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import type { ActionState } from "@/lib/action-state";
 import Link from "next/link";
 import { initialState } from "@/lib/action-state";
 import { useFormFeedback } from "@/lib/use-form-feedback";
@@ -25,6 +26,9 @@ export function ProfileForm({
   const { ref: formRef } = useFormFeedback(state);
   const v = state.values;
   const fe = state.fieldErrors ?? {};
+  // The "tick this" error goes away as soon as the box is ticked, not on the next submit.
+  const [tickedAfter, setTickedAfter] = useState<ActionState | null>(null);
+  const rulesError = fe.rules && tickedAfter !== state ? fe.rules : undefined;
   return (
     <form ref={formRef} action={action} className="flex flex-col gap-5" noValidate>
       {onboarding && <input type="hidden" name="onboarding" value="1" />}
@@ -54,10 +58,11 @@ export function ProfileForm({
             id="rules"
             name="rules"
             defaultChecked={v?.rules === "on"}
+            onChange={(e) => setTickedAfter(e.target.checked ? state : null)}
             label="I'll only list tickets I own and am allowed to resell"
             hint="ResTix doesn't handle payments or guarantee tickets. Check the ticket before paying."
           />
-          {fe.rules && <p className="text-[13px] font-medium text-negative" role="alert">{fe.rules}</p>}
+          {rulesError && <p className="text-[13px] font-medium text-negative" role="alert">{rulesError}</p>}
           <p className="text-[13px] text-muted">
             Read the <Link href="/safety" className="underline">safety guide</Link> and <Link href="/terms" className="underline">terms</Link>.
           </p>

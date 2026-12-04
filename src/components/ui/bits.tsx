@@ -70,7 +70,7 @@ function LooseBand() {
 /** An empty block keeps its frame and says what to do next. */
 export function EmptyState({ title, children, action, className = "" }: { title: string; children?: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <div className={`rounded-[var(--radius-card)] border border-border bg-surface px-5 py-10 text-center ${className}`}>
+    <div className={`page-head rounded-[var(--radius-card)] border border-border bg-surface px-5 py-10 text-center ${className}`}>
       <LooseBand />
       <p className="text-lg font-semibold tracking-[-0.01em]">{title}</p>
       {children && <div className="mx-auto mt-1.5 max-w-md text-sm text-muted">{children}</div>}
@@ -81,7 +81,7 @@ export function EmptyState({ title, children, action, className = "" }: { title:
 
 export function PageTitle({ title, sub, actions }: { title: string; sub?: ReactNode; actions?: ReactNode }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+    <header className="page-head mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
         <h1 className="font-display text-[30px] leading-[1.05] font-extrabold tracking-[-0.035em] text-balance [overflow-wrap:anywhere] sm:text-[44px] sm:leading-[1]">{title}</h1>
         {sub && <p className="mt-2 max-w-2xl text-[15px] text-muted">{sub}</p>}

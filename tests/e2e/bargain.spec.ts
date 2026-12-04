@@ -59,10 +59,9 @@ test("offer, counter, deal, then WhatsApp with the message already written", asy
   await mine.getByRole("button", { name: "Take ₹720" }).click();
   await expect(mine.getByText(/Agreed at/)).toBeVisible();
 
-  // The seller says yes and shares WhatsApp; the buyer's button opens a chat with the deal written in.
+  // The seller (number saved) says yes and shares WhatsApp in one tap; the button says so first.
   await page.reload();
-  await card.getByRole("button", { name: "Accept" }).click();
-  await card.getByRole("button", { name: "Share & accept" }).click();
+  await card.getByRole("button", { name: "Share WhatsApp · confirm ₹720" }).click();
   await expect(card.getByText("Contact shared")).toBeVisible();
 
   // Now the seller gets the buyer's WhatsApp, with their opener written and signed by ResTix...

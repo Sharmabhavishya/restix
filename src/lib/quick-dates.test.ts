@@ -10,21 +10,21 @@ describe("quick dates", () => {
     expect(weekdayOf("2026-11-06")).toBe(5); // a Friday
   });
 
-  it("offers tonight, tomorrow and the next Sat and Sun, without repeats", () => {
-    // Friday 6 Nov 2026
+  it("offers tonight, tomorrow and the next Fri, Sat and Sun, in date order, without repeats", () => {
+    // Friday 6 Nov 2026: "This Fri" is a week on, so it comes last.
     expect(quickDays("2026-11-06").map((d) => [d.key, d.ymd])).toEqual([
-      ["tonight", "2026-11-06"], ["tomorrow", "2026-11-07"], ["sun", "2026-11-08"],
+      ["tonight", "2026-11-06"], ["tomorrow", "2026-11-07"], ["sun", "2026-11-08"], ["fri", "2026-11-13"],
     ]);
   });
 
   it("on a Saturday, 'This Sat' means next week and 'tomorrow' is Sunday", () => {
-    expect(quickDays("2026-11-07").map((d) => d.ymd)).toEqual(["2026-11-07", "2026-11-08", "2026-11-14"]);
-    expect(quickDays("2026-11-07").map((d) => d.key)).toEqual(["tonight", "tomorrow", "sat"]);
+    expect(quickDays("2026-11-07").map((d) => d.ymd)).toEqual(["2026-11-07", "2026-11-08", "2026-11-13", "2026-11-14"]);
+    expect(quickDays("2026-11-07").map((d) => d.key)).toEqual(["tonight", "tomorrow", "fri", "sat"]);
   });
 
-  it("on a Wednesday gives four distinct days", () => {
+  it("on a Wednesday gives five distinct days", () => {
     const days = quickDays("2026-11-04");
-    expect(days.map((d) => d.ymd)).toEqual(["2026-11-04", "2026-11-05", "2026-11-07", "2026-11-08"]);
+    expect(days.map((d) => d.ymd)).toEqual(["2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07", "2026-11-08"]);
   });
 
   it("splits and joins the datetime-local text", () => {

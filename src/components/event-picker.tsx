@@ -100,7 +100,11 @@ export function EventPicker({
         autoComplete="off"
         placeholder="Search events"
         value={shown}
-        onFocus={(e) => { setOpen(true); setCursor(0); if (chosen) e.currentTarget.select(); }}
+        onFocus={(e) => {
+          // Focus moved here to show an error: stay closed so the error isn't covered.
+          if (e.currentTarget.dataset.feedbackFocus) { delete e.currentTarget.dataset.feedbackFocus; return; }
+          setOpen(true); setCursor(0); if (chosen) e.currentTarget.select();
+        }}
         onClick={() => setOpen(true)}
         onChange={(e) => { setTyping(true); setQuery(e.target.value); setOpen(true); setCursor(0); }}
         onKeyDown={onKey}

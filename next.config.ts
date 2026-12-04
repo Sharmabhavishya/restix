@@ -1,4 +1,17 @@
 import type { NextConfig } from "next";
+import { networkInterfaces } from "node:os";
+
+// `next dev` only serves its scripts to localhost unless told otherwise, so a phone on the same
+// Wi-Fi (opening http://<this computer's address>:3000) got the page but none of its JavaScript:
+// no menu, no buttons. Allow this machine's own private network addresses, read at start-up so a
+// new Wi-Fi address works after a restart. Dev only: production builds ignore this option.
+function lanAddresses(): string[] {
+  return Object.values(networkInterfaces())
+    .flat()
+    .filter((i): i is NonNullable<typeof i> => Boolean(i) && i!.family === "IPv4" && !i!.internal)
+    .map((i) => i.address)
+    .filter((a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a));
+}
 
 // Almost every page depends on who is signed in, so ResTix uses classic dynamic
 // rendering instead of Cache Components (see docs/ARCHITECTURE.md).
@@ -17,6 +30,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  allowedDevOrigins: process.env.NODE_ENV === "production" ? [] : lanAddresses(),
   turbopack: {
     rules: {
       "*.css": {

@@ -1,15 +1,17 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import { initialState } from "@/lib/action-state";
 import { MessageCircle } from "lucide-react";
 import { answerOffer, close, confirm, offer, respond, withdraw } from "./actions";
-import { formatPaise } from "@/lib/money";
+import { cleanRupeesTyping, formatPaise } from "@/lib/money";
 import { Confetti } from "@/components/confetti";
 import { Checkbox, Field, Input, Textarea, describedBy } from "@/components/ui/field";
 import { Notice } from "@/components/ui/bits";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { buttonClass } from "@/components/ui/button";
+import { AmountChips, percentOff, roundRupees, type AmountChip } from "@/components/ui/amount-chips";
 
 const WA = /^https:\/\/wa\.me\/\d{8,15}(\?text=[^\s]*)?$/;
 
@@ -30,7 +32,16 @@ export function SharedContact({ text }: { text: string }) {
   );
 }
 
-export function RespondForm({ inquiryId, hasWhatsapp, theirOfferPaise }: { inquiryId: string; hasWhatsapp: boolean; theirOfferPaise: number | null }) {
+export function RespondForm({
+  inquiryId, hasWhatsapp, theirOfferPaise, agreedPricePaise = null, buyerName = "the buyer",
+}: {
+  inquiryId: string;
+  hasWhatsapp: boolean;
+  theirOfferPaise: number | null;
+  /** A price both sides already agreed (the buyer took the seller's counter). */
+  agreedPricePaise?: number | null;
+  buyerName?: string;
+}) {
   const [state, action] = useActionState(respond, initialState);
   const [mode, setMode] = useState<"idle" | "accept">("idle");
   if (state.ok) return <Notice tone="success">{state.message}</Notice>;
@@ -49,7 +60,7 @@ export function RespondForm({ inquiryId, hasWhatsapp, theirOfferPaise }: { inqui
           {hasWhatsapp ? (
             <Checkbox id={`wa-${inquiryId}`} name="shareWhatsapp" defaultChecked label="Share my WhatsApp" hint="Only this buyer sees it." />
           ) : (
-            <p className="text-[13px] text-muted">Add a WhatsApp number on your account page to share it in one tap.</p>
+            <p className="text-[13px] text-muted"><Link href="/account" className="font-medium text-accent-strong underline">Add a WhatsApp number</Link> to share it in one tap next time.</p>
           )}
           <Field label="Or a note with how to reach you" htmlFor={`note-${inquiryId}`} optional error={state.fieldErrors?.note}>
             <Textarea id={`note-${inquiryId}`} name="note" rows={2} maxLength={200} placeholder="e.g. Insta @handle, or meet at the library steps 6pm" />
@@ -60,11 +71,32 @@ export function RespondForm({ inquiryId, hasWhatsapp, theirOfferPaise }: { inqui
           </div>
         </form>
       ) : (
-        <form action={action} className="flex flex-wrap gap-2">
-          <input type="hidden" name="inquiryId" value={inquiryId} />
-          <button type="button" className={buttonClass("primary")} onClick={() => setMode("accept")}>Accept &amp; share contact</button>
-          <SubmitButton name="decision" value="decline" variant="secondary" pendingLabel="Declining…">Decline</SubmitButton>
-        </form>
+        <div className="flex flex-col gap-2">
+          {hasWhatsapp ? (
+            // One tap: say yes (to their offer or the agreed price, when there is one) and share the
+            // number. The button says exactly that before the tap; the server does both together.
+            <form action={action} className="flex flex-col gap-2">
+              <input type="hidden" name="inquiryId" value={inquiryId} />
+              <input type="hidden" name="decision" value="accept" />
+              <input type="hidden" name="shareWhatsapp" value="on" />
+              <SubmitButton variant="buy" size="lg" pendingLabel="Sharing…" className="w-full">
+                {theirOfferPaise !== null
+                  ? `Take ${formatPaise(theirOfferPaise)} & share WhatsApp`
+                  : agreedPricePaise !== null
+                    ? `Share WhatsApp · confirm ${formatPaise(agreedPricePaise)}`
+                    : "Say yes & share WhatsApp"}
+              </SubmitButton>
+              <p className="text-[12px] text-muted">Only {buyerName} sees your number, nobody else.</p>
+            </form>
+          ) : null}
+          <form action={action} className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="inquiryId" value={inquiryId} />
+            <button type="button" className={buttonClass(hasWhatsapp ? "ghost" : "primary", hasWhatsapp ? "sm" : "md")} onClick={() => setMode("accept")}>
+              {hasWhatsapp ? "Reply with a note instead" : "Accept & share contact"}
+            </button>
+            <SubmitButton name="decision" value="decline" variant={hasWhatsapp ? "ghost" : "secondary"} size={hasWhatsapp ? "sm" : "md"} pendingLabel="Declining…">Decline</SubmitButton>
+          </form>
+        </div>
       )}
     </div>
   );
@@ -149,7 +181,7 @@ const OFFER_NOTE: Record<OfferView["status"], string> = {
  * path stays plain.
  */
 export function Bargain({
-  inquiryId, offers, otherName, agreedPricePaise, canOffer, askingPricePaise, role,
+  inquiryId, offers, otherName, agreedPricePaise, canOffer, askingPricePaise, role, oneTapTake = false,
 }: {
   inquiryId: string;
   offers: OfferView[];
@@ -159,12 +191,25 @@ export function Bargain({
   canOffer: boolean;
   askingPricePaise: number;
   role: "buyer" | "seller";
+  /** The seller's reply form below already offers "Take ₹X & share WhatsApp", so don't repeat Take here. */
+  oneTapTake?: boolean;
 }) {
   const [answerState, answerAction] = useActionState(answerOffer, initialState);
   const [offerState, offerAction] = useActionState(offer, initialState);
   const [writing, setWriting] = useState(false);
+  const [amountText, setAmountText] = useState(offerState.values?.amount ?? "");
   const open = offers.find((o) => o.status === "open");
   const theirs = open && !open.mine;
+  // Shortcuts: meet halfway between their offer and where you stand, or a little under the listed price.
+  const myLast = [...offers].reverse().find((o) => o.mine);
+  const standing = myLast?.amountPaise ?? (role === "seller" ? askingPricePaise : null);
+  const amountChips: AmountChip[] = [];
+  if (open && !open.mine && standing !== null) {
+    const half = roundRupees((open.amountPaise + standing) / 2);
+    if (half !== open.amountPaise && half !== standing && half <= askingPricePaise) amountChips.push({ label: "Meet halfway", paise: half });
+  } else if (!theirs) {
+    amountChips.push(...percentOff(askingPricePaise, [5, 10, 15]));
+  }
   const fe = offerState.fieldErrors ?? {};
   const fieldId = `amount-${inquiryId}`;
   const showForm = writing || Boolean(fe.amount || offerState.error);
@@ -216,9 +261,13 @@ export function Bargain({
               <input type="hidden" name="offerId" value={open.id} />
               {theirs ? (
                 <>
-                  <SubmitButton name="decision" value="accept" variant="dark" size="sm" pendingLabel="Locking it in…">
-                    Take {formatPaise(open.amountPaise)}
-                  </SubmitButton>
+                  {oneTapTake ? (
+                    <span className="text-[13px] text-muted">Take it with the green button below, or</span>
+                  ) : (
+                    <SubmitButton name="decision" value="accept" variant="dark" size="sm" pendingLabel="Locking it in…">
+                      Take {formatPaise(open.amountPaise)}
+                    </SubmitButton>
+                  )}
                   <SubmitButton name="decision" value="decline" variant="secondary" size="sm" pendingLabel="…">
                     Pass
                   </SubmitButton>
@@ -241,15 +290,17 @@ export function Bargain({
           {canOffer && !(open && open.mine) && showForm && (
             <form action={offerAction} className="flex flex-wrap items-end gap-2" noValidate>
               <input type="hidden" name="inquiryId" value={inquiryId} />
+              {amountChips.length > 0 && <div className="w-full"><AmountChips grid={amountChips.length > 1} chips={amountChips} value={amountText} onPick={setAmountText} label="Quick amounts" /></div>}
               <div className="flex flex-col gap-1">
                 <label htmlFor={fieldId} className="text-[13px] font-medium">{theirs ? "Or counter with" : "Your offer"} (₹)</label>
                 <Input
                   id={fieldId}
                   name="amount"
                   inputMode="decimal"
-                  placeholder={String(Math.round(askingPricePaise * 0.9 / 100))}
-                  defaultValue={offerState.values?.amount ?? ""}
-                  className="w-32"
+                  value={amountText}
+                  onChange={(e) => setAmountText(cleanRupeesTyping(e.target.value))}
+                  autoComplete="off"
+                  className="num w-32 font-semibold"
                   {...describedBy(fieldId, fe.amount)}
                 />
               </div>

@@ -22,13 +22,11 @@ money ledger's greyscale.
 - **Screens:** list = count cards that filter; detail = object header + grid; analytics =
   per-period and running-total pairs; settings = two columns (label column + panel).
 
-**Its face:** the product's objects lead. Listings are drawn as their real ticket (see "Ticket
-shapes" below). The original wristband (a flat band in the event's own pale tint with a snap-tab
-end that carries the price) is now one of the shapes. Each event gets a stable identity
+**Its face:** the product's objects lead. Listings are drawn as a ticket (see "Ticket card" below). Each event gets a stable identity
 tint (pale, hues >= 60 degrees apart), like people do in the app rules; identity, not data.
 
 **Signature element:** the ticket card (`<TicketCard>`, `src/components/ticket-card.tsx`): event,
-ticket type, format and quantity on the ticket; price and status on the stub.
+ticket type, kind of ticket and quantity on the ticket; price and status on the stub.
 
 ## Landing page: `one-motif` (seed 1223124312), palette and type kept
 
@@ -57,9 +55,11 @@ pictures). The landing page carries no photo captions.
   priority image (it is the LCP, not the video); the clip loads after the page has, only in view,
   fades in when playing, carries an overlay mark, and never plays with reduced motion or Data Saver.
 
-**Sections (argument order):** hero (what it is + sign in) → on sale now (two-ended rows) → how it
-works (one wristband in four fields, further along each time) → what keeps it safe (close-ups
-board) → questions (tabbed index cards) → closing statement → footer (wristband mark built large).
+**Sections (argument order, trimmed 2026-12-04):** hero (what it is, one main button and two
+equal ones, the live exchange as small tickets) → tape → how it works (a phone playing the real
+flow) → every kind of ticket (tinted showcase) → safe by default (four even tiles) → the one big
+photo moment → questions (no topic labels) → one closing card with the live count → footer.
+Each promise is said once (tape + safety tiles); there is one crowd photo besides the hero clip.
 
 ## Dark mode (added after the first build)
 
@@ -84,20 +84,24 @@ wordmark rendered once, white with a dark halo) in the bottom-right corner, abou
 width, clamped to 96-240px. Passing `stamp: false` makes a clean copy with metadata stripped; video
 posters use that.
 
-## Ticket shapes
+## Ticket card (rebuilt 2026-12-03, owner request)
 
-Each named format is drawn as its own object (`TicketCard`, styles under "Ticket shapes" in
-`globals.css`):
+The seven per-format silhouettes (woven wristband, envelope, wallet pass...) read as corny, and a
+horizontal card squeezed everything on phones. Every listing is now one vertical ticket on every
+screen, and lists are a grid (one column on phones, two from `md`; the event page drops to one
+beside its sidebar at `lg`, two again at `xl`).
 
-| Format | Shape |
-| --- | --- |
-| wristband | woven band with stitched edges and a slider clasp |
-| paper | notched stub with "admit N" |
-| qr (QR e-ticket) | wallet pass with a decorative QR mark |
-| email | envelope with an airmail edge and a stamp |
-| app (app transfer) | notification card with an app tile |
-| pass (pass or lanyard) | lanyard slot and a header stripe |
-| token (token or coupon) | ridged coin on a dashed coupon |
+- **Shape:** 20px corners, the event's tint, a hairline in its ink; a dotted tear line with a bite
+  on each side above a full-width stub (`--stub-h`). No drop shadow at rest.
+- **Top:** a calendar block (big day, month, weekday) for the event date; on an event's own page,
+  where every listing shares the date, the block shows the kind of ticket instead. Title, then
+  ticket type and count, then chips: the kind of ticket (icon + name), a countdown only within a
+  week, sample-data tag, "↓ was", multi-ticket deal, "open to offers". A large faint mark of the
+  kind of ticket fills the corner. The save heart sits in the top-right corner.
+- **Stub:** left, the deal badge (steal / good deal + saving) and the official face value, struck
+  through when the price is lower (never the seller's "what I paid"); with neither, how many are
+  available. Right, the price in its tier colour and "each" or "asking".
+- Everything shown is real data; nothing invents urgency or numbers.
 
 ## Price colours
 
@@ -130,8 +134,19 @@ it). Everything sits behind `prefers-reduced-motion: no-preference`.
   replaced the scroll-driven CSS animations, which only some browsers support.)
 - The tape strip runs as a ticker; the logo's ticket dot drops in on load.
 - The "free. no cap." sticker wobbles twice on arrival and on hover (not forever).
+- App screens: prices roll like odometers (`NumberRoll`), chosen chips and options press back,
+  ticket lists and page titles rise in, the sell preview flips when its shape changes.
 - Footer letters hop on hover and the big ticket
   sticker floats; agreed prices get a one-shot confetti pop; photos zoom slightly on hover.
+
+## Pickers and quick picks (added 2026-12-03)
+
+Tap before type. Every date, time and price field offers one-tap chips first; date-times also get
+an iOS-style wheel (`components/ui/wheel.tsx`) under the real input once a value is set. Chips are
+pills (`aria-pressed`, accent tint when on); the wheel's chosen row sits in a `raised` band, other
+rows fade and tilt (set per row by the component, flat under reduced motion). No mask gradients:
+the fade is per-row opacity. The sell form's price meter uses the price tokens, with the band the
+price falls in at full strength and the rest at 30%.
 
 ## Footer
 

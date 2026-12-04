@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { TicketFormat } from "@/lib/listing-rules";
 import { FORMAT_ICON } from "./format-icon";
 
@@ -10,6 +10,8 @@ export interface ShowcaseItem {
   /** One line on how this kind of ticket changes hands. */
   note: string;
   ticket: ReactNode;
+  /** The example event's tint (--band variables): the stage takes it on, so each switch is obvious. */
+  tint?: CSSProperties;
 }
 
 /** How long each format stays up while it plays on its own. */
@@ -137,7 +139,8 @@ export function FormatShowcase({ items }: { items: ShowcaseItem[] }) {
         onPointerDown={(e) => { if (e.pointerType !== "mouse") swipe.current = e.clientX; }}
         onPointerUp={onSwipeEnd}
         onPointerCancel={() => { swipe.current = null; }}
-        className="fmt-stage relative touch-pan-y overflow-hidden rounded-[28px] bg-surface px-4 pt-12 pb-5 select-none sm:rounded-[32px] sm:px-10 sm:pt-16 sm:pb-8"
+        style={items[active].tint}
+        className="fmt-stage relative touch-pan-y overflow-hidden rounded-[28px] px-4 pt-12 pb-5 select-none sm:rounded-[32px] sm:px-10 sm:pt-16 sm:pb-8"
       >
         <div aria-hidden className="absolute inset-x-4 top-4 flex items-center justify-between sm:inset-x-10 sm:top-5">
           <span className="num text-[13px] font-semibold text-muted">
@@ -148,6 +151,14 @@ export function FormatShowcase({ items }: { items: ShowcaseItem[] }) {
         <div className="grid">
           {items.map((it, i) => (
             <div key={it.key} aria-hidden={i !== active} inert={i !== active} data-on={i === active} className="fmt-slide [grid-area:1/1]">
+              {(() => {
+                const Icon = FORMAT_ICON[it.key];
+                return (
+                  <div aria-hidden style={it.tint} className="fmt-medal mx-auto mb-5 grid size-16 place-items-center rounded-[20px] bg-[var(--band-strong)] text-[var(--band-ink)] sm:mb-7 sm:size-20">
+                    <Icon className="size-8 sm:size-10" strokeWidth={1.6} />
+                  </div>
+                );
+              })()}
               <div className="mx-auto max-w-[30rem] lg:scale-[1.08]">{it.ticket}</div>
               <p className="mx-auto mt-7 max-w-[30rem] text-[15px] leading-relaxed text-ink-soft sm:mt-10 sm:text-center">
                 <span className="font-display text-[19px] font-extrabold tracking-[-0.02em] text-ink">{it.label}.</span> {it.note}

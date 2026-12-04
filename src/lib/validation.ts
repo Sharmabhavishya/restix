@@ -3,6 +3,7 @@ import { parseRupees } from "./money";
 import { fromLocalInput } from "./format";
 import { defaultHandover, FORMATS, handoversFor, type TicketFormat } from "./listing-rules";
 import { REPORT_REASONS, type ReportReason } from "./report-reasons";
+import { normalizeWhatsapp } from "./phone";
 
 // Strips control characters (keeping newlines and tabs) and trims. React escapes
 // output, so this is about tidy data, not HTML safety.
@@ -73,7 +74,7 @@ const rupees = (label: string) =>
     .transform((v, ctx) => {
       const paise = parseRupees(v);
       if (paise === null) {
-        ctx.addIssue({ code: "custom", message: `Enter the ${label} in rupees, up to ₹1,00,000.` });
+        ctx.addIssue({ code: "custom", message: `Type the ${label} as a number, like 700 (up to ₹1,00,000).` });
         return z.NEVER;
       }
       return paise;
@@ -163,7 +164,7 @@ const offerAmount = (required: boolean) =>
     .optional()
     .transform((v, ctx) => {
       if (!v || !v.trim()) {
-        if (required) ctx.addIssue({ code: "custom", message: "Enter your offer in rupees, like 750." });
+        if (required) ctx.addIssue({ code: "custom", message: "Type your offer as a number, like 750." });
         return null;
       }
       const paise = parseRupees(v);
@@ -172,7 +173,7 @@ const offerAmount = (required: boolean) =>
         return z.NEVER;
       }
       if (paise === null) {
-        ctx.addIssue({ code: "custom", message: "Enter your offer in rupees, like 750." });
+        ctx.addIssue({ code: "custom", message: "Type your offer as a number, like 750." });
         return z.NEVER;
       }
       return paise;
@@ -220,13 +221,7 @@ export const reportInput = z
   })
   .refine((v) => v.listingId || v.reportedUserId, { message: "Nothing to report." });
 
-/** Accepts +<country><number> or a 10-digit Indian mobile number; returns E.164 or null. */
-export function normalizeWhatsapp(input: string): string | null {
-  const digits = input.replace(/[\s()-]/g, "");
-  if (/^0?[6-9]\d{9}$/.test(digits)) return `+91${digits.slice(-10)}`;
-  if (/^\+[1-9]\d{7,14}$/.test(digits)) return digits;
-  return null;
-}
+export { normalizeWhatsapp };
 
 export const contactShareInput = z.object({
   inquiryId: z.uuid(),

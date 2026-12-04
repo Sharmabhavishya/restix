@@ -19,7 +19,8 @@ export default async function EventsPage({ searchParams }: PageProps<"/events">)
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 80) : "";
   const viewer = await requireBrowser("/events");
   const [all, suggestions] = await Promise.all([listUpcomingEvents(viewer.id), mySuggestions(viewer.id)]);
-  const events = all.filter((e) => matchesSearch(e, q));
+  // Cancelled events sink to the end (still dated in order), so the list opens on something alive.
+  const events = all.filter((e) => matchesSearch(e, q)).sort((a, b) => Number(a.status === "cancelled") - Number(b.status === "cancelled"));
   // Events you said you wanted tickets for that now have some: the alert, in the app.
   const nowUp = all.filter((e) => e.iWant && e.availableTickets > 0);
 

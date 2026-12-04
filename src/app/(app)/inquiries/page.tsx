@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 import { requireBrowser } from "@/server/auth/viewer";
 import { inbox, markRepliesSeen, type InquiryRow, type InquiryStatus } from "@/server/inquiries";
 import { STATUS_LABEL, unitPrice } from "@/lib/listing-rules";
@@ -26,6 +27,21 @@ const STATUS: Record<InquiryStatus, [string, Tone]> = {
 };
 
 const OUTCOME_LABEL = { completed: "handed over", not_completed: "didn't happen", disputed: "disputed" } as const;
+
+/**
+ * Nothing left to do here: closed one way or another, or both people recorded how the handover
+ * went. With only one side recorded it stays open, so the person who just tapped still sees it.
+ */
+function isFinished(r: InquiryRow): boolean {
+  if (r.status === "pending") return false;
+  if (r.status === "accepted") return Boolean(r.myOutcome && r.theirOutcome);
+  return true;
+}
+
+/** One-line state for a folded, finished conversation. */
+function doneLabel(r: InquiryRow): string {
+  return r.myOutcome ? OUTCOME_LABEL[r.myOutcome] : STATUS[r.status][0].toLowerCase();
+}
 
 export default async function InquiriesPage({ searchParams }: PageProps<"/inquiries">) {
   const sp = await searchParams;
@@ -71,18 +87,58 @@ export default async function InquiriesPage({ searchParams }: PageProps<"/inquir
           <EmptyState title="you haven't asked about anything yet" action={<ButtonLink href="/tickets" variant="secondary">Find tickets</ButtonLink>} />
         )
       ) : (
-        <ul className="flex flex-col gap-3" role="tabpanel">
-          {list.map((r) => (
-            <li key={r.id}>
+        <div role="tabpanel" className="flex flex-col gap-6">
+          {(() => {
+            const card = (r: InquiryRow) => (
               <InquiryCard
                 row={r}
                 hasWhatsapp={Boolean(priv?.whatsappNumber)}
                 viewerName={viewer.displayName}
                 offers={(offers.get(r.id) ?? []).map((o) => ({ id: o.id, amountPaise: o.amountPaise, status: o.status, mine: o.fromUser === viewer.id }))}
               />
-            </li>
-          ))}
-        </ul>
+            );
+            const open = list.filter((r) => !isFinished(r));
+            const done = list.filter(isFinished);
+            return (
+              <>
+                {open.length > 0 && (
+                  <ul className="rise-list flex flex-col gap-3">
+                    {open.map((r) => <li key={r.id}>{card(r)}</li>)}
+                  </ul>
+                )}
+                {done.length > 0 && (
+                  <section aria-labelledby="done-heading" className="flex flex-col gap-2">
+                    <h2 id="done-heading" className="text-[13px] font-medium text-muted">Done · {done.length}</h2>
+                    {/* Finished conversations fold into one line each; tap to see the whole thing. */}
+                    <ul className="flex flex-col gap-2">
+                      {done.map((r) => (
+                        <li key={r.id}>
+                          <details className="group rounded-[var(--radius-card)] border border-border bg-surface open:border-control">
+                            <summary
+                              style={bandStyle(r.eventId) as React.CSSProperties}
+                              className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2.5 [&::-webkit-details-marker]:hidden"
+                            >
+                              <span aria-hidden className="size-2.5 flex-none rounded-full bg-[var(--band-ink)]" />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-[14px] font-semibold">{r.eventName}</span>
+                                <span className="block truncate text-[12px] text-muted">
+                                  {r.role === "seller" ? r.counterpartName : `from ${r.counterpartName}`} · {doneLabel(r)}
+                                </span>
+                              </span>
+                              {r.agreedPricePaise !== null && <span className="num flex-none text-[13px] font-semibold">{formatPaise(r.agreedPricePaise)}</span>}
+                              <ChevronDown className="size-4 flex-none text-muted transition-transform duration-300 group-open:rotate-180" aria-hidden />
+                            </summary>
+                            <div className="border-t border-border p-2">{card(r)}</div>
+                          </details>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </>
+            );
+          })()}
+        </div>
       )}
     </>
   );
@@ -109,7 +165,11 @@ function InquiryCard({ row: r, hasWhatsapp, viewerName, offers }: { row: Inquiry
   const chat = accepted && theirNumber ? (r.role === "buyer" ? buyerOpener(deal) : sellerOpener(deal)) : null;
   const chatHref = chat ? waLink(theirNumber, chat) : null;
   const theirFirst = r.counterpartName.split(/\s+/)[0];
-  const [label, tone] = STATUS[r.status];
+  const [baseLabel, tone] = STATUS[r.status];
+  // A price both sides agreed on, but the seller hasn't said yes to the request yet: say who's next.
+  const label = r.status === "pending" && r.agreedPricePaise !== null
+    ? r.role === "buyer" ? `Price agreed · waiting for ${r.counterpartName.split(/\s+/)[0]}` : "Price agreed · your move"
+    : baseLabel;
   const style = bandStyle(r.eventId) as React.CSSProperties;
   const sellerSaidYes = Boolean(r.sellerWhatsapp || r.sellerContactShared);
   const showOutcome = (r.status === "accepted" || r.status === "closed") && sellerSaidYes && !r.myOutcome;
@@ -150,10 +210,17 @@ function InquiryCard({ row: r, hasWhatsapp, viewerName, offers }: { row: Inquiry
           canOffer={canOffer}
           askingPricePaise={r.askingPricePaise}
           role={r.role}
+          oneTapTake={r.role === "seller" && r.status === "pending" && hasWhatsapp}
         />
 
         {r.role === "seller" && r.status === "pending" && (
-          <RespondForm inquiryId={r.id} hasWhatsapp={hasWhatsapp} theirOfferPaise={offers.find((o) => o.status === "open" && !o.mine)?.amountPaise ?? null} />
+          <RespondForm
+            inquiryId={r.id}
+            hasWhatsapp={hasWhatsapp}
+            theirOfferPaise={offers.find((o) => o.status === "open" && !o.mine)?.amountPaise ?? null}
+            agreedPricePaise={r.agreedPricePaise}
+            buyerName={r.counterpartName.split(/\s+/)[0]}
+          />
         )}
 
         {accepted && (
@@ -177,6 +244,12 @@ function InquiryCard({ row: r, hasWhatsapp, viewerName, offers }: { row: Inquiry
         )}
 
         {showOutcome && <OutcomeForm inquiryId={r.id} />}
+        {r.role === "seller" && r.myOutcome === "completed" && r.listingStatus === "active" && (
+          <p className="rounded-[10px] bg-raised px-3 py-2.5 text-[13px]">
+            Handed over. You still have tickets left on this listing, so it stays live.{" "}
+            <Link href={`/listings/${r.listingId}#manage`} className="font-medium text-accent-strong underline">Manage it</Link> if they&apos;re gone too.
+          </p>
+        )}
         {r.myOutcome && (
           <p className="text-[13px] text-muted">
             You marked this {OUTCOME_LABEL[r.myOutcome]}

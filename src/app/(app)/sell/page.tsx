@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ChevronDown } from "lucide-react";
 import { requireBrowser, writeBlockReason } from "@/server/auth/viewer";
 import { listableEvents } from "@/server/events";
 import { getListing } from "@/server/listings";
@@ -63,7 +64,7 @@ export default async function SellPage({ searchParams }: PageProps<"/sell">) {
                   <span className="block font-display text-lg font-bold">Can&apos;t find your event?</span>
                   <span className="block text-[14px] text-muted">Add it. It goes live for everyone once an admin approves it.</span>
                 </span>
-                <span aria-hidden className="text-muted transition-transform duration-300 group-open:rotate-180">▾</span>
+                <ChevronDown aria-hidden className="size-4 flex-none text-muted transition-transform duration-300 group-open:rotate-180" />
               </summary>
               <div className="mt-5 border-t border-border pt-5">
                 {viewer.role ? (

@@ -70,3 +70,43 @@ describe("private until accepted", () => {
     }
   });
 });
+
+describe("sold after the last handover", () => {
+  const status = async (listingId: string) =>
+    (await asSystem((tx) => tx<{ status: string }[]>`select status from restix.ticket_listings where id = ${listingId}`))[0].status;
+  const listingOf = async (inquiryId: string) =>
+    (await asSystem((tx) => tx<{ listingId: string }[]>`select listing_id from restix.inquiries where id = ${inquiryId}`))[0].listingId;
+
+  it("marks a one-ticket listing sold when the seller records the handover, and closes other requests", async () => {
+    const c = await setup();
+    const listingId = await listingOf(c.inquiryId);
+    const other = await makeUser();
+    expect(await inquiries.sendInquiry(other.id, { listingId, quantity: 1, message: MSG, shareWhatsapp: false, whatsapp: null })).toEqual({ ok: true });
+    await inquiries.respondToInquiry(c.seller.id, { inquiryId: c.inquiryId, decision: "accept", shareWhatsapp: true, note: null });
+    const done = await inquiries.confirmOutcome(c.seller.id, { inquiryId: c.inquiryId, outcome: "completed", note: null });
+    expect(done).toMatchObject({ ok: true, message: expect.stringContaining("marked sold") });
+    expect(await status(listingId)).toBe("sold");
+    const left = await asSystem((tx) => tx<{ status: string }[]>`select status from restix.inquiries where listing_id = ${listingId} and buyer_id = ${other.id}`);
+    expect(left[0].status).toBe("closed");
+  });
+
+  it("leaves it live when tickets are left, or when only the buyer says it happened", async () => {
+    const c = await setup();
+    const listingId = await listingOf(c.inquiryId);
+    await asSystem((tx) => tx`update restix.ticket_listings set quantity = 3, version = version + 1 where id = ${listingId}`);
+    await inquiries.respondToInquiry(c.seller.id, { inquiryId: c.inquiryId, decision: "accept", shareWhatsapp: true, note: null });
+    await inquiries.confirmOutcome(c.buyer.id, { inquiryId: c.inquiryId, outcome: "completed", note: null });
+    expect(await status(listingId)).toBe("active");
+    const done = await inquiries.confirmOutcome(c.seller.id, { inquiryId: c.inquiryId, outcome: "completed", note: null });
+    expect(done).toMatchObject({ ok: true, message: "Thanks, recorded." });
+    expect(await status(listingId)).toBe("active");
+  });
+
+  it("doesn't sell on 'didn't happen'", async () => {
+    const c = await setup();
+    const listingId = await listingOf(c.inquiryId);
+    await inquiries.respondToInquiry(c.seller.id, { inquiryId: c.inquiryId, decision: "accept", shareWhatsapp: true, note: null });
+    await inquiries.confirmOutcome(c.seller.id, { inquiryId: c.inquiryId, outcome: "not_completed", note: null });
+    expect(await status(listingId)).toBe("active");
+  });
+});
