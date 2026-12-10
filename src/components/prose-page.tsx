@@ -33,7 +33,7 @@ export function Callout({ children }: { children: ReactNode }) {
 export function Contents({ items }: { items: [id: string, title: string][] }) {
   return (
     <nav aria-label="On this page" className="mb-2 border-y border-rule py-5">
-      <p className="text-[13px] font-medium tracking-wide text-muted uppercase">On this page</p>
+      <p className="text-[15px] font-semibold text-ink">On this page</p>
       <ol className="toc mt-3 grid gap-x-8 sm:grid-cols-2">
         {items.map(([id, title]) => {
           // Titles carry their number ("3. Selling") to match the headings; show it as its own mark.
@@ -41,7 +41,7 @@ export function Contents({ items }: { items: [id: string, title: string][] }) {
           return (
             <li key={id}>
               <a href={`#${id}`} className="tap">
-                {n && <span className="toc-n num" aria-hidden>{n.padStart(2, "0")}</span>}
+                {n && <span className="toc-n num" aria-hidden>{n}</span>}
                 <span className="toc-t">{text}</span>
               </a>
             </li>

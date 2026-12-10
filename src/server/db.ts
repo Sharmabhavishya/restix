@@ -30,8 +30,9 @@ function client(): Sql {
  */
 export function asUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return client().begin(async (tx) => {
-    await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: userId, role: "authenticated" })}, true)`;
-    await tx.unsafe("set local role authenticated");
+    // One round trip; set_config(..., true) is the transaction-local form of SET LOCAL ROLE.
+    const claims = JSON.stringify({ sub: userId, role: "authenticated" });
+    await tx`select set_config('request.jwt.claims', ${claims}, true), set_config('role', 'authenticated', true)`;
     return fn(tx);
   }) as Promise<T>;
 }

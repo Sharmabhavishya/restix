@@ -1,9 +1,7 @@
 import type { ReactNode } from "react";
 import { LogOut } from "lucide-react";
 import type { Viewer } from "@/server/auth/viewer";
-import { pendingInquiryCount } from "@/server/profile";
-import { unseenReplies } from "@/server/inquiries";
-import { offersWaiting } from "@/server/offers";
+import { navCounts } from "@/server/nav-counts";
 import { queueCounts } from "@/server/moderation";
 import { nextUpEvent } from "@/server/events";
 import { NextUp } from "./next-up";
@@ -13,11 +11,7 @@ import { Notice } from "../ui/bits";
 import Link from "next/link";
 
 async function navFor(viewer: Viewer): Promise<NavGroup[]> {
-  const [pending, replies, offers] = await Promise.all([
-    pendingInquiryCount(viewer.id).catch(() => 0),
-    unseenReplies(viewer.id).catch(() => 0),
-    offersWaiting(viewer.id).catch(() => 0),
-  ]);
+  const { pending, replies, offers } = await navCounts(viewer.id).catch(() => ({ pending: 0, replies: 0, offers: 0 }));
   const waiting = pending + replies + offers;
   // One name for one place (the page, the success notes and the menu all say "Inquiries"); the
   // badge says how many things are waiting there.

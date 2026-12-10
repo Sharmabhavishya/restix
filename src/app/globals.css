@@ -277,7 +277,9 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   .js-motion [data-reveal].reveal-run { transition-delay: calc(var(--i, 0) * 90ms); }
 
   /* "Live" means live: the dot breathes. */
-  .live-dot { animation: live 2s ease-in-out infinite; }
+  /* The ring is its own layer that only scales and fades, so the compositor runs it (an animated
+     box-shadow repainted on the main thread forever: ~14x the idle work, measured 10 Dec). */
+  .live-dot::after { animation: live 2s var(--ease-out-quart) infinite; }
 
 
   /* "I want a ticket": the hand waves once. */
@@ -431,9 +433,19 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   0%, 100% { transform: none; }
   50% { transform: rotate(-5deg); }
 }
+.live-dot { position: relative; }
+.live-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  opacity: 0;
+  pointer-events: none;
+}
 @keyframes live {
-  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-positive) 55%, transparent); }
-  60% { box-shadow: 0 0 0 7px transparent; }
+  0% { transform: scale(1); opacity: 0.55; }
+  70%, 100% { transform: scale(2.75); opacity: 0; }
 }
 @keyframes wave {
   0%, 100% { transform: none; }
@@ -690,7 +702,6 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   touch-action: pan-y;
 }
 .wheel::-webkit-scrollbar { display: none; }
-.wheel > div { will-change: transform, opacity; }
 
 @media (prefers-reduced-motion: no-preference) {
   /* The wheel opens downwards from the field the first time a date is set. */

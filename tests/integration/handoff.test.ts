@@ -98,8 +98,36 @@ describe("sold after the last handover", () => {
     await inquiries.confirmOutcome(c.buyer.id, { inquiryId: c.inquiryId, outcome: "completed", note: null });
     expect(await status(listingId)).toBe("active");
     const done = await inquiries.confirmOutcome(c.seller.id, { inquiryId: c.inquiryId, outcome: "completed", note: null });
-    expect(done).toMatchObject({ ok: true, message: "Thanks, recorded." });
+    expect(done).toMatchObject({ ok: true, message: "Recorded. Your listing now shows 2 tickets left." });
     expect(await status(listingId)).toBe("active");
+    // The handed-over ticket comes off the listing, so buyers see (and can ask for) only what's left.
+    const [l] = await asSystem((tx) => tx<{ quantity: number }[]>`select quantity from restix.ticket_listings where id = ${listingId}`);
+    expect(l.quantity).toBe(2);
+  });
+
+  it("frees the tickets of a handover that didn't happen for the next buyer", async () => {
+    const c = await setup();
+    const listingId = await listingOf(c.inquiryId);
+    await asSystem((tx) => tx`update restix.ticket_listings set quantity = 2, version = version + 1 where id = ${listingId}`);
+    await inquiries.respondToInquiry(c.seller.id, { inquiryId: c.inquiryId, decision: "accept", shareWhatsapp: true, note: null });
+    const next = await makeUser();
+    expect(await inquiries.sendInquiry(next.id, { listingId, quantity: 2, message: MSG, shareWhatsapp: false, whatsapp: null })).toEqual({ ok: true });
+    const nextId = (await inquiries.inbox(c.seller.id)).find((r) => r.status === "pending")!.id;
+    // 1 promised + 2 wanted > 2: refused while the first handover is still open...
+    expect(await inquiries.respondToInquiry(c.seller.id, { inquiryId: nextId, decision: "accept", shareWhatsapp: true, note: null })).toMatchObject({ ok: false });
+    // ...and allowed once the seller records that it didn't happen.
+    await inquiries.confirmOutcome(c.seller.id, { inquiryId: c.inquiryId, outcome: "not_completed", note: null });
+    expect(await inquiries.respondToInquiry(c.seller.id, { inquiryId: nextId, decision: "accept", shareWhatsapp: true, note: null })).toEqual({ ok: true });
+  });
+
+  it("won't accept a new buyer on a listing that has ended", async () => {
+    const c = await setup();
+    const listingId = await listingOf(c.inquiryId);
+    await asSystem((tx) => tx`update restix.ticket_listings set status = 'expired', version = version + 1 where id = ${listingId}`);
+    const r = await inquiries.respondToInquiry(c.seller.id, { inquiryId: c.inquiryId, decision: "accept", shareWhatsapp: true, note: null });
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("ended") });
+    // Declining is still fine, so the buyer isn't left waiting.
+    expect(await inquiries.respondToInquiry(c.seller.id, { inquiryId: c.inquiryId, decision: "decline", shareWhatsapp: false, note: null })).toEqual({ ok: true });
   });
 
   it("doesn't sell on 'didn't happen'", async () => {
@@ -108,5 +136,71 @@ describe("sold after the last handover", () => {
     await inquiries.respondToInquiry(c.seller.id, { inquiryId: c.inquiryId, decision: "accept", shareWhatsapp: true, note: null });
     await inquiries.confirmOutcome(c.seller.id, { inquiryId: c.inquiryId, outcome: "not_completed", note: null });
     expect(await status(listingId)).toBe("active");
+  });
+
+  // Second-round QA (11 Dec): the stock change must never block the handover record or free
+  // tickets it didn't take off.
+  const accepted = async (sellerId: string, listingId: string, buyers: number) => {
+    const ids: string[] = [];
+    for (let i = 0; i < buyers; i++) {
+      const b = await makeUser();
+      expect(await inquiries.sendInquiry(b.id, { listingId, quantity: 1, message: MSG, shareWhatsapp: false, whatsapp: null })).toEqual({ ok: true });
+      const id = (await inquiries.inbox(sellerId)).find((r) => r.status === "pending")!.id;
+      expect(await inquiries.respondToInquiry(sellerId, { inquiryId: id, decision: "accept", shareWhatsapp: true, note: null })).toEqual({ ok: true });
+      ids.push(id);
+    }
+    return ids;
+  };
+  const listing = async (id: string) =>
+    (await asSystem((tx) => tx<{ quantity: number; bulkMinQuantity: number | null; status: string }[]>`
+      select quantity, bulk_min_quantity, status from restix.ticket_listings where id = ${id}`))[0];
+
+  it("drops a multi-ticket deal that no longer fits what's left, instead of failing", async () => {
+    const seller = await makeUser();
+    await asSystem((tx) => tx`update restix.profile_private set whatsapp_number = ${SELLER_NO} where user_id = ${seller.id}`);
+    const { listingId } = await makeListing(seller.id);
+    await asSystem((tx) => tx`update restix.ticket_listings set quantity = 4, bulk_min_quantity = 3, bulk_price_paise = 40000, version = version + 1 where id = ${listingId}`);
+    const [a, b] = await accepted(seller.id, listingId, 2);
+    expect(await inquiries.confirmOutcome(seller.id, { inquiryId: a, outcome: "completed", note: null })).toMatchObject({ ok: true });
+    expect(await listing(listingId)).toMatchObject({ quantity: 3, bulkMinQuantity: 3 });
+    expect(await inquiries.confirmOutcome(seller.id, { inquiryId: b, outcome: "completed", note: null })).toMatchObject({ ok: true });
+    expect(await listing(listingId)).toMatchObject({ quantity: 2, bulkMinQuantity: null, status: "active" });
+  });
+
+  it("still records a handover when the listing can't change (cancelled event), and keeps its tickets counted", async () => {
+    const seller = await makeUser();
+    await asSystem((tx) => tx`update restix.profile_private set whatsapp_number = ${SELLER_NO} where user_id = ${seller.id}`);
+    const { listingId, eventId } = await makeListing(seller.id);
+    await asSystem((tx) => tx`update restix.ticket_listings set quantity = 2, version = version + 1 where id = ${listingId}`);
+    const [a] = await accepted(seller.id, listingId, 1);
+    await asSystem((tx) => tx`update restix.events set status = 'cancelled' where id = ${eventId}`);
+    expect(await inquiries.confirmOutcome(seller.id, { inquiryId: a, outcome: "completed", note: null })).toEqual({ ok: true, message: "Thanks, recorded." });
+    expect((await listing(listingId)).quantity).toBe(2);
+    const [row] = await asSystem((tx) => tx<{ status: string }[]>`select status from restix.inquiries where id = ${a}`);
+    expect(row.status).toBe("accepted");
+  });
+
+  it("a restricted seller's handover can't free tickets for an overcommitted yes", async () => {
+    const seller = await makeUser();
+    await asSystem((tx) => tx`update restix.profile_private set whatsapp_number = ${SELLER_NO} where user_id = ${seller.id}`);
+    const { listingId } = await makeListing(seller.id);
+    await asSystem((tx) => tx`update restix.ticket_listings set quantity = 2, version = version + 1 where id = ${listingId}`);
+    const [a] = await accepted(seller.id, listingId, 2);
+    await asSystem((tx) => tx`update restix.profiles set status = 'restricted' where id = ${seller.id}`);
+    expect(await inquiries.confirmOutcome(seller.id, { inquiryId: a, outcome: "completed", note: null })).toMatchObject({ ok: true });
+    expect((await listing(listingId)).quantity).toBe(2);
+    await asSystem((tx) => tx`update restix.profiles set status = 'active' where id = ${seller.id}`);
+    const c = await makeUser();
+    expect(await inquiries.sendInquiry(c.id, { listingId, quantity: 1, message: MSG, shareWhatsapp: false, whatsapp: null })).toEqual({ ok: true });
+    const id = (await inquiries.inbox(seller.id)).find((r) => r.status === "pending")!.id;
+    expect(await inquiries.respondToInquiry(seller.id, { inquiryId: id, decision: "accept", shareWhatsapp: true, note: null })).toMatchObject({ ok: false });
+  });
+
+  it("won't accept a request once the event is cancelled", async () => {
+    const c = await setup();
+    const listingId = await listingOf(c.inquiryId);
+    const [{ eventId }] = await asSystem((tx) => tx<{ eventId: string }[]>`select event_id from restix.ticket_listings where id = ${listingId}`);
+    await asSystem((tx) => tx`update restix.events set status = 'cancelled' where id = ${eventId}`);
+    expect(await inquiries.respondToInquiry(c.seller.id, { inquiryId: c.inquiryId, decision: "accept", shareWhatsapp: true, note: null })).toMatchObject({ ok: false });
   });
 });

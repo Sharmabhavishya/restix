@@ -285,15 +285,17 @@ export async function moderateUser(modId: string, input: { userId: string; actio
     if (next === "active" && u.status === "restricted") {
       // Listings paused only because of the restriction come back, if their event is still open. If one
       // can't (its event changed rules meanwhile) it stays paused and the reinstatement still goes through.
-      await tx`savepoint resume_listings`;
       try {
-        await tx`update restix.ticket_listings l set status = 'active', status_reason = null, version = version + 1
-                 where l.seller_id = ${input.userId} and l.status = 'paused'
-                   and l.status_reason = 'Paused while the seller account is restricted' and l.expires_at > now()
-                   and exists (select 1 from restix.events e where e.id = l.event_id and e.status in ('scheduled', 'postponed')
-                               and coalesce(e.ends_at, e.starts_at) > now())`;
+        // postgres.js savepoint: a raw SAVEPOINT + catch doesn't recover with this driver.
+        await tx.savepoint(async (sp) => {
+          await sp`update restix.ticket_listings l set status = 'active', status_reason = null, version = version + 1
+                     where l.seller_id = ${input.userId} and l.status = 'paused'
+                       and l.status_reason = 'Paused while the seller account is restricted' and l.expires_at > now()
+                       and exists (select 1 from restix.events e where e.id = l.event_id and e.status in ('scheduled', 'postponed')
+                                   and coalesce(e.ends_at, e.starts_at) > now())`;
+        });
       } catch {
-        await tx`rollback to savepoint resume_listings`;
+        // One listing can't come back: it stays paused, and the reinstatement still goes through.
       }
     }
     if (next === "suspended") {

@@ -15,7 +15,7 @@ export default async function NotFound() {
           <Wordmark className="text-[28px]" />
         </Link>
         <p className="num text-[13px] text-muted">404</p>
-        <h1 className="mt-2 text-[clamp(2.25rem,6vw,3.5rem)] leading-[1] font-bold tracking-[-0.035em]">this page isn&apos;t on the list</h1>
+        <h1 className="mt-2 font-display text-[clamp(2.25rem,6vw,3.5rem)] leading-[1] font-extrabold tracking-[-0.035em] text-balance">this page isn&apos;t on the list</h1>
         <p className="mt-4 text-[17px] text-muted">
           It might have been taken down, sold, or never existed. If you followed a link to a listing, it may only be visible to signed-in students.
         </p>

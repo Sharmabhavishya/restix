@@ -19,6 +19,8 @@ export interface ParsedFilters {
   deals?: true;
   /** Only listings the viewer saved. */
   saved?: true;
+  /** Only listings with at least this many tickets (a group buying together), 2 to 10. */
+  minQty?: number;
   sort: "newest" | "price_asc" | "price_desc" | "soonest";
   page: number;
 }
@@ -44,6 +46,8 @@ export function parseFilters(sp: RawParams): ParsedFilters {
   const from = one(sp.from);
   const to = one(sp.to);
   const page = Number(one(sp.page) ?? "1");
+  const n = one(sp.n);
+  const minQty = n && /^\d{1,2}$/.test(n) ? Number(n) : undefined;
   const minPaise = min ? parseRupees(min) ?? undefined : undefined;
   const maxPaise = max ? parseRupees(max) ?? undefined : undefined;
   const fromDate = from ? fromLocalInput(`${from}T00:00`) ?? undefined : undefined;
@@ -61,6 +65,8 @@ export function parseFilters(sp: RawParams): ParsedFilters {
     offers: one(sp.offers) === "1" ? true : undefined,
     deals: one(sp.deals) === "1" ? true : undefined,
     saved: one(sp.saved) === "1" ? true : undefined,
+    // 1 would match everything, so it isn't a filter.
+    minQty: minQty !== undefined && minQty >= 2 && minQty <= 10 ? minQty : undefined,
     sort: sort && (SORTS as readonly string[]).includes(sort) ? (sort as ParsedFilters["sort"]) : "newest",
     page: Number.isInteger(page) && page >= 1 && page <= 500 ? page : 1,
   };
@@ -68,7 +74,7 @@ export function parseFilters(sp: RawParams): ParsedFilters {
 
 /** How many filters (besides sort and page) are in use. */
 export function activeFilterCount(f: ParsedFilters): number {
-  return [f.q, f.event, f.category, f.format, f.minPaise, f.maxPaise, f.from, f.to, f.offers, f.deals, f.saved].filter((v) => v !== undefined).length;
+  return [f.q, f.event, f.category, f.format, f.minPaise, f.maxPaise, f.from, f.to, f.offers, f.deals, f.saved, f.minQty].filter((v) => v !== undefined).length;
 }
 
 /** Builds a query string from the current params with some keys replaced or removed. */

@@ -9,7 +9,8 @@ import { useEffect, useRef, useState } from "react";
  * The stamped poster is a real image (so it, not the video, is what paints first and counts as
  * the page's largest paint); the clip sits on top at exactly the same size and fades in once it's
  * actually playing. Nothing downloads until the page has loaded and the clip is in view; it pauses
- * when it leaves, and never plays for anyone with reduced motion or Data Saver on.
+ * when it leaves, and never plays for anyone with reduced motion, Data Saver on or a 3G-or-slower
+ * connection.
  */
 export function LoopVideo({
   src, poster, className = "", priority = false,
@@ -21,8 +22,10 @@ export function LoopVideo({
     const video = ref.current;
     if (!video) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (still || saveData) return;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    // Decoration isn't worth the data on a slow link.
+    const slow = ["slow-2g", "2g", "3g"].includes(connection?.effectiveType ?? "");
+    if (still || connection?.saveData || slow) return;
     let io: IntersectionObserver | undefined;
     const start = () => {
       io = new IntersectionObserver(

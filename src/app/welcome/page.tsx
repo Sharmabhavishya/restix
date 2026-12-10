@@ -26,7 +26,7 @@ export default async function WelcomePage({ searchParams }: PageProps<"/welcome"
       <div className="relative mb-8 aspect-[16/7] overflow-hidden rounded-[var(--radius-card)] bg-raised">
         <Image src={co2Jets} alt="" placeholder="blur" priority sizes="(min-width: 512px) 480px, 100vw" className="size-full object-cover" />
       </div>
-      <h1 className="text-[clamp(2rem,6vw,2.75rem)] leading-[1.05] font-bold tracking-[-0.03em]">you&apos;re in. one sec.</h1>
+      <h1 className="font-display text-[clamp(2rem,6vw,2.75rem)] leading-[1.05] font-extrabold tracking-[-0.035em] text-balance">you&apos;re in. one sec.</h1>
       <p className="mt-3 text-[17px] text-muted">
         Add your WhatsApp if you like (it stays hidden until you accept a buyer), and agree to the house rules.
       </p>

@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import {
   effectiveStatus, eventCloseTime, publishDecision, sellerCan,
   type EventFacts, type ListingStatus, type SellerAction, type TicketFormat, type HandoverMethod,
@@ -132,6 +133,8 @@ export interface SearchFilters {
   offers?: boolean;
   deals?: boolean;
   saved?: boolean;
+  /** At least this many tickets in the listing (1 to 10; anything else is ignored). */
+  minQty?: number;
   sort?: SortKey;
   page?: number;
 }
@@ -145,6 +148,10 @@ function likePattern(q: string): string {
 /** The words of a search, at most five: "spring wristband" finds Spring Fest wristbands. */
 function words(q: string): string[] {
   return q.split(/\s+/).filter(Boolean).slice(0, 5);
+}
+
+function validQty(n: number | undefined): n is number {
+  return n !== undefined && Number.isInteger(n) && n >= 1 && n <= 10;
 }
 
 /** The WHERE clause for browsing: available, in the viewer's college, plus the chosen filters. */
@@ -162,12 +169,13 @@ function filterSql(tx: Tx, f: SearchFilters, includeFormat = true) {
     ${f.to ? tx`and e.starts_at < ${f.to}` : tx``}
     ${f.offers ? tx`and l.price_negotiable` : tx``}
     ${f.deals ? tx`and ${IS_DEAL(tx)}` : tx``}
+    ${validQty(f.minQty) ? tx`and l.quantity >= ${f.minQty}` : tx``}
     ${f.saved ? tx`and exists (select 1 from restix.saved_listings s where s.listing_id = l.id and s.user_id = auth.uid())` : tx``}`;
 }
 
 /** Available listings for the viewer's college, filtered and paged. RLS scopes the rows. */
 export async function searchListings(viewerId: string, f: SearchFilters): Promise<{ items: ListingCard[]; total: number; page: number; pages: number }> {
-  await maybeExpire();
+  await sweepAfterResponse();
   const requested = Math.max(1, Math.min(f.page ?? 1, 500));
   return asUser(viewerId, async (tx) => {
     const where = filterSql(tx, f);
@@ -312,7 +320,17 @@ export async function updateListing(viewerId: string, id: string, expectedVersio
       if (!loaded) return { ok: false, error: "That ticket type isn't available.", field: "ticketTypeId" };
       const status = effectiveStatus(current, loaded.event);
       if (!sellerCan("edit", status)) return { ok: false, error: `A ${status.replace("_", " ")} listing can't be edited.` };
-      const expiresAt = input.expiresAt ?? current.expiresAt;
+      // The form always sends the field: empty means "when the event ends" (the default), not "unchanged".
+      const expiresAt = input.expiresAt ?? defaultExpiry(loaded.event);
+      // Tickets already promised to buyers (accepted, handover not recorded yet) can't be edited away.
+      const [{ promised }] = await tx<{ promised: number }[]>`
+        select coalesce(sum(i.quantity_requested), 0)::int as promised from restix.inquiries i
+        where i.listing_id = ${id} and i.status = 'accepted'
+          and not exists (select 1 from restix.transaction_confirmations c
+                           where c.inquiry_id = i.id and c.user_id = ${viewerId} and c.outcome in ('not_completed', 'disputed'))`;
+      if (input.quantity < promised) {
+        return { ok: false, error: `You've said yes to ${promised} ${promised === 1 ? "ticket" : "tickets"} on this listing, so keep at least ${promised}.`, field: "quantity" };
+      }
       let nextStatus = current.status;
       if (status === "active" || status === "paused" || status === "pending_review") {
         const decision = publishDecision(
@@ -444,6 +462,18 @@ async function maybeExpire(): Promise<void> {
     });
   } catch (err) {
     console.error("expire sweep failed", err instanceof Error ? err.message : err);
+  }
+}
+
+/**
+ * Runs the sweep once the response is sent so searches don't wait on it. Outside a request
+ * (tests, scripts) `after` throws, so the sweep runs inline as before.
+ */
+async function sweepAfterResponse(): Promise<void> {
+  try {
+    after(maybeExpire);
+  } catch {
+    await maybeExpire();
   }
 }
 

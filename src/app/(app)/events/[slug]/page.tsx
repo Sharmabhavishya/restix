@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDays, MapPin } from "lucide-react";
+import { CalendarDays, CalendarPlus, MapPin } from "lucide-react";
 import { requireBrowser } from "@/server/auth/viewer";
 import { getEventBySlug } from "@/server/events";
 import { displayStatus, searchListings } from "@/server/listings";
@@ -11,6 +11,7 @@ import { FORMAT_LABEL } from "@/lib/listing-rules";
 import { FORMAT_ICON } from "@/components/format-icon";
 import { TicketCard } from "@/components/ticket-card";
 import { EmptyState, Notice, Panel } from "@/components/ui/bits";
+import { buttonClass } from "@/components/ui/button";
 import { TrackView } from "@/components/track";
 import { ShareButton } from "@/components/share-button";
 import { EventPoster } from "@/components/event-poster";
@@ -42,18 +43,27 @@ export default async function EventPage({ params }: PageProps<"/events/[slug]">)
         <EventPoster event={event} size="hero">
           {canList && <WantButton eventId={event.id} wanted={Boolean(event.iWant)} count={event.wantCount ?? 0} />}
           {canList && (
-            <Link href={`/sell?event=${event.slug}`} className="inline-flex h-8 items-center rounded-full bg-white px-3.5 text-[13px] font-semibold text-[#111827] transition-transform hover:scale-[1.03]">
+            <Link href={`/sell?event=${event.slug}`} className="inline-flex h-10 items-center rounded-full bg-white px-3.5 text-[13px] font-semibold text-[#111827] transition-transform motion-safe:hover:scale-[1.03] sm:h-8">
               Sell yours
             </Link>
           )}
         </EventPoster>
-        <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 px-1 text-sm text-muted">
-          <li className="flex items-center gap-1.5">
-            <CalendarDays className="size-4" aria-hidden />
-            {formatDateTime(event.startsAt)}{event.endsAt ? ` – ${formatTime(event.endsAt)}` : ""}
-          </li>
-          {event.venue && <li className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{event.venue}</li>}
-        </ul>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 px-1">
+          <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-muted">
+            <li className="flex items-center gap-1.5">
+              <CalendarDays className="size-4" aria-hidden />
+              {formatDateTime(event.startsAt)}{event.endsAt ? ` – ${formatTime(event.endsAt)}` : ""}
+            </li>
+            {event.venue && <li className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{event.venue}</li>}
+          </ul>
+          {/* Real events only: the .ics route reads the same public lookup as /e/[slug], which never serves sample events. */}
+          {canList && !event.isFixture && (
+            <a href={`/e/${event.slug}/calendar.ics`} download={`${event.slug}.ics`} className={buttonClass("secondary", "sm")}>
+              <CalendarPlus className="size-4" aria-hidden />
+              Add to calendar
+            </a>
+          )}
+        </div>
         {event.description && <p className="mt-3 max-w-2xl px-1 text-[15px] leading-relaxed whitespace-pre-line text-ink-soft">{event.description}</p>}
       </div>
 

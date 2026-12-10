@@ -83,7 +83,7 @@ export default async function SellingPage({ searchParams }: PageProps<"/selling"
                             <Link href={`/listings/${l.id}/edit#askingPrice`} className="tap text-[13px] font-medium text-accent-strong underline-offset-4 hover:underline">Change price</Link>
                           )}
                           {l.openInquiries > 0 && (
-                            <Link href="/inquiries" className="tap flex-none rounded-full bg-accent px-3 py-1.5 text-[13px] font-medium text-white hover:bg-accent-hover">
+                            <Link href="/inquiries" className="tap inline-flex h-10 flex-none items-center justify-center rounded-full bg-accent px-3 text-[13px] font-medium text-white hover:bg-accent-hover sm:h-8">
                               {l.openInquiries} {l.openInquiries === 1 ? "request" : "requests"}
                             </Link>
                           )}

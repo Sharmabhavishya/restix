@@ -80,14 +80,14 @@ async function withWants<T extends { id: string; wantCount?: number; iWant?: boo
  * available, with no listing, seller or student data. Runs with system privileges, so it
  * selects only these aggregate columns.
  */
-export async function publicUpcomingEvents(collegeSlug?: string): Promise<{ college: { name: string; shortName: string } | null; events: EventSummary[] }> {
+export async function publicUpcomingEvents(collegeSlug?: string): Promise<{ college: { name: string; shortName: string } | null; events: EventSummary[]; totalTickets: number }> {
   return asSystem(async (tx) => {
     const [college] = collegeSlug
       ? await tx<{ id: string; name: string; shortName: string }[]>`
           select id, name, short_name from restix.colleges where slug = ${collegeSlug}`
       : await tx<{ id: string; name: string; shortName: string }[]>`
           select id, name, short_name from restix.colleges order by created_at limit 1`;
-    if (!college) return { college: null, events: [] };
+    if (!college) return { college: null, events: [], totalTickets: 0 };
     const events = await tx<EventSummary[]>`
       select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.status, e.transfer_policy,
              e.policy_source, e.is_fixture, null::int as cover_version, null as cover_blur,
@@ -101,7 +101,14 @@ export async function publicUpcomingEvents(collegeSlug?: string): Promise<{ coll
       group by e.id
       order by e.starts_at
       limit 8`;
-    return { college: { name: college.name, shortName: college.shortName }, events };
+    // The headline count covers every upcoming event, not just the eight rows shown.
+    const [{ totalTickets }] = await tx<{ totalTickets: number }[]>`
+      select coalesce(sum(l.quantity), 0)::int as total_tickets
+      from restix.ticket_listings l
+      join restix.events e on e.id = l.event_id
+      where e.college_id = ${college.id} and coalesce(e.ends_at, e.starts_at) > now()
+        and e.status <> 'cancelled' and ${resaleOk(tx)} and ${available(tx)}`;
+    return { college: { name: college.name, shortName: college.shortName }, events, totalTickets };
   });
 }
 

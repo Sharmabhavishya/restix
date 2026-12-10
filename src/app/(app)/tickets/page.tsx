@@ -68,7 +68,7 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
 
       {/* Search first: it's what most people reach for. */}
       <form method="get" action="/tickets" role="search" className="relative mb-4">
-        {Object.entries({ format: f.format, deals: f.deals && "1", saved: f.saved && "1", event: f.event, category: f.category, sort: f.sort !== "newest" ? f.sort : undefined }).map(([k, v]) =>
+        {Object.entries({ format: f.format, deals: f.deals && "1", saved: f.saved && "1", n: f.minQty && String(f.minQty), event: f.event, category: f.category, sort: f.sort !== "newest" ? f.sort : undefined }).map(([k, v]) =>
           v ? <input key={k} type="hidden" name={k} value={v} /> : null,
         )}
         <label htmlFor="q" className="sr-only">Search tickets</label>
@@ -94,6 +94,18 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
         <Chip href={`/tickets${withParams(sp, { sort: f.sort === "price_asc" ? undefined : "price_asc", page: undefined })}`} on={f.sort === "price_asc"}>
           <ArrowDownWideNarrow className="size-3.5" aria-hidden /> Cheapest first
         </Chip>
+        {/* Going as a group: only listings with enough tickets for everyone. */}
+        {[2, 3, 4].map((n) => (
+          <Chip
+            key={n}
+            href={`/tickets${withParams(sp, { n: f.minQty === n ? undefined : String(n), page: undefined })}`}
+            on={f.minQty === n}
+            // The spoken name starts with the visible words, so voice control ("tap For 3+") still works.
+            label={`For ${n}+: listings with at least ${n} tickets`}
+          >
+            For {n}+
+          </Chip>
+        ))}
         {kinds.length > 1 && (
           <>
             <span aria-hidden className="mx-1 my-2 w-px flex-none bg-border" />
@@ -192,12 +204,13 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
   );
 }
 
-function Chip({ href, on, tone, children }: { href: string; on: boolean; tone?: "buy"; children: React.ReactNode }) {
+function Chip({ href, on, tone, label, children }: { href: string; on: boolean; tone?: "buy"; label?: string; children: React.ReactNode }) {
   const onClass = tone === "buy" ? "border-buy bg-buy text-white" : "border-primary bg-primary text-on-primary";
   return (
     <Link
       href={href}
       aria-current={on ? "true" : undefined}
+      aria-label={label}
       className={`inline-flex h-11 flex-none items-center sm:h-9 gap-1.5 rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-[background-color,border-color,transform] duration-150 active:scale-95 ${
         on ? onClass : "border-border bg-surface text-ink hover:border-control-hover"
       }`}
@@ -222,6 +235,7 @@ function FilterForm({
       {f.format && <input type="hidden" name="format" value={f.format} />}
       {f.deals && <input type="hidden" name="deals" value="1" />}
       {f.saved && <input type="hidden" name="saved" value="1" />}
+      {f.minQty && <input type="hidden" name="n" value={f.minQty} />}
       <Field label="Event" htmlFor="f-event">
         <Select id="f-event" name="event" defaultValue={f.event ?? ""}>
           <option value="">All events</option>

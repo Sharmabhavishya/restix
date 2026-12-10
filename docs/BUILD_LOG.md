@@ -409,3 +409,62 @@ tap on the bar only scrolls (re-tested).
   icon badge each) → the photo moment (with the "plans change" line) → questions (heading left,
   list right on desktop) → one closing card with the live count.
 - Page height on a phone 7,804 → 5,986px; on desktop 7,193 → 5,676px. Checked in light and dark.
+
+## Overnight review pass (10–11 December 2026)
+
+Four hunters (security, logic, phone design, speed) worked in parallel; a critic agent then
+challenged every design and speed proposal (kept, changed or dropped each, with evidence);
+three builders implemented the approved list on separate files; a second hunter re-tested.
+
+**Security (all reproduced first, now tested)**
+- Accepting a request now names the offer the seller saw (`shownOfferId`); if the buyer swapped
+  in a lower offer before the tap, it is refused. (Was: a ₹585 offer swapped to ₹100 got agreed.)
+- `npm run dev` binds 127.0.0.1. Over Wi-Fi anyone could use the dev sign-in as the admin and
+  export accounts; phone tests now use `npm run dev:lan` on a trusted network only (README).
+- Auto-sold counting moved after the row lock (no lost update when two taps race).
+
+**Logic**
+- Offers on a request that qualifies for the multi-ticket deal are capped at the deal price
+  (migration `20261210090000_offer_cap_bulk.sql`); "Meet halfway" and chips use the per-ticket
+  price for that request.
+- A seller's "handed over" takes those tickets off the listing (sold when none are left), so
+  cards, counts and the buyer's maximum stay true; "didn't happen" frees promised tickets;
+  requests on ended listings can't be accepted; edits can't drop below promised tickets; an empty
+  take-down on edit means "when the event ends" again.
+- /inquiries keeps a closed-after-yes conversation open until you record how it went; offer
+  buttons hide when the listing isn't live; the landing count covers all upcoming events.
+
+**Speed (measured on production, Pixel 7, Fast 3G, 4x CPU)**
+- Clips re-encoded to 30 fps without audio: 4.12 → 2.48 MB; no clip at all on 2G/3G.
+- Live dot animates transform/opacity on `::after` (was a box-shadow repaint, ~14x idle work);
+  ~380 wheel rows no longer get their own compositor layer; the proxy skips media and fonts.
+- One `set_config` statement per transaction, nav counts in one query, the expiry sweep runs
+  after the response, ticket-card prices are plain text (39 fewer DOM nodes per card) except the
+  live sell preview.
+
+**Design**
+- Sell form errors clear as soon as you fix the field; flat event posters (no gradients, glass
+  or shadows); calm tinted selected count tiles; accessible offer chips in dark mode; owner
+  listing header wraps on small phones; loading skeleton matches the ticket grid; landing safety
+  tiles are a list; no eyebrow labels or 01/02 numbering left; display font on /welcome and 404.
+
+**New**
+- "For 2+ / 3+ / 4+" group filter on /tickets (`?n=`).
+- "Add to calendar" (.ics) on real event pages (`/e/<slug>/calendar.ics`, same public rules as
+  the share page).
+
+**Dropped by the critic (with reasons in the run notes):** a sweep of all dark buttons, a
+listing-header redesign, custom filter pickers, inline CSS, an RLS rewrite, a price sparkline
+(no price history: it would invent trends), a story share card.
+
+**Second hunt (11 Dec, after the fixes):** six new problems, all fixed and tested:
+- The handover stock change failed in three cases (a deal bigger than the tickets left, an event
+  that started or was cancelled, a restricted seller). It now runs in a savepoint: the record
+  always saves; a handover that was taken off the stock closes its request, one that couldn't be
+  stays accepted so its tickets stay counted (no overcommit). A deal that no longer fits is dropped.
+- Accepting on a cancelled event is refused; on ended listings the inquiry card offers only
+  Decline; `/api/track` accepts an Origin matching the request Host (127.0.0.1 in dev).
+- Found while fixing: the raw `SAVEPOINT` + `catch` pattern never recovered with postgres.js, so
+  account deletion would fail where the sign-in record can't be deleted, and reinstating a seller
+  failed if one paused listing couldn't come back. Both now use `tx.savepoint`.
+- Seller reply counts include yeses that were later closed (migration `20261211090000`).

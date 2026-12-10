@@ -76,11 +76,12 @@ export async function deleteAccount(viewerId: string): Promise<Result> {
       // Removes the sign-in identity too where the database role is allowed to (local dev, and
       // Supabase projects where `postgres` may write auth.users). Otherwise only the identity
       // record remains in Supabase Auth; see docs/DEPLOYMENT.md for the admin clean-up step.
-      await tx`savepoint auth_cleanup`;
+      // postgres.js savepoint (a raw SAVEPOINT + catch doesn't recover with this driver: the error still
+      // aborts the transaction, as a probe showed on 11 Dec 2026).
       try {
-        await tx`delete from auth.users where id = ${viewerId}`;
+        await tx.savepoint(async (sp) => { await sp`delete from auth.users where id = ${viewerId}`; });
       } catch {
-        await tx`rollback to savepoint auth_cleanup`;
+        // Not allowed here: the identity record stays in Supabase Auth (see docs/DEPLOYMENT.md).
       }
     });
     return { ok: true };

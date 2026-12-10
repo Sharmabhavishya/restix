@@ -54,6 +54,7 @@ export function TicketCard({
   save,
   showEvent = true,
   pricePending = false,
+  roll = false,
 }: {
   listing: TicketData;
   /** Shown instead of the price when the listing is not simply available. */
@@ -66,6 +67,8 @@ export function TicketCard({
   showEvent?: boolean;
   /** Preview with no price typed yet: shows a dash. */
   pricePending?: boolean;
+  /** Roll the price digits when it changes (the sell form's live preview). Plain text otherwise. */
+  roll?: boolean;
 }) {
   const live = !status || status === "active";
   const deal = live && !pricePending ? dealFor({ ...listing, faceValuePaise: listing.faceValuePaise ?? null }) : null;
@@ -144,7 +147,7 @@ export function TicketCard({
             </span>
             <span className="flex flex-col items-end">
               <span className={`tix-price num ${deal?.tier ? PRICE_TONE[deal.tier] : "text-ink"}`}>
-                {pricePending ? "₹ —" : <NumberRoll text={formatPaise(listing.askingPricePaise)} />}
+                {pricePending ? "₹ —" : roll ? <NumberRoll text={formatPaise(listing.askingPricePaise)} /> : formatPaise(listing.askingPricePaise)}
               </span>
               <span className="text-[12px] text-[var(--band-ink)]">{listing.quantity > 1 ? "each" : "asking"}</span>
             </span>

@@ -82,7 +82,8 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: "/((?!_next/static|_next/image|favicon.ico|icon|apple-icon|robots.txt|sitemap.xml|.*\\.(?:png|svg|jpg|jpeg|webp|ico|css|js)$).*)",
+      // Static files skip the proxy (no nonce or cookie needed): media range requests made one call each.
+      source: "/((?!_next/static|_next/image|media/|favicon.ico|icon|apple-icon|robots.txt|sitemap.xml|manifest.webmanifest|.*\\.(?:png|svg|jpg|jpeg|webp|ico|css|js|mp4|webm|woff2)$).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

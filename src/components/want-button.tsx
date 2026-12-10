@@ -31,8 +31,8 @@ export function WantButton({ eventId, wanted, count }: { eventId: string; wanted
         type="button"
         onClick={toggle}
         aria-pressed={optimistic.wanted}
-        className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-[background-color,color,transform] duration-200 active:scale-95 ${
-          optimistic.wanted ? "bg-sticker text-sticker-ink" : "bg-white/20 text-white backdrop-blur-sm hover:bg-white/30"
+        className={`inline-flex h-10 sm:h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-[background-color,color,transform] duration-200 active:scale-95 ${
+          optimistic.wanted ? "bg-sticker text-sticker-ink" : "bg-white/20 text-white hover:bg-white/30"
         }`}
       >
         <Hand className={`size-4 ${optimistic.wanted ? "want-wave" : ""}`} aria-hidden />

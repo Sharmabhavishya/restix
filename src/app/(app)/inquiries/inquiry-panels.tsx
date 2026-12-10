@@ -33,11 +33,15 @@ export function SharedContact({ text }: { text: string }) {
 }
 
 export function RespondForm({
-  inquiryId, hasWhatsapp, theirOfferPaise, agreedPricePaise = null, buyerName = "the buyer",
+  inquiryId, hasWhatsapp, theirOfferPaise, theirOfferId = null, agreedPricePaise = null, buyerName = "the buyer", canAccept = true,
 }: {
   inquiryId: string;
   hasWhatsapp: boolean;
   theirOfferPaise: number | null;
+  /** The open offer shown on the button; the server accepts that one only, or refuses if it changed. */
+  theirOfferId?: string | null;
+  /** False when the listing has ended or closed: only Decline is offered. */
+  canAccept?: boolean;
   /** A price both sides already agreed (the buyer took the seller's counter). */
   agreedPricePaise?: number | null;
   buyerName?: string;
@@ -45,6 +49,16 @@ export function RespondForm({
   const [state, action] = useActionState(respond, initialState);
   const [mode, setMode] = useState<"idle" | "accept">("idle");
   if (state.ok) return <Notice tone="success">{state.message}</Notice>;
+  if (!canAccept) {
+    return (
+      <form action={action} className="flex flex-col gap-2">
+        <input type="hidden" name="inquiryId" value={inquiryId} />
+        {state.error && <Notice tone="error">{state.error}</Notice>}
+        <p className="text-[13px] text-muted">This listing has ended, so you can&apos;t say yes. Decline so {buyerName} isn&apos;t left waiting.</p>
+        <SubmitButton name="decision" value="decline" variant="secondary" pendingLabel="Declining…" className="self-start">Decline</SubmitButton>
+      </form>
+    );
+  }
   return (
     <div className="flex flex-col gap-3">
       {state.error && <Notice tone="error">{state.error}</Notice>}
@@ -52,6 +66,7 @@ export function RespondForm({
         <form action={action} className="flex flex-col gap-4 rounded-[var(--radius-control)] bg-raised p-4">
           <input type="hidden" name="inquiryId" value={inquiryId} />
           <input type="hidden" name="decision" value="accept" />
+          {theirOfferId && <input type="hidden" name="shownOfferId" value={theirOfferId} />}
           {theirOfferPaise !== null && (
             <p className="text-[13px]">
               Accepting also agrees to their offer of <span className="num font-semibold">{formatPaise(theirOfferPaise)}</span> a ticket. Want a different price? Cancel and counter it first.
@@ -78,6 +93,7 @@ export function RespondForm({
             <form action={action} className="flex flex-col gap-2">
               <input type="hidden" name="inquiryId" value={inquiryId} />
               <input type="hidden" name="decision" value="accept" />
+          {theirOfferId && <input type="hidden" name="shownOfferId" value={theirOfferId} />}
               <input type="hidden" name="shareWhatsapp" value="on" />
               <SubmitButton variant="buy" size="lg" pendingLabel="Sharing…" className="w-full">
                 {theirOfferPaise !== null
@@ -227,22 +243,26 @@ export function Bargain({
     <div className="flex flex-col gap-3 rounded-[var(--radius-control)] bg-raised p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-sm font-semibold">{agreedPricePaise !== null ? "Price agreed" : "Bargaining"}</p>
-        <p className="text-[12px] text-muted">listed at {formatPaise(askingPricePaise)} · per ticket</p>
+        <p className="text-[12px] text-muted">price {formatPaise(askingPricePaise)} · per ticket</p>
       </div>
 
       {offers.length > 0 && (
         <ol className="flex flex-wrap items-center gap-2" aria-label="Offers so far">
-          {offers.map((o) => (
-            <li key={o.id} className={`flex items-center gap-[2px] text-[13px] ${o.status === "superseded" || o.status === "withdrawn" || o.status === "declined" ? "opacity-60" : ""}`}>
-              <span className={`rounded-l-[var(--radius-control)] px-2 py-1 ${o.mine ? "bg-accent-field text-accent-ink" : "bg-surface text-ink"}`}>
-                {o.mine ? "you" : otherName}
-              </span>
-              <span className={`num rounded-r-full py-1 pr-3 pl-2 font-semibold ${o.status === "accepted" ? "bg-positive text-white" : o.mine ? "bg-accent-track text-accent-ink" : "bg-control/50 text-ink"} ${o.status === "superseded" || o.status === "withdrawn" ? "line-through" : ""}`}>
-                {formatPaise(o.amountPaise)}
-              </span>
-              <span className="sr-only">, {OFFER_NOTE[o.status]}</span>
-            </li>
-          ))}
+          {offers.map((o) => {
+            // Retired offers stay full-contrast text; the neutral chip (and the strike) mark them.
+            const retired = o.status === "superseded" || o.status === "withdrawn" || o.status === "declined";
+            return (
+              <li key={o.id} className="flex items-center gap-[2px] text-[13px]">
+                <span className={`rounded-l-[var(--radius-control)] px-2 py-1 ${o.mine && !retired ? "bg-accent-field text-accent-ink" : "bg-surface text-ink"}`}>
+                  {o.mine ? "you" : otherName}
+                </span>
+                <span className={`num rounded-r-full py-1 pr-3 pl-2 font-semibold ${o.status === "accepted" ? "bg-positive-soft text-positive-ink ring-1 ring-positive-line ring-inset" : o.mine && !retired ? "bg-accent-track text-accent-ink" : "bg-control/50 text-ink"} ${o.status === "superseded" || o.status === "withdrawn" ? "line-through" : ""}`}>
+                  {formatPaise(o.amountPaise)}
+                </span>
+                <span className="sr-only">, {OFFER_NOTE[o.status]}</span>
+              </li>
+            );
+          })}
         </ol>
       )}
 

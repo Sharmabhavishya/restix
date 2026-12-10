@@ -58,6 +58,45 @@ describe("bargaining", () => {
     expect(await openOffer(c.buyer.id, c.inquiryId)).toBeUndefined();
   });
 
+  it("accepts only the offer the seller saw: a swapped-in lower offer is refused", async () => {
+    const c = await conversation({ offerPaise: 45000 });
+    const shown = await openOffer(c.seller.id, c.inquiryId);
+    // The buyer withdraws the fair offer and slips in a low one before the seller taps.
+    expect(await offers.decideOffer(c.buyer.id, { offerId: shown!.id, decision: "withdraw" })).toEqual({ ok: true });
+    expect(await offers.makeOffer(c.buyer.id, { inquiryId: c.inquiryId, amountPaise: 10000 })).toEqual({ ok: true });
+    const refused = await inquiries.respondToInquiry(c.seller.id, {
+      inquiryId: c.inquiryId, decision: "accept", shareWhatsapp: false, note: "Library steps", shownOfferId: shown!.id,
+    });
+    expect(refused).toMatchObject({ ok: false, error: expect.stringContaining("offer changed") });
+    const [sellerView] = await inquiries.inbox(c.seller.id);
+    expect(sellerView.status).toBe("pending");
+    expect(sellerView.agreedPricePaise).toBeNull();
+    // A page that showed no offer can't accept one that appeared since, either.
+    const late = await inquiries.respondToInquiry(c.seller.id, {
+      inquiryId: c.inquiryId, decision: "accept", shareWhatsapp: false, note: "Library steps", shownOfferId: null,
+    });
+    expect(late).toMatchObject({ ok: false });
+    // With the current offer shown, it goes through at that price.
+    const now = await openOffer(c.seller.id, c.inquiryId);
+    expect(await inquiries.respondToInquiry(c.seller.id, {
+      inquiryId: c.inquiryId, decision: "accept", shareWhatsapp: false, note: "Library steps", shownOfferId: now!.id,
+    })).toEqual({ ok: true });
+    expect((await inquiries.inbox(c.buyer.id))[0].agreedPricePaise).toBe(10000);
+  });
+
+  it("caps offers at the multi-ticket deal price when the request qualifies for it", async () => {
+    const seller = await makeUser();
+    const { listingId } = await makeListing(seller.id, { negotiable: true });
+    // Rs 500 each, or 2+ for Rs 400 each.
+    await asSystem((tx) => tx`update restix.ticket_listings set quantity = 3, bulk_min_quantity = 2, bulk_price_paise = 40000, version = version + 1 where id = ${listingId}`);
+    const two = await makeUser();
+    expect(await inquiries.sendInquiry(two.id, { listingId, quantity: 2, message: MSG, offerPaise: 45000 }))
+      .toMatchObject({ ok: false, error: "Offers can't go above the asking price." });
+    expect(await inquiries.sendInquiry(two.id, { listingId, quantity: 2, message: MSG, offerPaise: 38000 })).toEqual({ ok: true });
+    const one = await makeUser();
+    expect(await inquiries.sendInquiry(one.id, { listingId, quantity: 1, message: MSG, offerPaise: 45000 })).toEqual({ ok: true });
+  });
+
   it("accepting withdraws the seller's own open counter: the price is settled in the chat", async () => {
     const c = await conversation({ offerPaise: 35000 });
     await offers.makeOffer(c.seller.id, { inquiryId: c.inquiryId, amountPaise: 45000 });

@@ -123,16 +123,37 @@ export async function myInquiryFor(viewerId: string, listingId: string) {
 
 export async function respondToInquiry(
   viewerId: string,
-  input: { inquiryId: string; decision: "accept" | "decline"; shareWhatsapp: boolean; note: string | null },
+  input: {
+    inquiryId: string;
+    decision: "accept" | "decline";
+    shareWhatsapp: boolean;
+    note: string | null;
+    /**
+     * The buyer's open offer the seller was looking at when they tapped (null: none shown). Accepting
+     * agrees that offer's price, so it must still be the open one: a buyer can't swap in a lower
+     * offer between the seller reading the button and tapping it. The form always sends it;
+     * `undefined` is only for server-side callers that don't show a price.
+     */
+    shownOfferId?: string | null;
+  },
 ): Promise<Result> {
   if (!(await allow("respond", viewerId))) return { ok: false, error: "Too many responses in a short time. Wait a few minutes." };
   try {
     const result = await asUser(viewerId, async (tx): Promise<Result & { listingId?: string }> => {
-      const [inq] = await tx<{ status: InquiryStatus; sellerId: string; listingId: string; whatsapp: string | null; wanted: number; stock: number; promised: number }[]>`
+      // Stock is the listing's quantity, which already drops as the seller records handovers (those
+      // requests are then closed). Tickets still promised are the accepted requests, minus any the
+      // seller says didn't happen or went wrong: those free their tickets again.
+      const [inq] = await tx<{ status: InquiryStatus; sellerId: string; listingId: string; whatsapp: string | null; wanted: number; stock: number; promised: number; listingOpen: boolean }[]>`
         select i.status, i.seller_id, i.listing_id, i.quantity_requested as wanted,
                (select l.quantity from restix.ticket_listings l where l.id = i.listing_id) as stock,
+               (select l.status in ('active', 'paused') and l.expires_at > now() and e.status <> 'cancelled'
+                  from restix.ticket_listings l join restix.events e on e.id = l.event_id
+                  where l.id = i.listing_id) as listing_open,
                (select coalesce(sum(a.quantity_requested), 0)::int from restix.inquiries a
-                 where a.listing_id = i.listing_id and a.status = 'accepted' and a.id <> i.id) as promised,
+                 where a.listing_id = i.listing_id and a.status = 'accepted' and a.id <> i.id
+                   and not exists (select 1 from restix.transaction_confirmations c
+                                    where c.inquiry_id = a.id and c.user_id = ${viewerId}
+                                      and c.outcome in ('not_completed', 'disputed'))) as promised,
                (select whatsapp_number from restix.profile_private where user_id = ${viewerId}) as whatsapp
         from restix.inquiries i
         where i.id = ${input.inquiryId} for update of i`;
@@ -142,6 +163,9 @@ export async function respondToInquiry(
       if (input.decision === "decline") {
         await tx`update restix.inquiries set status = 'declined', responded_at = now() where id = ${input.inquiryId}`;
         return { ok: true };
+      }
+      if (!inq.listingOpen) {
+        return { ok: false, error: "This listing has ended or been closed, so it can't take a new buyer. Decline the request instead." };
       }
       if (input.shareWhatsapp && !inq.whatsapp) {
         return { ok: false, error: "Add your WhatsApp number on your account page first, or write how to reach you instead." };
@@ -158,13 +182,19 @@ export async function respondToInquiry(
       // The number is stored on its own; the chat link and its opening message are built when shown.
       const whatsapp = input.shareWhatsapp ? inq.whatsapp : null;
       if (!whatsapp && !input.note) return { ok: false, error: "Share your WhatsApp or write how the buyer can reach you." };
+      const [open] = await tx<{ id: string }[]>`
+        select id from restix.offers
+        where inquiry_id = ${input.inquiryId} and status = 'open' and from_user <> ${viewerId}
+        for update`;
+      if (input.shownOfferId !== undefined && (open?.id ?? null) !== input.shownOfferId) {
+        return { ok: false, error: "Their offer changed since you opened this page. Reload to see the new one before you say yes." };
+      }
       await tx`update restix.inquiries
                set status = 'accepted', seller_whatsapp = ${whatsapp}, seller_contact_shared = ${input.note}, responded_at = now()
                where id = ${input.inquiryId}`;
       // Saying yes to a request that's waiting on the buyer's offer means yes to that price too;
       // the offer trigger records it as the agreed price. (The form says so before the tap.)
-      await tx`update restix.offers set status = 'accepted'
-               where inquiry_id = ${input.inquiryId} and status = 'open' and from_user <> ${viewerId}`;
+      if (open) await tx`update restix.offers set status = 'accepted' where id = ${open.id} and status = 'open'`;
       await tx`update restix.offers set status = 'withdrawn'
                where inquiry_id = ${input.inquiryId} and status = 'open' and from_user = ${viewerId}`;
       return { ok: true, listingId: inq.listingId };
@@ -209,25 +239,54 @@ export async function confirmOutcome(viewerId: string, input: { inquiryId: strin
       if (!role || !accepted) return null;
       await tx`insert into restix.transaction_confirmations (inquiry_id, user_id, party, outcome, note)
                values (${input.inquiryId}, ${viewerId}, ${role}, ${input.outcome}, ${input.note})`;
-      // The seller's own "handed over" taps are the truth about what's gone: once they cover every
-      // ticket on the listing, it's sold (same update and inquiry close-out as "Mark sold"). A
-      // listing with tickets left stays live. Only the seller's word counts, never the buyer's.
+      // The seller's own "handed over" tap is the truth about what's gone: those tickets come off the
+      // listing, so cards, counts and the most a buyer can ask for stay true. The last ones make it
+      // sold (same status and close-out as "Mark sold"). Only the seller's word counts, never the
+      // buyer's. The row lock makes two taps at once apply one after the other.
+      // A handover that was taken off the stock also closes its conversation: "accepted" then always
+      // means "tickets still held for this buyer". If the listing can't take the change (a restricted
+      // seller, an event that has started or was cancelled), the savepoint undoes only that part:
+      // the record stays, and the request stays accepted, so its tickets stay counted as promised.
       let soldOut = false;
+      let ticketsLeft: number | null = null;
       if (role === "seller" && input.outcome === "completed") {
-        const [l] = await tx<{ status: string; quantity: number; handed: number }[]>`
-          select l.status, l.quantity,
-                 (select coalesce(sum(i.quantity_requested), 0)::int
-                    from restix.inquiries i
-                    join restix.transaction_confirmations c on c.inquiry_id = i.id and c.user_id = ${viewerId} and c.outcome = 'completed'
-                   where i.listing_id = l.id) as handed
-          from restix.ticket_listings l where l.id = ${inq.listingId} and l.seller_id = ${viewerId} for update of l`;
-        if (l && (l.status === "active" || l.status === "paused") && l.handed >= l.quantity) {
-          await tx`update restix.ticket_listings set status = 'sold', version = version + 1 where id = ${inq.listingId}`;
-          await tx`update restix.inquiries set status = 'closed' where listing_id = ${inq.listingId} and status = 'pending'`;
-          soldOut = true;
+        const [l] = await tx<{ status: string; quantity: number; bulkMin: number | null }[]>`
+          select status, quantity, bulk_min_quantity as bulk_min from restix.ticket_listings
+          where id = ${inq.listingId} and seller_id = ${viewerId} for update`;
+        const [{ handed }] = await tx<{ handed: number }[]>`
+          select quantity_requested as handed from restix.inquiries where id = ${input.inquiryId}`;
+        if (l && (l.status === "active" || l.status === "paused")) {
+          const left = l.quantity - handed;
+          try {
+            // postgres.js savepoint: a failure inside rolls back only this part, not the record.
+            const applied = await tx.savepoint(async (sp) => {
+              if (left <= 0) {
+                await sp`update restix.ticket_listings set status = 'sold', version = version + 1 where id = ${inq.listingId}`;
+                await sp`update restix.inquiries set status = 'closed' where listing_id = ${inq.listingId} and status = 'pending'`;
+              } else {
+                // A "3+ for ₹X" deal can't stand with fewer than 3 left.
+                const dropDeal = l.bulkMin !== null && left < l.bulkMin;
+                await sp`
+                  update restix.ticket_listings set quantity = ${left},
+                    bulk_min_quantity = case when ${dropDeal} then null else bulk_min_quantity end,
+                    bulk_price_paise = case when ${dropDeal} then null else bulk_price_paise end,
+                    version = version + 1
+                  where id = ${inq.listingId}`;
+              }
+              await sp`update restix.inquiries set status = 'closed' where id = ${input.inquiryId} and status = 'accepted'`;
+              return left <= 0 ? "sold" : "fewer";
+            });
+            soldOut = applied === "sold";
+            ticketsLeft = applied === "fewer" ? left : null;
+          } catch {
+            // The listing refused the change (restricted seller, event started or cancelled): keep the
+            // record, leave the request accepted so its tickets stay counted.
+            soldOut = false;
+            ticketsLeft = null;
+          }
         }
       }
-      return { role, listingId: inq.listingId, soldOut };
+      return { role, listingId: inq.listingId, soldOut, ticketsLeft };
     });
     if (!party) return { ok: false, error: "You can record an outcome once the seller has shared their contact." };
     await track("outcome_confirmed", { userId: viewerId, listingId: party.listingId, props: { party: party.role, outcome: input.outcome } });
@@ -238,6 +297,8 @@ export async function confirmOutcome(viewerId: string, input: { inquiryId: strin
         ? "Recorded. If something went wrong, report it so a moderator can look into it."
         : party.soldOut
           ? "Recorded. That was your last ticket, so the listing is now marked sold."
+          : party.ticketsLeft !== null
+            ? `Recorded. Your listing now shows ${party.ticketsLeft} ${party.ticketsLeft === 1 ? "ticket" : "tickets"} left.`
           : "Thanks, recorded.",
     };
   } catch (err) {

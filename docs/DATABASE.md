@@ -194,3 +194,32 @@ level (the app only shows the admin the numbers).
   they're read only by the requester and moderators of that college (existing policies).
 - Tests: `tests/integration/event-formats.test.ts`.
 
+
+## Offer ceiling for multi-ticket deals (migration 20261210090000)
+
+`prepare_offer` now caps an offer at the price per ticket for the quantity requested: the
+listing's `bulk_price_paise` when `quantity_requested >= bulk_min_quantity`, otherwise
+`asking_price_paise` (same `offer_above_asking` error). Before, a request that qualified for a
+3-for-₹250 deal could agree ₹280. Test: `tests/integration/offers.test.ts` ("caps offers at the
+multi-ticket deal price").
+
+Related app-layer rules (no schema change), all in `src/server/inquiries.ts` and tested in
+`tests/integration/handoff.test.ts` / `offers.test.ts`:
+- Accepting a request takes the offer id the seller saw (`shownOfferId`); if the open offer
+  changed since, it is refused, so a buyer can't swap in a lower offer before the tap.
+- A seller's "handed over" record takes those tickets off `ticket_listings.quantity` (sold when
+  none are left; a restricted seller's count is left alone, since they may only pause or close).
+- Tickets still promised = accepted requests with no outcome from the seller yet, so "didn't
+  happen" frees them for the next buyer. Requests on an ended or closed listing can't be accepted.
+- Editing a listing can't set the quantity below the tickets still promised.
+
+## Seller replies include closed yeses (migration 20261211090000)
+
+`seller_stats` counts a reply when the request was accepted or declined, or closed after the
+seller said yes (contact shared). A handover recorded by the seller closes its request (see
+above), and so do "Close conversation" and marking the listing sold, so those used to drop out
+of the seller's reply count.
+
+Note for app code: with postgres.js, recover from a failing statement inside a transaction with
+`tx.savepoint(async (sp) => …)`. A raw `savepoint x` + `catch { rollback to savepoint x }` does not
+work with this driver (the error still aborts the transaction; probe, 11 Dec 2026).

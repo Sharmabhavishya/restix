@@ -9,8 +9,8 @@ describe("parseFilters", () => {
   });
 
   it("drops anything invalid instead of passing it on", () => {
-    const f = parseFilters({ format: "hologram", sort: "drop table", page: "-3", min: "abc", event: "../etc", category: "rave", from: "yesterday", deals: "true", saved: "yes" });
-    expect(f).toEqual({ q: undefined, event: undefined, category: undefined, format: undefined, minPaise: undefined, maxPaise: undefined, from: undefined, to: undefined, offers: undefined, deals: undefined, saved: undefined, sort: "newest", page: 1 });
+    const f = parseFilters({ format: "hologram", sort: "drop table", page: "-3", min: "abc", event: "../etc", category: "rave", from: "yesterday", deals: "true", saved: "yes", n: "many" });
+    expect(f).toEqual({ q: undefined, event: undefined, category: undefined, format: undefined, minPaise: undefined, maxPaise: undefined, from: undefined, to: undefined, offers: undefined, deals: undefined, saved: undefined, minQty: undefined, sort: "newest", page: 1 });
     expect(parseFilters({ offers: "yes" }).offers).toBeUndefined();
   });
 
@@ -33,6 +33,15 @@ describe("parseFilters", () => {
     expect(activeFilterCount(f)).toBe(1);
   });
 
+  it("filters to listings with enough tickets for a group", () => {
+    const f = parseFilters({ n: "3" });
+    expect(f.minQty).toBe(3);
+    expect(activeFilterCount(f)).toBe(1);
+    expect(parseFilters({ n: "10" }).minQty).toBe(10);
+    expect(parseFilters({ n: ["4", "2"] }).minQty).toBe(4);
+    for (const bad of ["1", "0", "11", "-2", "2.5", "3e0", "0x3", " ", "abc", "100"]) expect(parseFilters({ n: bad }).minQty).toBeUndefined();
+  });
+
   it("swaps a reversed price range and caps long queries", () => {
     expect(parseFilters({ min: "500", max: "100" })).toMatchObject({ minPaise: 10000, maxPaise: 50000 });
     expect(parseFilters({ q: "x".repeat(200) }).q).toHaveLength(80);
@@ -49,5 +58,11 @@ describe("withParams", () => {
   it("replaces and removes keys", () => {
     expect(withParams({ q: "a", page: "3" }, { page: undefined, format: "digital" })).toBe("?q=a&format=digital");
     expect(withParams({}, {})).toBe("");
+  });
+
+  it("toggles the group-size filter and keeps it across other changes", () => {
+    expect(withParams({ q: "a" }, { n: "2" })).toBe("?q=a&n=2");
+    expect(withParams({ q: "a", n: "2" }, { n: undefined })).toBe("?q=a");
+    expect(withParams({ n: "3", page: "2" }, { page: undefined, sort: "price_asc" })).toBe("?n=3&sort=price_asc");
   });
 });

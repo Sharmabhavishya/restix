@@ -61,7 +61,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin"
       {sp.notice === "admins-only" && <Notice tone="warning" className="mb-5">That page is for the admin only.</Notice>}
 
       <section aria-labelledby="attention-heading">
-        <h2 id="attention-heading" className="mb-3 text-[13px] font-semibold tracking-wide text-muted uppercase">Needs your attention</h2>
+        <h2 id="attention-heading" className="mb-3 text-lg font-semibold">Needs your attention</h2>
         {waiting.length === 0 ? (
           <Panel className="p-5 text-[15px] text-ink-soft">Nothing waiting: no open reports, appeals, checks or requests.</Panel>
         ) : (
@@ -93,7 +93,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin"
       </section>
 
       <section aria-labelledby="numbers-heading" className="mt-8">
-        <h2 id="numbers-heading" className="mb-3 text-[13px] font-semibold tracking-wide text-muted uppercase">ResTix right now</h2>
+        <h2 id="numbers-heading" className="mb-3 text-lg font-semibold">ResTix right now</h2>
         <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           {stats.map((s) => (
             <li key={s.label} className="rounded-[var(--radius-card)] border border-border bg-surface p-4">

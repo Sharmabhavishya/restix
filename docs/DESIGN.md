@@ -15,8 +15,15 @@ money ledger's greyscale.
   muted `#5f6672`. One hue: raspberry `#b8336a` at full strength only on small marks (the primary
   button, data series, the active nav icon); its tints `#fdf2f7` / `#f8dbe8` / ink `#6b1d3e` carry
   areas (active nav row, badges, progress tracks). No second accent family, no violet/indigo.
-- **Shape:** card radius 8, control radius 6, one gap value 24 (16 on phones), no shadows at rest,
-  1px borders.
+- **Shape:** one gap value 24 (16 on phones), no shadows at rest, 1px borders. Radius scale, as
+  actually used (written down 10 Dec 2026 instead of refactoring 49 values): controls 6
+  (`--radius-control`), panels and app cards 8 (`--radius-card`), chips and pills full, option
+  tiles and inner blocks 10–14, tickets 20, marketing surfaces (landing panels, photo bands,
+  closing card) 24–36. Pick from this scale; don't invent new values.
+- **Buttons:** `primary` (raspberry) is the one main action of a view; `buy` (deep green) is getting
+  or confirming a ticket (request, take an offer, share WhatsApp); `dark` is a strong neutral action
+  beside them (apply filters, sign in on marketing pages, approve in admin) so the view never has
+  two raspberry buttons; `secondary`/`ghost` for the rest.
 - **Shell:** open plane. Labelled navigation on the page ground; no top bar on desktop app screens;
   folds to a 48px top bar + full-screen sheet on phones.
 - **Screens:** list = count cards that filter; detail = object header + grid; analytics =

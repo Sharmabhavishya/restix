@@ -27,6 +27,8 @@ export async function respond(_prev: ActionState, formData: FormData): Promise<A
     decision,
     shareWhatsapp: formData.get("shareWhatsapp") === "on",
     note: rawNote || null,
+    // Whatever the page showed (or nothing): the server refuses if the open offer has changed since.
+    shownOfferId: id.safeParse(formData.get("shownOfferId")).success ? String(formData.get("shownOfferId")) : null,
   });
   if (!result.ok) return { error: result.error };
   revalidatePath("/inquiries");

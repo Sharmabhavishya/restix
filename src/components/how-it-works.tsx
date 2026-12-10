@@ -77,7 +77,7 @@ export function HowItWorks() {
                 )}
               </span>
               <span className={`num text-[13px] font-semibold transition-colors ${i === active ? "text-white" : "text-white/45 group-hover/bar:text-white/75"}`}>
-                0{i + 1}
+                {i + 1}
               </span>
             </button>
           ))}

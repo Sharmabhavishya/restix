@@ -109,8 +109,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
               </span>
               <div className="pass bg-surface">
                 <div className="px-6 pt-7 pb-6">
-                  <p className="text-[12px] font-bold tracking-[0.18em] text-accent-strong uppercase">admit one · student pass</p>
-                  <h2 className="mt-2 font-display text-[clamp(1.75rem,4vw,2.125rem)] leading-none font-extrabold tracking-[-0.03em]">
+                  <h2 className="font-display text-[clamp(1.75rem,4vw,2.125rem)] leading-none font-extrabold tracking-[-0.03em]">
                     pick your college account
                   </h2>
                   <p className="mt-2.5 text-[15px] text-muted">That&apos;s the whole form. We only get your name and college email.</p>

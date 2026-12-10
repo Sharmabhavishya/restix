@@ -70,14 +70,15 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
   return (
     <>
       {!mine && <TrackView name="listing_viewed" listingId={listing.id} eventId={listing.eventId} />}
-      <div className="mb-4 flex items-center justify-between gap-4">
+      {/* Phones: the actions get their own row, so the breadcrumb keeps its full width. */}
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <nav aria-label="Breadcrumb" className="[&_a]:tap min-w-0 truncate text-sm text-muted">
           <Link href="/tickets" className="hover:text-ink">Tickets</Link>
           <span aria-hidden> / </span>
           <Link href={`/events/${listing.eventSlug}`} className="hover:text-ink">{listing.eventName}</Link>
         </nav>
         {status === "active" && (
-          <div className="flex flex-none items-center gap-2">
+          <div className="flex flex-none flex-wrap items-center gap-2">
           {!mine && <SaveButton listingId={listing.id} saved={Boolean(listing.saved)} label />}
           {/* Owners get their two most-used moves up top instead of below the fold. */}
           {mine && sellerCan("edit", status) && (

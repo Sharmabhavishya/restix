@@ -58,6 +58,8 @@ npm install
 cp .env.example .env.local          # defaults work for local dev
 npm run db                          # terminal 1: local Postgres (PGlite) on :54329, seeded
 npm run dev                         # terminal 2: http://localhost:3000
+# Phone on the same Wi-Fi instead: npm run dev:lan, then http://<this computer's IP>:3000.
+# Only on a network you trust: anyone on it can use the dev sign-in (no password) while it runs.
 ```
 
 Sign in at `/sign-in` with the **Development sign-in** panel: three seeded students (one is an

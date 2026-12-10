@@ -5,7 +5,7 @@ import { useActionState, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { Check, ChevronDown, Minus, Plus, Users } from "lucide-react";
 import { FORMAT_ICON } from "@/components/format-icon";
 import { EventPicker } from "@/components/event-picker";
-import { initialState } from "@/lib/action-state";
+import { initialState, type ActionState } from "@/lib/action-state";
 import { useFormFeedback } from "@/lib/use-form-feedback";
 import { saveSellDraft, useSellDraft } from "@/lib/use-sell-draft";
 import {
@@ -73,7 +73,20 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
   const [state, action] = useActionState(saveListing, initialState);
   const { ref: formRef, rev } = useFormFeedback(state);
   const v = state.values;
-  const fe = state.fieldErrors ?? {};
+  // Fields changed since the last result lose their error at once (text, red border, aria-invalid).
+  // Keyed to `state`, so the next result starts with a clean slate. `rawFe` keeps sections that
+  // an error opened from snapping shut mid-edit.
+  const [edited, setEdited] = useState<{ result: ActionState; names: ReadonlySet<string> }>({ result: state, names: NO_NAMES });
+  const editedNow = edited.result === state ? edited.names : NO_NAMES;
+  const rawFe = state.fieldErrors ?? {};
+  const fe = Object.fromEntries(Object.entries(rawFe).filter(([k]) => !editedNow.has(k)));
+  const rawFeKeys = Object.keys(rawFe);
+  // A notice about field errors hides once every one of them is fixed; any other error stays.
+  const showError = Boolean(state.error) && (rawFeKeys.length === 0 || rawFeKeys.some((k) => !editedNow.has(k)));
+  function touch(...names: string[]) {
+    if (rawFeKeys.length === 0 || names.every((n) => !(n in rawFe) || editedNow.has(n))) return;
+    setEdited((cur) => ({ result: state, names: new Set([...(cur.result === state ? cur.names : []), ...names]) }));
+  }
   const [eventId, setEventId] = useState(v?.eventId ?? defaults.eventId ?? "");
   const event = useMemo(() => events.find((e) => e.id === eventId), [events, eventId]);
   const [ticketTypeId, setTicketTypeId] = useState(v?.ticketTypeId ?? defaults.ticketTypeId ?? event?.ticketTypes[0]?.id ?? "");
@@ -119,6 +132,7 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
     const ev = events.find((e) => e.id === savedDraft.eventId);
     if (!ev) return;
     setEventId(ev.id);
+    touch("eventId", "ticketTypeId", "format", "quantity", "askingPrice", "meetupArea", "priceNegotiable");
     setTicketTypeId(ev.ticketTypes.some((t) => t.id === savedDraft.ticketTypeId) ? savedDraft.ticketTypeId : ev.ticketTypes[0]?.id ?? "");
     if (FORMATS.includes(savedDraft.format as TicketFormat)) setFormat(savedDraft.format as TicketFormat);
     setQuantity(clampQty(savedDraft.quantity));
@@ -139,8 +153,8 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
   const blocked = event?.status === "cancelled" || event?.transferPolicy === "prohibited";
   const needsPaid = capped && faceValue === null;
 
-  const formatSettled = Boolean(event?.ticketFormat) && format === event?.ticketFormat && !changingFormat && !fe.format;
-  const opened = (keys: string[], hasDefault = false) => keys.some((k) => fe[k]) || hasDefault || undefined;
+  const formatSettled = Boolean(event?.ticketFormat) && format === event?.ticketFormat && !changingFormat && !rawFe.format;
+  const opened = (keys: string[], hasDefault = false) => keys.some((k) => rawFe[k]) || hasDefault || undefined;
   const done = [Boolean(event && ticketTypeId), Boolean(event), pricePaise !== null && pricePaise > 0];
   const doneCount = done.filter(Boolean).length;
   const priceChips = quickPrices(faceValue, marketNow?.medianPaise ?? null);
@@ -149,7 +163,17 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
   const [placeholderDate] = useState(() => new Date(Date.now() + 7 * 86_400_000));
 
   return (
-    <form ref={formRef} action={action} onSubmit={() => saveSellDraft(null)} className="flex flex-col gap-8" noValidate>
+    <form
+      ref={formRef}
+      action={action}
+      onSubmit={() => saveSellDraft(null)}
+      onChange={(e) => {
+        const t: EventTarget = e.target;
+        if ((t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement) && t.name) touch(t.name);
+      }}
+      className="flex flex-col gap-8"
+      noValidate
+    >
       {offerDraft && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-raised px-4 py-3 text-sm">
           <span>You started a listing here before. Pick up where you left off?</span>
@@ -194,12 +218,13 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
               meetupArea: meetup || null,
             }}
             pricePending={pricePaise === null}
+            roll
           />
         </div>
       </section>
       {defaults.listingId && <input type="hidden" name="listingId" value={defaults.listingId} />}
       {defaults.version !== undefined && <input type="hidden" name="version" value={defaults.version} />}
-      {state.error && <Notice tone="error" title="Not saved">{state.error}</Notice>}
+      {showError && <Notice tone="error" title="Not saved">{state.error}</Notice>}
 
       {/* 1. Which event */}
       <Step n={1} title="Which event?" done={done[0]}>
@@ -225,6 +250,7 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
               describedBy={fe.eventId ? "eventId-error" : undefined}
               onChange={(id) => {
                 const next = events.find((x) => x.id === id);
+                touch("eventId", "ticketTypeId", "format");
                 setEventId(id);
                 setTicketTypeId(next?.ticketTypes[0]?.id ?? "");
                 if (next?.ticketFormat) setFormat(next.ticketFormat);
@@ -278,7 +304,7 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
                 <span className="block text-[12px] text-accent-ink/80">Set by the event, so you don&apos;t need to pick.</span>
               </span>
             </span>
-            <button type="button" onClick={() => setChangingFormat(true)} className="tap text-[14px] font-medium text-accent-strong underline-offset-4 hover:underline">
+            <button type="button" onClick={() => { touch("format"); setChangingFormat(true); }} className="tap text-[14px] font-medium text-accent-strong underline-offset-4 hover:underline">
               Isn&apos;t this your ticket? Change it
             </button>
           </div>
@@ -300,7 +326,7 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
                 >
                   <input type="radio" name="format" value={f} checked={on} onChange={() => setFormat(f)} className="sr-only" />
                   <Icon className={`size-5 transition-transform duration-300 motion-safe:group-hover/fmt:-rotate-12 ${on ? "text-accent-strong" : "text-muted"}`} strokeWidth={1.75} aria-hidden />
-                  <span className="text-[12px] leading-tight font-semibold">{FORMAT_LABEL[f]}</span>
+                  <span className="text-[12px] leading-tight font-semibold">{keepHyphenated(FORMAT_LABEL[f])}</span>
                 </label>
               );
             })}
@@ -312,7 +338,7 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
           {event?.ticketFormat && format !== event.ticketFormat && (
             <button
               type="button"
-              onClick={() => { setFormat(event.ticketFormat!); setChangingFormat(false); }}
+              onClick={() => { touch("format"); setFormat(event.ticketFormat!); setChangingFormat(false); }}
               className="tap mt-2 text-[14px] font-medium text-accent-strong underline-offset-4 hover:underline"
             >
               Use the event&apos;s ticket type ({FORMAT_LABEL[event.ticketFormat].toLowerCase()})
@@ -327,7 +353,7 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
         <div className="grid gap-5 sm:grid-cols-[auto_minmax(0,1fr)]">
           <Field label="Tickets" htmlFor="quantity" error={fe.quantity}>
             <div className="flex h-11 items-center gap-1 sm:h-10">
-              <StepButton label="One fewer" disabled={quantity <= 1} onClick={() => setQuantity((q) => clampQty(q - 1))}><Minus className="size-4" /></StepButton>
+              <StepButton label="One fewer" disabled={quantity <= 1} onClick={() => { touch("quantity"); setQuantity((q) => clampQty(q - 1)); }}><Minus className="size-4" /></StepButton>
               <input
                 id="quantity"
                 name="quantity"
@@ -340,7 +366,7 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
                 className="num h-full w-14 rounded-[var(--radius-control)] border border-control bg-surface text-center text-[17px] font-semibold focus:border-accent focus:ring-3 focus:ring-accent-track focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
                 {...describedBy("quantity", fe.quantity)}
               />
-              <StepButton label="One more" disabled={quantity >= 10} onClick={() => setQuantity((q) => clampQty(q + 1))}><Plus className="size-4" /></StepButton>
+              <StepButton label="One more" disabled={quantity >= 10} onClick={() => { touch("quantity"); setQuantity((q) => clampQty(q + 1)); }}><Plus className="size-4" /></StepButton>
             </div>
           </Field>
           <Field
@@ -363,9 +389,9 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
                 {...describedBy("askingPrice", fe.askingPrice, true)}
               />
             </div>
-            <AmountChips chips={priceChips} value={price} onPick={setPrice} label="Quick prices" />
+            <AmountChips chips={priceChips} value={price} onPick={(p) => { touch("askingPrice"); setPrice(p); }} label="Quick prices" />
             {faceValue !== null && faceValue > 0 && (
-              <PriceSlider face={faceValue} pricePaise={pricePaise !== null && pricePaise > 0 ? pricePaise : null} tier={deal?.tier ?? null} capped={capped} onPick={(p) => setPrice(paiseToInput(p))} />
+              <PriceSlider face={faceValue} pricePaise={pricePaise !== null && pricePaise > 0 ? pricePaise : null} tier={deal?.tier ?? null} capped={capped} onPick={(p) => { touch("askingPrice"); setPrice(paiseToInput(p)); }} />
             )}
           </Field>
         </div>
@@ -438,7 +464,7 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
             label="Take the listing down at"
             optional
             value={expiresAt}
-            onChange={setExpiresAt}
+            onChange={(next) => { touch("expiresAt"); setExpiresAt(next); }}
             error={fe.expiresAt}
             max={event ? toLocalInput(new Date(event.closesAt)) : undefined}
             chips={expiryChips(event)}
@@ -462,6 +488,15 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
       </div>
     </form>
   );
+}
+
+const NO_NAMES: ReadonlySet<string> = new Set();
+
+/** Keeps a hyphenated word on one line ("QR e-ticket" never breaks as "QR e- / ticket"). */
+function keepHyphenated(label: string): ReactNode {
+  return label.split(" ").map((word, i) => (
+    <span key={i}>{i > 0 && " "}{word.includes("-") ? <span className="whitespace-nowrap">{word}</span> : word}</span>
+  ));
 }
 
 function clampQty(n: number): number {

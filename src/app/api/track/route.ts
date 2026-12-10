@@ -26,7 +26,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function sameOrigin(request: NextRequest): boolean {
   const origin = request.headers.get("origin");
-  if (origin) return origin === new URL(env().APP_URL).origin || origin === request.nextUrl.origin;
+  if (origin) {
+    // Same origin as the site, or as the host this request was sent to (127.0.0.1 vs localhost in dev).
+    // A cross-site page can't make its own Origin match the Host the browser sends here.
+    const host = request.headers.get("host");
+    return origin === new URL(env().APP_URL).origin || origin === request.nextUrl.origin
+      || (host !== null && URL.canParse(origin) && new URL(origin).host === host);
+  }
   // No Origin header: only accept what the browser itself marks as same-origin (curl sends neither).
   return request.headers.get("sec-fetch-site") === "same-origin";
 }

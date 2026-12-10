@@ -113,7 +113,7 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
   ]);
   const signedIn = viewer && (viewer.access === "ok" || viewer.access === "restricted");
   const events = data?.events ?? [];
-  const totalTickets = events.reduce((n, e) => n + e.availableTickets, 0);
+  const totalTickets = data?.totalTickets ?? 0;
   const cta = signedIn ? (
     <ButtonLink href="/tickets" size="lg" variant="dark">Open ResTix <ArrowRight className="size-4" aria-hidden /></ButtonLink>
   ) : (
@@ -279,22 +279,22 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
         </div>
       </section>
 
-      {/* Safe by default: four promises, one quiet grid, every tile built the same way. */}
+      {/* Safe by default: four promises as one quiet list, icon beside each title. */}
       <section aria-labelledby="safe-heading" className="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 md:py-28">
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
           <h2 id="safe-heading" data-reveal className={H2}>no randoms. no screenshots.</h2>
           <p data-reveal style={{ "--i": 1 } as React.CSSProperties} className="max-w-[34ch] text-[17px] text-ink-soft">What keeps it safe, without you having to think about it.</p>
         </div>
-        <ul className="mt-10 grid grid-cols-2 gap-3 md:mt-12 lg:grid-cols-4">
+        <ul className="mt-10 grid gap-x-8 gap-y-6 sm:grid-cols-2 md:mt-12 lg:grid-cols-4">
           {[
             { icon: <BadgeCheck className="size-5" strokeWidth={2} />, tone: "bg-positive-soft text-positive", title: "Verified students", text: "College Google sign-in only. It proves the email, not the ticket." },
             { icon: <Lock className="size-5" strokeWidth={2} />, tone: "bg-accent-soft text-accent-strong", title: "Number stays yours", text: "Shared with one person, only after the seller says yes." },
             { icon: <span className="font-display text-[15px] font-extrabold">₹0</span>, tone: "bg-raised text-ink", title: "We never touch money", text: "No payments, no fees, no escrow. Pay after you've checked it." },
             { icon: <Flag className="size-5" strokeWidth={2} />, tone: "bg-negative-soft text-negative-ink", title: "Real moderators", text: "Reports get reviewed, every action is logged and can be appealed." },
           ].map((t, i) => (
-            <li key={t.title} data-reveal style={{ "--i": i } as React.CSSProperties} className="flex flex-col gap-4 rounded-[22px] border border-border bg-surface p-5 transition-[border-color,transform] duration-300 ease-[var(--ease-out-expo)] hover:border-control motion-safe:hover:-translate-y-1 sm:p-6">
-              <span aria-hidden className={`grid size-11 place-items-center rounded-[14px] ${t.tone}`}>{t.icon}</span>
-              <span>
+            <li key={t.title} data-reveal style={{ "--i": i } as React.CSSProperties} className="flex items-start gap-4 border-t border-border pt-5">
+              <span aria-hidden className={`grid size-11 shrink-0 place-items-center rounded-[14px] ${t.tone}`}>{t.icon}</span>
+              <span className="min-w-0 pt-0.5">
                 <span className="block text-[16px] leading-snug font-semibold tracking-[-0.01em]">{t.title}</span>
                 <span className="mt-1 block text-[14px] leading-relaxed text-muted">{t.text}</span>
               </span>

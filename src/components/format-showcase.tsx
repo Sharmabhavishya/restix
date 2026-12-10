@@ -144,7 +144,7 @@ export function FormatShowcase({ items }: { items: ShowcaseItem[] }) {
       >
         <div aria-hidden className="absolute inset-x-4 top-4 flex items-center justify-between sm:inset-x-10 sm:top-5">
           <span className="num text-[13px] font-semibold text-muted">
-            {String(active + 1).padStart(2, "0")} <span className="text-placeholder">/ {String(items.length).padStart(2, "0")}</span>
+            {active + 1} <span className="text-placeholder">of {items.length}</span>
           </span>
           <span className="text-[12px] text-muted sm:hidden">swipe ↔</span>
         </div>

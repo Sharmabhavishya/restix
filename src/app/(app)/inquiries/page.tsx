@@ -35,6 +35,9 @@ const OUTCOME_LABEL = { completed: "handed over", not_completed: "didn't happen"
 function isFinished(r: InquiryRow): boolean {
   if (r.status === "pending") return false;
   if (r.status === "accepted") return Boolean(r.myOutcome && r.theirOutcome);
+  // Closed after the seller said yes: it still asks "How did it go?" until you answer.
+  const sellerSaidYes = Boolean(r.sellerWhatsapp || r.sellerContactShared);
+  if (r.status === "closed" && sellerSaidYes && !r.myOutcome) return false;
   return true;
 }
 
@@ -147,7 +150,8 @@ export default async function InquiriesPage({ searchParams }: PageProps<"/inquir
 function InquiryCard({ row: r, hasWhatsapp, viewerName, offers }: { row: InquiryRow; hasWhatsapp: boolean; viewerName: string; offers: OfferView[] }) {
   const live = r.status === "pending" || r.status === "accepted";
   // Buyers open bargaining only on "open to offers" listings, unless the seller already made an offer.
-  const canOffer = live && r.agreedPricePaise === null && (r.role === "seller" || r.priceNegotiable || offers.some((o) => !o.mine));
+  // Offers need a live listing (the database refuses them on a paused one), so don't offer the buttons then.
+  const canOffer = live && r.listingStatus === "active" && r.agreedPricePaise === null && (r.role === "seller" || r.priceNegotiable || offers.some((o) => !o.mine));
   // After a yes, each side gets one tap into WhatsApp with the first message written for them.
   const deal = {
     buyerName: r.role === "buyer" ? viewerName : r.counterpartName,
@@ -208,7 +212,9 @@ function InquiryCard({ row: r, hasWhatsapp, viewerName, offers }: { row: Inquiry
           otherName={r.counterpartName.split(/\s+/)[0]}
           agreedPricePaise={r.agreedPricePaise}
           canOffer={canOffer}
-          askingPricePaise={r.askingPricePaise}
+          // The price per ticket for this request (the multi-ticket deal price when it qualifies): offers,
+          // "Meet halfway" and the chips can't go above it, and neither can the database.
+          askingPricePaise={unitPrice(r, r.quantityRequested)}
           role={r.role}
           oneTapTake={r.role === "seller" && r.status === "pending" && hasWhatsapp}
         />
@@ -218,6 +224,9 @@ function InquiryCard({ row: r, hasWhatsapp, viewerName, offers }: { row: Inquiry
             inquiryId={r.id}
             hasWhatsapp={hasWhatsapp}
             theirOfferPaise={offers.find((o) => o.status === "open" && !o.mine)?.amountPaise ?? null}
+            theirOfferId={offers.find((o) => o.status === "open" && !o.mine)?.id ?? null}
+            // The server refuses a yes on an ended or closed listing; offer only Decline then.
+            canAccept={r.listingStatus === "active" || r.listingStatus === "paused"}
             agreedPricePaise={r.agreedPricePaise}
             buyerName={r.counterpartName.split(/\s+/)[0]}
           />
