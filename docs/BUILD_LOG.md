@@ -479,3 +479,13 @@ listing-header redesign, custom filter pickers, inline CSS, an RLS rewrite, a pr
   with a listing on a cancelled event failed with "Write a reason". Listings now change one by
   one in savepoints, and only the reason's own length rule shows that message.
 - Seen in the browser (Pixel 7): seller card after "handed over", buyer card and listing page.
+
+**Fourth hunt (11 Dec):** three more, fixed and tested:
+- A buyer could withdraw a request after the seller recorded the handover, which erased it from
+  the seller's track record. Once either side records an outcome the request can't be withdrawn
+  and its offer buttons go away.
+- Moderator reasons of 501–1000 characters failed with "Write a reason of at least a few words"
+  (profile and listing reasons hold 500). Those now keep the first 500 characters; the audit log
+  keeps the full reason, and only its own length rule shows the "write more" message.
+- On a restriction, a listing on a cancelled or ended event (can't be paused) now closes as
+  `unavailable`, so un-cancelling the event can't put it back on sale.

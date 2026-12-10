@@ -148,7 +148,8 @@ export default async function InquiriesPage({ searchParams }: PageProps<"/inquir
 }
 
 function InquiryCard({ row: r, hasWhatsapp, viewerName, offers }: { row: InquiryRow; hasWhatsapp: boolean; viewerName: string; offers: OfferView[] }) {
-  const live = r.status === "pending" || r.status === "accepted";
+  // A recorded outcome (from either side) ends the bargaining: the deal already happened or didn't.
+  const live = (r.status === "pending" || r.status === "accepted") && !r.myOutcome && !r.theirOutcome;
   // Buyers open bargaining only on "open to offers" listings, unless the seller already made an offer.
   // Offers need a live listing (the database refuses them on a paused one), so don't offer the buttons then.
   const canOffer = live && r.listingStatus === "active" && r.agreedPricePaise === null && (r.role === "seller" || r.priceNegotiable || offers.some((o) => !o.mine));
@@ -270,7 +271,7 @@ function InquiryCard({ row: r, hasWhatsapp, viewerName, offers }: { row: Inquiry
         )}
 
         <div className="flex flex-wrap gap-2">
-          {r.role === "buyer" && (r.status === "pending" || r.status === "accepted") && <SmallAction inquiryId={r.id} kind="withdraw" />}
+          {r.role === "buyer" && live && <SmallAction inquiryId={r.id} kind="withdraw" />}
           {r.role === "seller" && r.status === "accepted" && <SmallAction inquiryId={r.id} kind="close" />}
         </div>
       </div>

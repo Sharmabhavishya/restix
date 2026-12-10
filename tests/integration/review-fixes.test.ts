@@ -73,7 +73,20 @@ describe("restrict and reinstate, one listing at a time (11 Dec)", () => {
     await db.asSystem((tx) => tx`update restix.events set status = 'cancelled' where id = ${deadEvent}`);
     expect(await moderation.moderateUser(mod.id, { userId: seller.id, action: "restrict", reason: "Repeated no-shows at handovers" })).toEqual({ ok: true });
     expect(await listingStatus(open)).toBe("paused");
-    expect(await listingStatus(dead)).toBe("active"); // can't be paused, can't sell either
+    expect(await listingStatus(dead)).toBe("unavailable"); // can't be paused, so closed for good
+    // Un-cancelling the event doesn't bring it back while the seller is restricted.
+    await db.asSystem((tx) => tx`update restix.events set status = 'scheduled' where id = ${deadEvent}`);
+    expect(await listingStatus(dead)).toBe("unavailable");
+  });
+
+  it("takes a long moderator reason (up to 1000 characters)", async () => {
+    const mod = await makeUser({ role: "moderator" });
+    const seller = await makeUser();
+    const { listingId } = await makeListing(seller.id);
+    const reason = "Repeated no-shows and misleading listings. ".repeat(15); // about 650 characters
+    expect(await moderation.moderateUser(mod.id, { userId: seller.id, action: "restrict", reason })).toEqual({ ok: true });
+    expect(await moderation.moderateListing(mod.id, { listingId, action: "hide", reason })).toEqual({ ok: true });
+    expect(await moderation.moderateUser(mod.id, { userId: seller.id, action: "suspend", reason: "x" })).toMatchObject({ ok: false, error: expect.stringContaining("reason") });
   });
 
   it("brings back every listing that can come back when one can't", async () => {

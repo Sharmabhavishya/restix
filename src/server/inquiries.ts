@@ -213,8 +213,11 @@ export async function respondToInquiry(
 
 export async function withdrawInquiry(viewerId: string, inquiryId: string): Promise<Result> {
   const rows = await asUser(viewerId, (tx) => tx`
-    update restix.inquiries set status = 'withdrawn'
-    where id = ${inquiryId} and buyer_id = ${viewerId} and status in ('pending', 'accepted') returning id`);
+    update restix.inquiries i set status = 'withdrawn'
+    where i.id = ${inquiryId} and i.buyer_id = ${viewerId} and i.status in ('pending', 'accepted')
+      -- Once either side has recorded how the handover went, the deal is history, not a request.
+      and not exists (select 1 from restix.transaction_confirmations c where c.inquiry_id = i.id)
+    returning i.id`);
   return rows.length ? { ok: true } : { ok: false, error: "This inquiry can't be withdrawn now." };
 }
 

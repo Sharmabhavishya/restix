@@ -117,6 +117,8 @@ describe("sold after the last handover", () => {
     expect(mine.sellerWhatsapp).toBe(SELLER_NO);
     expect(await inquiries.unseenReplies(c.buyer.id)).toBe(1);
     expect(await inquiries.sendInquiry(c.buyer.id, { listingId, quantity: 1, message: MSG, shareWhatsapp: false, whatsapp: null })).toMatchObject({ ok: false });
+    // A handover on record can't be withdrawn (it would vanish from the seller's track record).
+    expect(await inquiries.withdrawInquiry(c.buyer.id, c.inquiryId)).toMatchObject({ ok: false });
     // The handed-over ticket already came off the quantity (3 -> 2), so it isn't also counted as
     // promised: a new buyer can get both tickets that are left.
     const next = await makeUser();

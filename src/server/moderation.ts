@@ -204,6 +204,11 @@ export async function audit(tx: Tx, modId: string, entry: {
                    ${entry.reportId ?? null}, ${entry.eventId ?? null}, ${tx.json((entry.metadata ?? {}) as never)})`;
 }
 
+/** Profiles and listings keep a reason of up to 500 characters (the full one is in the audit log). */
+function statusReason(reason: string): string {
+  return reason.length > 500 ? `${reason.slice(0, 499)}…` : reason;
+}
+
 export async function guarded(modId: string, fn: (tx: Tx) => Promise<Result>): Promise<Result> {
   if (!(await allow("moderation", modId))) return { ok: false, error: "Too many moderation actions in a short time." };
   try {
@@ -214,7 +219,7 @@ export async function guarded(modId: string, fn: (tx: Tx) => Promise<Result>): P
     // Only the reason's own length rule means "write more"; other check failures (a listing rule raised
     // by a trigger, for one) are not the moderator's wording.
     const constraint = typeof err === "object" && err !== null && "constraint_name" in err ? String((err as { constraint_name: unknown }).constraint_name ?? "") : "";
-    if (code === PG.checkViolation && constraint.endsWith("reason_check")) return { ok: false, error: "Write a reason of at least a few words." };
+    if (code === PG.checkViolation && constraint === "moderation_actions_reason_check") return { ok: false, error: "Write a reason of at least a few words." };
     console.error("moderation action failed", err instanceof Error ? err.message : err);
     return { ok: false, error: "That didn't save because of a server error. Nothing was changed." };
   }
@@ -252,7 +257,7 @@ export async function moderateListing(modId: string, input: { listingId: string;
         next = l.expiresAt > new Date() ? "paused" : "expired"; auditAction = "restore_listing"; break;
     }
     await tx`update restix.ticket_listings
-             set status = ${next}, status_reason = ${input.reason}, version = version + 1,
+             set status = ${next}, status_reason = ${statusReason(input.reason)}, version = version + 1,
                  reviewed_by = ${input.action === "approve" || input.action === "reject" ? modId : null},
                  reviewed_at = ${input.action === "approve" || input.action === "reject" ? new Date() : null},
                  published_at = case when ${next} = 'active' and published_at is null then now() else published_at end
@@ -279,12 +284,12 @@ export async function moderateUser(modId: string, input: { userId: string; actio
     if (u.role) return { ok: false, error: "Moderators and admins can't restrict each other here. An admin must remove the role first." };
     const next = input.action === "restrict" ? "restricted" : input.action === "suspend" ? "suspended" : "active";
     if (u.status === next) return { ok: false, error: `The account is already ${next}.` };
-    await tx`update restix.profiles set status = ${next}, status_reason = ${input.action === "reinstate" ? null : input.reason}
+    await tx`update restix.profiles set status = ${next}, status_reason = ${input.action === "reinstate" ? null : statusReason(input.reason)}
              where id = ${input.userId}`;
     if (next === "restricted") {
       // One listing at a time, each in its own savepoint: a listing whose event was cancelled or has
-      // ended can't be paused (the listing rules refuse it), but it can't sell either, so it stays as
-      // it is and the restriction still goes through.
+      // ended can't be paused (the listing rules refuse it), so it is closed instead, and the
+      // restriction still goes through.
       const live = await tx<{ id: string }[]>`select id from restix.ticket_listings where seller_id = ${input.userId} and status = 'active'`;
       for (const { id } of live) {
         try {
@@ -292,7 +297,14 @@ export async function moderateUser(modId: string, input: { userId: string; actio
             await sp`update restix.ticket_listings set status = 'paused', status_reason = 'Paused while the seller account is restricted', version = version + 1
                      where id = ${id} and status = 'active'`;
           });
-        } catch { /* left as it is: its event is closed */ }
+        } catch {
+          // Its event was cancelled or has ended, so it can't be paused. Close it for good instead:
+          // left active, it would sell again if the event were un-cancelled during the restriction.
+          await tx.savepoint(async (sp) => {
+            await sp`update restix.ticket_listings set status = 'unavailable', status_reason = 'Closed while the seller account was restricted (event closed)', version = version + 1
+                     where id = ${id} and status = 'active'`;
+          }).catch(() => undefined);
+        }
       }
     }
     if (next === "active" && u.status === "restricted") {
