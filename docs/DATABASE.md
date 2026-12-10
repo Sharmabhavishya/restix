@@ -208,17 +208,27 @@ Related app-layer rules (no schema change), all in `src/server/inquiries.ts` and
 - Accepting a request takes the offer id the seller saw (`shownOfferId`); if the open offer
   changed since, it is refused, so a buyer can't swap in a lower offer before the tap.
 - A seller's "handed over" record takes those tickets off `ticket_listings.quantity` (sold when
-  none are left; a restricted seller's count is left alone, since they may only pause or close).
-- Tickets still promised = accepted requests with no outcome from the seller yet, so "didn't
-  happen" frees them for the next buyer. Requests on an ended or closed listing can't be accepted.
+  none are left; a deal that no longer fits is dropped). It runs in a savepoint: if the listing
+  can't change (restricted seller, event started or cancelled) the record still saves and the
+  quantity stays. The request stays `accepted` either way, so both people keep the contact.
+- Tickets still promised = accepted requests, minus those whose seller record says "didn't
+  happen", "went wrong", or `stock_released` (already taken off the quantity). Requests on an
+  ended, closed or cancelled listing can't be accepted.
 - Editing a listing can't set the quantity below the tickets still promised.
 
 ## Seller replies include closed yeses (migration 20261211090000)
 
 `seller_stats` counts a reply when the request was accepted or declined, or closed after the
-seller said yes (contact shared). A handover recorded by the seller closes its request (see
-above), and so do "Close conversation" and marking the listing sold, so those used to drop out
-of the seller's reply count.
+seller said yes (contact shared). "Close conversation" and marking the listing sold close a
+request, so those used to drop out of the seller's reply count.
+
+## Handover stock flag (migration 20261211100000)
+
+`transaction_confirmations.stock_released boolean not null default false`: true on a seller
+record whose handover was taken off the listing's quantity in the same transaction. A check
+constraint allows it only on `party = 'seller'` rows. Through the API a seller could set it on
+their own record without the quantity change; that frees tickets on their own listing only,
+which a "didn't happen" record already allows, so it adds no new power.
 
 Note for app code: with postgres.js, recover from a failing statement inside a transaction with
 `tx.savepoint(async (sp) => …)`. A raw `savepoint x` + `catch { rollback to savepoint x }` does not

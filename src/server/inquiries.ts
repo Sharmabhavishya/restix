@@ -37,6 +37,8 @@ export interface InquiryRow {
   bulkMinQuantity: number | null;
   bulkPricePaise: number | null;
   listingStatus: ListingStatus;
+  /** Tickets the listing shows now (already lowered by recorded handovers). */
+  listingQuantity: number;
   myOutcome: Outcome | null;
   theirOutcome: Outcome | null;
 }
@@ -91,7 +93,7 @@ export async function inbox(viewerId: string): Promise<InquiryRow[]> {
            l.price_negotiable, i.created_at, i.responded_at,
            case when i.buyer_id = ${viewerId} and (i.buyer_seen_at is null or i.buyer_seen_at < i.responded_at) then null else coalesce(i.buyer_seen_at, i.created_at) end as buyer_seen_at,
            e.name as event_name, e.starts_at as event_starts_at, t.name as ticket_type_name, l.format,
-           l.asking_price_paise, l.bulk_min_quantity, l.bulk_price_paise,
+           l.asking_price_paise, l.bulk_min_quantity, l.bulk_price_paise, l.quantity as listing_quantity,
            case when l.status = 'active' and (l.expires_at <= now() or coalesce(e.ends_at, e.starts_at) <= now()) then 'expired'
                 when l.status = 'active' and e.status = 'cancelled' then 'unavailable'
                 else l.status end as listing_status,
@@ -140,9 +142,9 @@ export async function respondToInquiry(
   if (!(await allow("respond", viewerId))) return { ok: false, error: "Too many responses in a short time. Wait a few minutes." };
   try {
     const result = await asUser(viewerId, async (tx): Promise<Result & { listingId?: string }> => {
-      // Stock is the listing's quantity, which already drops as the seller records handovers (those
-      // requests are then closed). Tickets still promised are the accepted requests, minus any the
-      // seller says didn't happen or went wrong: those free their tickets again.
+      // Stock is the listing's quantity, which already drops as the seller records handovers. Tickets
+      // still promised are the accepted requests, minus any whose seller record released them (taken
+      // off the quantity already) or says the handover didn't happen or went wrong.
       const [inq] = await tx<{ status: InquiryStatus; sellerId: string; listingId: string; whatsapp: string | null; wanted: number; stock: number; promised: number; listingOpen: boolean }[]>`
         select i.status, i.seller_id, i.listing_id, i.quantity_requested as wanted,
                (select l.quantity from restix.ticket_listings l where l.id = i.listing_id) as stock,
@@ -153,7 +155,7 @@ export async function respondToInquiry(
                  where a.listing_id = i.listing_id and a.status = 'accepted' and a.id <> i.id
                    and not exists (select 1 from restix.transaction_confirmations c
                                     where c.inquiry_id = a.id and c.user_id = ${viewerId}
-                                      and c.outcome in ('not_completed', 'disputed'))) as promised,
+                                      and (c.outcome in ('not_completed', 'disputed') or c.stock_released))) as promised,
                (select whatsapp_number from restix.profile_private where user_id = ${viewerId}) as whatsapp
         from restix.inquiries i
         where i.id = ${input.inquiryId} for update of i`;
@@ -237,16 +239,14 @@ export async function confirmOutcome(viewerId: string, input: { inquiryId: strin
       // (listing sold or removed) was never a handover, so it can't add to anyone's track record.
       const accepted = inq.status === "accepted" || (inq.status === "closed" && inq.shared);
       if (!role || !accepted) return null;
-      await tx`insert into restix.transaction_confirmations (inquiry_id, user_id, party, outcome, note)
-               values (${input.inquiryId}, ${viewerId}, ${role}, ${input.outcome}, ${input.note})`;
       // The seller's own "handed over" tap is the truth about what's gone: those tickets come off the
-      // listing, so cards, counts and the most a buyer can ask for stay true. The last ones make it
+      // listing, so cards, counts and the most a buyer can ask for stay true; the last ones make it
       // sold (same status and close-out as "Mark sold"). Only the seller's word counts, never the
-      // buyer's. The row lock makes two taps at once apply one after the other.
-      // A handover that was taken off the stock also closes its conversation: "accepted" then always
-      // means "tickets still held for this buyer". If the listing can't take the change (a restricted
-      // seller, an event that has started or was cancelled), the savepoint undoes only that part:
-      // the record stays, and the request stays accepted, so its tickets stay counted as promised.
+      // buyer's. The row lock makes two taps at once apply one after the other. The request itself
+      // stays as it is (both people keep the contact, the outcome form, the "said yes" notice); the
+      // seller's record says whether its tickets were released, which is what the promised count reads.
+      // If the listing can't take the change (a restricted seller, an event that started or was
+      // cancelled) the savepoint undoes just that, and the tickets stay counted as promised.
       let soldOut = false;
       let ticketsLeft: number | null = null;
       if (role === "seller" && input.outcome === "completed") {
@@ -259,7 +259,7 @@ export async function confirmOutcome(viewerId: string, input: { inquiryId: strin
           const left = l.quantity - handed;
           try {
             // postgres.js savepoint: a failure inside rolls back only this part, not the record.
-            const applied = await tx.savepoint(async (sp) => {
+            await tx.savepoint(async (sp) => {
               if (left <= 0) {
                 await sp`update restix.ticket_listings set status = 'sold', version = version + 1 where id = ${inq.listingId}`;
                 await sp`update restix.inquiries set status = 'closed' where listing_id = ${inq.listingId} and status = 'pending'`;
@@ -273,19 +273,18 @@ export async function confirmOutcome(viewerId: string, input: { inquiryId: strin
                     version = version + 1
                   where id = ${inq.listingId}`;
               }
-              await sp`update restix.inquiries set status = 'closed' where id = ${input.inquiryId} and status = 'accepted'`;
-              return left <= 0 ? "sold" : "fewer";
             });
-            soldOut = applied === "sold";
-            ticketsLeft = applied === "fewer" ? left : null;
+            soldOut = left <= 0;
+            ticketsLeft = left > 0 ? left : null;
           } catch {
-            // The listing refused the change (restricted seller, event started or cancelled): keep the
-            // record, leave the request accepted so its tickets stay counted.
             soldOut = false;
             ticketsLeft = null;
           }
         }
       }
+      const released = soldOut || ticketsLeft !== null;
+      await tx`insert into restix.transaction_confirmations (inquiry_id, user_id, party, outcome, note, stock_released)
+               values (${input.inquiryId}, ${viewerId}, ${role}, ${input.outcome}, ${input.note}, ${released})`;
       return { role, listingId: inq.listingId, soldOut, ticketsLeft };
     });
     if (!party) return { ok: false, error: "You can record an outcome once the seller has shared their contact." };

@@ -327,7 +327,8 @@ export async function updateListing(viewerId: string, id: string, expectedVersio
         select coalesce(sum(i.quantity_requested), 0)::int as promised from restix.inquiries i
         where i.listing_id = ${id} and i.status = 'accepted'
           and not exists (select 1 from restix.transaction_confirmations c
-                           where c.inquiry_id = i.id and c.user_id = ${viewerId} and c.outcome in ('not_completed', 'disputed'))`;
+                           where c.inquiry_id = i.id and c.user_id = ${viewerId}
+                             and (c.outcome in ('not_completed', 'disputed') or c.stock_released))`;
       if (input.quantity < promised) {
         return { ok: false, error: `You've said yes to ${promised} ${promised === 1 ? "ticket" : "tickets"} on this listing, so keep at least ${promised}.`, field: "quantity" };
       }

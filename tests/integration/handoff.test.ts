@@ -105,6 +105,34 @@ describe("sold after the last handover", () => {
     expect(l.quantity).toBe(2);
   });
 
+  it("keeps the request open for both people after the seller's handover, and counts its tickets once", async () => {
+    const c = await setup();
+    const listingId = await listingOf(c.inquiryId);
+    await asSystem((tx) => tx`update restix.ticket_listings set quantity = 3, version = version + 1 where id = ${listingId}`);
+    await inquiries.respondToInquiry(c.seller.id, { inquiryId: c.inquiryId, decision: "accept", shareWhatsapp: true, note: null });
+    await inquiries.confirmOutcome(c.seller.id, { inquiryId: c.inquiryId, outcome: "completed", note: null });
+    // The buyer still has the deal: contact, the reply badge, no second request on the same listing.
+    const mine = await buyerView(c.buyer.id, c.inquiryId);
+    expect(mine.status).toBe("accepted");
+    expect(mine.sellerWhatsapp).toBe(SELLER_NO);
+    expect(await inquiries.unseenReplies(c.buyer.id)).toBe(1);
+    expect(await inquiries.sendInquiry(c.buyer.id, { listingId, quantity: 1, message: MSG, shareWhatsapp: false, whatsapp: null })).toMatchObject({ ok: false });
+    // The handed-over ticket already came off the quantity (3 -> 2), so it isn't also counted as
+    // promised: a new buyer can get both tickets that are left.
+    const next = await makeUser();
+    expect(await inquiries.sendInquiry(next.id, { listingId, quantity: 2, message: MSG, shareWhatsapp: false, whatsapp: null })).toEqual({ ok: true });
+    const nextId = (await inquiries.inbox(c.seller.id)).find((r) => r.status === "pending")!.id;
+    expect(await inquiries.respondToInquiry(c.seller.id, { inquiryId: nextId, decision: "accept", shareWhatsapp: true, note: null })).toEqual({ ok: true });
+  });
+
+  it("lets only the seller's record say its tickets were released", async () => {
+    const c = await setup();
+    await inquiries.respondToInquiry(c.seller.id, { inquiryId: c.inquiryId, decision: "accept", shareWhatsapp: true, note: null });
+    await expect(asUser(c.buyer.id, (tx) => tx`
+      insert into restix.transaction_confirmations (inquiry_id, user_id, party, outcome, stock_released)
+      values (${c.inquiryId}, ${c.buyer.id}, 'buyer', 'completed', true)`)).rejects.toThrow();
+  });
+
   it("frees the tickets of a handover that didn't happen for the next buyer", async () => {
     const c = await setup();
     const listingId = await listingOf(c.inquiryId);

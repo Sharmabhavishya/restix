@@ -211,7 +211,10 @@ export async function guarded(modId: string, fn: (tx: Tx) => Promise<Result>): P
   } catch (err) {
     const code = pgCode(err);
     if (code === PG.insufficientPrivilege) return { ok: false, error: "You don't have permission to do that." };
-    if (code === PG.checkViolation) return { ok: false, error: "Write a reason of at least a few words." };
+    // Only the reason's own length rule means "write more"; other check failures (a listing rule raised
+    // by a trigger, for one) are not the moderator's wording.
+    const constraint = typeof err === "object" && err !== null && "constraint_name" in err ? String((err as { constraint_name: unknown }).constraint_name ?? "") : "";
+    if (code === PG.checkViolation && constraint.endsWith("reason_check")) return { ok: false, error: "Write a reason of at least a few words." };
     console.error("moderation action failed", err instanceof Error ? err.message : err);
     return { ok: false, error: "That didn't save because of a server error. Nothing was changed." };
   }
@@ -279,23 +282,36 @@ export async function moderateUser(modId: string, input: { userId: string; actio
     await tx`update restix.profiles set status = ${next}, status_reason = ${input.action === "reinstate" ? null : input.reason}
              where id = ${input.userId}`;
     if (next === "restricted") {
-      await tx`update restix.ticket_listings set status = 'paused', status_reason = 'Paused while the seller account is restricted', version = version + 1
-               where seller_id = ${input.userId} and status = 'active'`;
+      // One listing at a time, each in its own savepoint: a listing whose event was cancelled or has
+      // ended can't be paused (the listing rules refuse it), but it can't sell either, so it stays as
+      // it is and the restriction still goes through.
+      const live = await tx<{ id: string }[]>`select id from restix.ticket_listings where seller_id = ${input.userId} and status = 'active'`;
+      for (const { id } of live) {
+        try {
+          await tx.savepoint(async (sp) => {
+            await sp`update restix.ticket_listings set status = 'paused', status_reason = 'Paused while the seller account is restricted', version = version + 1
+                     where id = ${id} and status = 'active'`;
+          });
+        } catch { /* left as it is: its event is closed */ }
+      }
     }
     if (next === "active" && u.status === "restricted") {
-      // Listings paused only because of the restriction come back, if their event is still open. If one
-      // can't (its event changed rules meanwhile) it stays paused and the reinstatement still goes through.
-      try {
-        // postgres.js savepoint: a raw SAVEPOINT + catch doesn't recover with this driver.
-        await tx.savepoint(async (sp) => {
-          await sp`update restix.ticket_listings l set status = 'active', status_reason = null, version = version + 1
-                     where l.seller_id = ${input.userId} and l.status = 'paused'
-                       and l.status_reason = 'Paused while the seller account is restricted' and l.expires_at > now()
-                       and exists (select 1 from restix.events e where e.id = l.event_id and e.status in ('scheduled', 'postponed')
-                                   and coalesce(e.ends_at, e.starts_at) > now())`;
-        });
-      } catch {
-        // One listing can't come back: it stays paused, and the reinstatement still goes through.
+      // Listings paused only because of the restriction come back, if their event is still open. Each
+      // one has its own savepoint: one that can't come back (its event changed rules meanwhile) stays
+      // paused, and the others and the reinstatement still go through.
+      const paused = await tx<{ id: string }[]>`
+        select l.id from restix.ticket_listings l
+        where l.seller_id = ${input.userId} and l.status = 'paused'
+          and l.status_reason = 'Paused while the seller account is restricted' and l.expires_at > now()
+          and exists (select 1 from restix.events e where e.id = l.event_id and e.status in ('scheduled', 'postponed')
+                      and coalesce(e.ends_at, e.starts_at) > now())`;
+      for (const { id } of paused) {
+        try {
+          await tx.savepoint(async (sp) => {
+            await sp`update restix.ticket_listings set status = 'active', status_reason = null, version = version + 1
+                     where id = ${id} and status = 'paused'`;
+          });
+        } catch { /* stays paused */ }
       }
     }
     if (next === "suspended") {

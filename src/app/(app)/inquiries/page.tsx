@@ -255,7 +255,7 @@ function InquiryCard({ row: r, hasWhatsapp, viewerName, offers }: { row: Inquiry
         {showOutcome && <OutcomeForm inquiryId={r.id} />}
         {r.role === "seller" && r.myOutcome === "completed" && r.listingStatus === "active" && (
           <p className="rounded-[10px] bg-raised px-3 py-2.5 text-[13px]">
-            Handed over. You still have tickets left on this listing, so it stays live.{" "}
+            Handed over. Your listing now shows {r.listingQuantity} {r.listingQuantity === 1 ? "ticket" : "tickets"} left, so it stays live.{" "}
             <Link href={`/listings/${r.listingId}#manage`} className="font-medium text-accent-strong underline">Manage it</Link> if they&apos;re gone too.
           </p>
         )}

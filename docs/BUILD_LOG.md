@@ -460,11 +460,22 @@ listing-header redesign, custom filter pickers, inline CSS, an RLS rewrite, a pr
 **Second hunt (11 Dec, after the fixes):** six new problems, all fixed and tested:
 - The handover stock change failed in three cases (a deal bigger than the tickets left, an event
   that started or was cancelled, a restricted seller). It now runs in a savepoint: the record
-  always saves; a handover that was taken off the stock closes its request, one that couldn't be
-  stays accepted so its tickets stay counted (no overcommit). A deal that no longer fits is dropped.
+  always saves; a deal that no longer fits is dropped; a handover that couldn't change the stock
+  keeps its tickets counted (no overcommit).
 - Accepting on a cancelled event is refused; on ended listings the inquiry card offers only
   Decline; `/api/track` accepts an Origin matching the request Host (127.0.0.1 in dev).
 - Found while fixing: the raw `SAVEPOINT` + `catch` pattern never recovered with postgres.js, so
   account deletion would fail where the sign-in record can't be deleted, and reinstating a seller
   failed if one paused listing couldn't come back. Both now use `tx.savepoint`.
 - Seller reply counts include yeses that were later closed (migration `20261211090000`).
+
+**Third hunt (11 Dec):** six more, all fixed and tested (363 tests):
+- Round 2 closed a request once its handover came off the stock. That folded the seller's card
+  away before they saw the result, removed the seller's contact and the "said yes" notice from
+  the buyer, let the buyer send a second request, and hid the reply badge. Requests now stay
+  accepted; the seller record carries `stock_released` (migration `20261211100000`) and the
+  promised count reads it. The seller's card says how many tickets the listing now shows.
+- Reinstating a seller left all listings paused if one couldn't come back; restricting a seller
+  with a listing on a cancelled event failed with "Write a reason". Listings now change one by
+  one in savepoints, and only the reason's own length rule shows that message.
+- Seen in the browser (Pixel 7): seller card after "handed over", buyer card and listing page.

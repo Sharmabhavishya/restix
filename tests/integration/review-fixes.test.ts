@@ -57,3 +57,36 @@ describe("security review fixes", () => {
     expect(row).toBeTruthy();
   });
 });
+
+describe("restrict and reinstate, one listing at a time (11 Dec)", () => {
+  const listingStatus = async (id: string) =>
+    (await db.asSystem((tx) => tx<{ status: string }[]>`select status from restix.ticket_listings where id = ${id}`))[0].status;
+  const eventOf = async (id: string) =>
+    (await db.asSystem((tx) => tx<{ eventId: string }[]>`select event_id from restix.ticket_listings where id = ${id}`))[0].eventId;
+
+  it("restricts a seller who has a listing on a cancelled event", async () => {
+    const mod = await makeUser({ role: "moderator" });
+    const seller = await makeUser();
+    const { listingId: open } = await makeListing(seller.id);
+    const { listingId: dead } = await makeListing(seller.id);
+    const deadEvent = await eventOf(dead);
+    await db.asSystem((tx) => tx`update restix.events set status = 'cancelled' where id = ${deadEvent}`);
+    expect(await moderation.moderateUser(mod.id, { userId: seller.id, action: "restrict", reason: "Repeated no-shows at handovers" })).toEqual({ ok: true });
+    expect(await listingStatus(open)).toBe("paused");
+    expect(await listingStatus(dead)).toBe("active"); // can't be paused, can't sell either
+  });
+
+  it("brings back every listing that can come back when one can't", async () => {
+    const mod = await makeUser({ role: "moderator" });
+    const seller = await makeUser();
+    const ids = [];
+    for (let i = 0; i < 3; i++) ids.push((await makeListing(seller.id)).listingId);
+    expect(await moderation.moderateUser(mod.id, { userId: seller.id, action: "restrict", reason: "Repeated no-shows at handovers" })).toEqual({ ok: true });
+    const blocked = await eventOf(ids[1]);
+    await db.asSystem((tx) => tx`update restix.events set transfer_policy = 'prohibited' where id = ${blocked}`);
+    expect(await moderation.moderateUser(mod.id, { userId: seller.id, action: "reinstate", reason: "Appeal accepted" })).toEqual({ ok: true });
+    expect(await listingStatus(ids[0])).toBe("active");
+    expect(await listingStatus(ids[1])).toBe("paused");
+    expect(await listingStatus(ids[2])).toBe("active");
+  });
+});
