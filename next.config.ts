@@ -39,6 +39,8 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // The ticket picture in emails reads these at run time (src/mail/art.tsx), and any action can send one.
+  outputFileTracingIncludes: { "/**": ["./src/assets/events/*.jpg", "./src/assets/fonts/*-mail.ttf", "./public/colleges/*.webp"] },
   experimental: {
     // Room for an event cover (shrunk in the browser to ~1600px WebP; capped again on the server).
     serverActions: { bodySizeLimit: "1.5mb" },

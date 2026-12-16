@@ -489,3 +489,152 @@ listing-header redesign, custom filter pickers, inline CSS, an RLS rewrite, a pr
   keeps the full reason, and only its own length rule shows the "write more" message.
 - On a restriction, a listing on a cancelled or ended event (can't be paused) now closes as
   `unavailable`, so un-cancelling the event can't put it back on sale.
+
+## More colleges: 23 IITs and 3 BITS campuses (14 December 2026)
+
+- Email rule: `ALLOWED_EMAIL_DOMAINS` takes domain families (`*.iitm.ac.in` = the institute
+  domain and addresses under it, such as `smail.iitm.ac.in` or `kgpian.iitkgp.ac.in`). Alumni
+  subdomains never match; families broader than one institute (`*.ac.in`) are refused.
+- Migration `20261214090000`: `include_subdomains` on college domains, the 26 new colleges, and
+  event slugs unique across colleges. Domains checked on the institutes' own sites and mail servers.
+- Landing page: upcoming events from every college, each with its college; links go to the public
+  share page. Sign-in page: the list of colleges you can sign in from.
+- Public event page names the college. A signed-in student from another college stays on it with
+  a plain note (before, they were sent to a "not found" page).
+- Seed: looks for the dev college itself (the migration's colleges made it skip everything on a
+  fresh database). New dev user Kabir S (BITS Goa) to check that colleges stay apart.
+- Tests: 391 (new `colleges.test.ts` and domain-family unit tests).
+- Not verified: a real sign-in from any IIT or BITS account (needs a student there and Google
+  sign-in on production).
+
+## Events open to other colleges, and a load test (15 December 2026)
+
+**Open events.** Moderators choose who can buy for an event: own college only (default), every
+college, or chosen colleges. Students who can see an event can also sell for it. A seller can
+limit a listing to chosen colleges. Moderation stays with the host college. Migration
+`20261215090000`; 12 integration tests (`open-events.test.ts`) and 3 RLS tests. Checked in a
+browser (Pixel 7): the event form choice, the listing form choice, a BITS Goa student seeing an
+SNU event opened to all colleges.
+
+Found and fixed on the way: the event editor loaded any event the moderator could read (now only
+their own college's); a moderator could not act on a listing by a student from another college
+(moderation log took the user's college first); the first policy draft looped (listing policy
+read the filter table, whose policy read listings) and then let everyone through the filter
+(the filter rows were invisible to the viewer); fixed with security definer helpers.
+
+**Load test.** No load balancer exists in the code: Vercel spreads requests over its instances
+and Supabase's pooler shares database connections. What the app controls is query cost, number
+of transactions per page, caching and hot rows. Test setup: production build, one Node server,
+PGlite (single core, so absolute numbers are lower than Supabase) with 5,004 students, 306
+events, 20,008 listings, 20,000 requests; 400 signed-in students mixed over the real pages.
+
+| Function (as a student) | Before | After |
+| --- | --- | --- |
+| Browse /tickets | 1,105 ms | 26.5 ms |
+| Word search + price sort | 4,939 ms | 26 ms |
+| "Good deals" filter | 467 ms (after first fix) | 45 ms |
+| Listing RLS over 11,437 rows | 90 ms | 8 ms |
+| Landing page at 100 at once (HTTP p50) | 1,240 ms | 8 ms (cached) |
+
+Fixes: going rate computed only for the page's rows (or once per group, materialized, for the
+deals filter); `t.event_id = l.event_id` in the card join (the planner paired every event with
+every ticket type); faster listing policy (migration `20261215100000`); /tickets in one
+transaction with the total derived from the format counts; app shell in one transaction; the
+expiry sweep check at most once a minute per instance (it wrote one shared row on every search);
+landing, sign-in college list and shared event pages served from Next.js' data cache (30 s,
+10 min, 60 s; event saves clear it at once). Throughput on the single-core test database rose
+from about 38 to 50-56 requests per second with 0 errors at 10-100 requests at once.
+Not measured: real Supabase/Vercel (needs the production setup), `/api/track` writes per view.
+
+## Homepage additions (16 December 2026)
+
+- A redesign from 15 Dec was rejected by the owner and removed. The look is the one in commit `bda6723`
+  again (landing, sign-in, tickets, events, posters, cards, footer, colours).
+- Added to it: a drifting wall of the official college logos (after a crossed-tape version was dropped), the big tick and two quiet sounds on real
+  successes, the college list on sign-in, the buyer's default message visible before sending.
+- Needs the owner: a name and contact email for "who runs ResTix".
+- Three reviews (interface, motion, student and product) on 16 Dec. Done from them: account page rebuilt, drum
+  date pickers, Back links, reading pages inside the app, past requests leave the badge, "₹X above face value" in
+  words, host college in the listing header with an entry check, dead tickets greyed, select arrows fixed, motion fixes.
+- Proposed, not built (owner decides): email alerts, buyer track record, "still have it?" check, entry rules on
+  events, wanted posts with quantity and maximum price, ticket-to-listing morph, live preview on the admin event form.
+
+## Alerts, trust features, sign-in and admin (16 December 2026)
+
+- Next.js 16.5.2 (security), `npm audit` clean. New dependency: `nodemailer` (SMTP).
+- Email alerts (off by default), college search and requests, entry rules, buyer track record, "still have it?",
+  wanted quantity and top price with anonymous totals, ticket-to-page morph, sign-in and dashboard rebuilt.
+- Fixed on the way: confirming a listing must raise its version (caught by a test).
+- Not verified: sending through a real Gmail account (needs the owner's app password), and inbox or spam placement
+  at each college.
+- Before deploying: run the migrations, then set the variables in docs/DEPLOYMENT.md.
+
+## Dark mode pass, event photos, inquiries and moderation (16 December 2026)
+
+- Dark mode faults fixed (table in docs/DESIGN.md); E2E now runs dark by default, with a light axe run and a
+  "no white slabs" check. The rule is in CLAUDE.md.
+- Fixed: "Request your college" kept only the letters typed when the first search missed ("Mani" for "Manipal").
+- 21 default event photos (4.9 MB before Next.js resizes them). Inquiries, queue pages and the student list rebuilt.
+- Next: a light/dark switch on the account page (the owner wants it after dark mode is right).
+
+## Event builder, colleges, pass codes, ticket pages (16 December 2026, evening)
+
+- Fixed: the photo in the event form preview was not the photo that got saved, and a chosen file was lost after a
+  failed submit. Fixed: Enter in the event request sent it with only a name. Start, place and kind are now required.
+- Built: step-by-step event request, college picker, platform admins, live pass codes, share codes, new "how it
+  works" screens, photo tickets, fuller listing page, white tape in dark mode.
+- Verified: each code is read back by Chrome's barcode reader and opened as a second student.
+- Not verified: scanning with a real phone camera against the deployed site (codes carry the deployed address).
+
+Form audit and two reviews (same evening). Fixed:
+
+- **Privacy:** a seller who unticked "Share my WhatsApp" and then hit a form error had the box ticked again, and the
+  number was shared on the next try. Cause: React 19 resets a form after its action. All forms now use
+  `src/lib/use-form-action.ts`, which stops that reset after an error. Covered by `tests/e2e/forms.spec.ts`.
+- A lost connection replaced the page with the error screen and emptied the form. It is now an error on the form.
+- Enter no longer sends any multi-field form (it published listings, and approved events from the note box).
+- Ticket quantity can be typed; search keeps price, date and offer filters; errors sit beside their field; new events
+  in the past are refused; "what you paid" is no longer filled in for the seller; "handed over" asks once.
+- Homepage: sample tickets are out of the live count; the example sale adds up; each step fits a phone screen.
+- The price scale takes its colours from face value.
+
+Checks: 422 unit and integration tests, 39 browser tests, types, lint and production build.
+Known limit: the homepage clips are 832x464 WhatsApp copies and look blocky when large. Sharper ones need the
+original phone files.
+
+## Ticket piles, sample fests, motion details (16 December 2026, night)
+
+- /tickets groups by event: 12 events a page, up to 9 tickets in an open pile, the rest on the event page. Sorting is a
+  menu above the list ("Cheapest first" moved there).
+- `npm run db:samples`: 50 sample events with 206 tickets, on this computer only. The script stops for any other
+  database host. Fest names and their colleges come from Wikipedia and snu.edu.in; dates, venues and prices are made up.
+- Eleven motion details, listed in docs/DESIGN.md. Deleting and other final actions are now held instead of tapped twice.
+- Checks: 423 unit and integration tests, 41 browser tests (new: `motion.spec.ts`), types, lint, build.
+
+## Inbox, calmer piles (16 December 2026, late)
+
+- Inquiries rebuilt as one inbox with the conversation beside the list. The two tabs are now filters; old links with
+  `?tab=` still work and `?open=<id>` opens one deal.
+- Piles open over the page instead of pushing it around. Magnetic button removed.
+- `npm run db:samples` also adds 18 conversations for the two student test accounts, one per state of the inbox.
+- Checks: 423 unit and integration tests, 42 browser tests (new: `inbox.spec.ts`), types, lint, build.
+
+## Faster opening, events, selling, My listings, stall (16 December 2026, late)
+
+- Opening a pile: /tickets went from 557 to 224 KB of HTML (tickets travel as data), raster work from about 218 to 65
+  tiles. Production build at 4x CPU slowdown: no frame gap above 35 ms, the same for 2 tickets or 11.
+- Removed: live pass codes (`/pass`, `pass-token.ts`, `pass.ts`) and their use of `asSystem`. New: `/s/<seller>`.
+- Fixed on the way: a handover note typed in one step was lost in the next (found by a test).
+- Phone walk on the production build (iPhone 15 size, touch, 4x slower CPU, 4G): sign in, browse, open, list with a
+  hold, change a price, pause, answer. No errors, nothing wider than the screen.
+- Not tested: a real iPhone or the iOS Simulator (this Mac has no Xcode), and Safari.
+- `npm run mail:test -- <address>` checks the email account before it goes on Vercel.
+
+## Emails redesigned (16 December 2026, night)
+
+- A template made outside this repo was replaced. It read its logo from `public/` at start-up, a file that is not part
+  of Vercel's functions, so pages that import the mail code could have failed there. The new pictures are drawn from
+  files listed in `outputFileTracingIncludes` (next.config.ts), and an email still goes out, words only, if drawing fails.
+- The desk's mail (reports, appeals, event and college requests, listing checks, the morning summary, site errors) goes
+  to the sending account unless `ADMIN_ALERT_EMAIL` says otherwise.
+- `restix.co@gmail.com` is the public contact (`src/lib/contact.ts`): footers and Account.

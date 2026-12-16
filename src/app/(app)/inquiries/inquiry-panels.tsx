@@ -1,15 +1,17 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { initialState } from "@/lib/action-state";
+import type { ActionState } from "@/lib/action-state";
+import { useFormAction } from "@/lib/use-form-action";
 import { MessageCircle } from "lucide-react";
 import { answerOffer, close, confirm, offer, respond, withdraw } from "./actions";
-import { cleanRupeesTyping, formatPaise } from "@/lib/money";
-import { Confetti } from "@/components/confetti";
+import { cleanRupeesTyping, formatPaise, parseRupees } from "@/lib/money";
+import { celebrate } from "@/components/moment";
 import { Checkbox, Field, Input, Textarea, describedBy } from "@/components/ui/field";
 import { Notice } from "@/components/ui/bits";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { HoldButton } from "@/components/ui/hold-button";
 import { buttonClass } from "@/components/ui/button";
 import { AmountChips, percentOff, roundRupees, type AmountChip } from "@/components/ui/amount-chips";
 
@@ -32,99 +34,204 @@ export function SharedContact({ text }: { text: string }) {
   );
 }
 
-export function RespondForm({
-  inquiryId, hasWhatsapp, theirOfferPaise, theirOfferId = null, agreedPricePaise = null, buyerName = "the buyer", canAccept = true,
-}: {
+// The page re-renders with the answer, so these forms are often gone before they could show anything:
+// the big tick (components/moment.tsx) is set off here, as soon as the server says it worked.
+const respondWithTick: typeof respond = async (prev, formData) => {
+  const result = await respond(prev, formData);
+  if (result.ok && formData.get("decision") !== "decline") {
+    celebrate({ title: "It's a yes.", text: "Meet somewhere public. Ticket checked first, money after." });
+  }
+  return result;
+};
+const confirmWithTick: typeof confirm = async (prev, formData) => {
+  const result = await confirm(prev, formData);
+  if (result.ok && formData.get("outcome") === "completed") celebrate({ title: "Handed over.", text: "Recorded. One less ticket going to waste." });
+  return result;
+};
+
+const BIG = "h-14! w-full rounded-[18px]! text-[16px]!";
+const SMALL = "h-11 flex-1 rounded-[14px]! px-2! sm:h-11!";
+
+export interface DockProps {
   inquiryId: string;
+  role: "buyer" | "seller";
+  otherName: string;
   hasWhatsapp: boolean;
-  theirOfferPaise: number | null;
-  /** The open offer shown on the button; the server accepts that one only, or refuses if it changed. */
-  theirOfferId?: string | null;
-  /** False when the listing has ended or closed: only Decline is offered. */
-  canAccept?: boolean;
-  /** A price both sides already agreed (the buyer took the seller's counter). */
-  agreedPricePaise?: number | null;
-  buyerName?: string;
-}) {
-  const [state, action] = useActionState(respond, initialState);
-  const [mode, setMode] = useState<"idle" | "accept">("idle");
-  if (state.ok) return <Notice tone="success">{state.message}</Notice>;
-  if (!canAccept) {
+  offers: OfferView[];
+  agreedPricePaise: number | null;
+  askingPricePaise: number;
+  /** False when bargaining is closed: the conversation ended, a fixed price, or a paused listing. */
+  canOffer: boolean;
+  /** Seller only. False when the listing has ended or closed: then only Decline is left. */
+  canAccept: boolean;
+  canWithdraw: boolean;
+}
+
+/**
+ * The bottom of an open request: one big button with the likeliest next step, the other choices small
+ * under it. Countering and replying with a note take its place, so there is never more than one form.
+ */
+export function Dock({ inquiryId, role, otherName, hasWhatsapp, offers, agreedPricePaise, askingPricePaise, canOffer, canAccept, canWithdraw }: DockProps) {
+  const { state: yes, form: yesForm } = useFormAction(respondWithTick);
+  const { state: answered, form: answerForm } = useFormAction(answerOffer);
+  const { state: sent, form: offerForm } = useFormAction(offer);
+  const { state: gone, form: goneForm } = useFormAction(withdraw);
+  const [mode, setMode] = useState<"main" | "offer" | "note">("main");
+  // An offer that went through closes its own form, once.
+  const [seen, setSeen] = useState(sent);
+  if (seen !== sent) { setSeen(sent); if (sent.ok) setMode("main"); }
+  // Kept here, so no error can ever turn "don't share my number" back on.
+  const [share, setShare] = useState(true);
+  const open = offers.find((o) => o.status === "open");
+  const theirs = open && !open.mine ? open : null;
+  const mine = open?.mine ? open : null;
+  const error = [yes, answered, gone].find((x) => x.error)?.error;
+
+  if (mode === "offer") {
+    return <OfferForm inquiryId={inquiryId} form={offerForm} state={sent} theirs={theirs?.amountPaise ?? null} myLast={[...offers].reverse().find((o) => o.mine)?.amountPaise ?? null} askingPricePaise={askingPricePaise} role={role} onCancel={() => setMode("main")} />;
+  }
+  if (mode === "note") {
     return (
-      <form action={action} className="flex flex-col gap-2">
+      <form {...yesForm} className="step-in flex flex-col gap-4">
         <input type="hidden" name="inquiryId" value={inquiryId} />
-        {state.error && <Notice tone="error">{state.error}</Notice>}
-        <p className="text-[13px] text-muted">This listing has ended, so you can&apos;t say yes. Decline so {buyerName} isn&apos;t left waiting.</p>
-        <SubmitButton name="decision" value="decline" variant="secondary" pendingLabel="Declining…" className="self-start">Decline</SubmitButton>
+        <input type="hidden" name="decision" value="accept" />
+        {theirs && <input type="hidden" name="shownOfferId" value={theirs.id} />}
+        {yes.error && <Notice tone="error">{yes.error}</Notice>}
+        {theirs && <p className="text-[14px]">This also agrees to their offer of <span className="num font-semibold">{formatPaise(theirs.amountPaise)}</span> a ticket.</p>}
+        {hasWhatsapp
+          ? <Checkbox id={`wa-${inquiryId}`} name="shareWhatsapp" checked={share} onChange={(e) => setShare(e.target.checked)} label="Share my WhatsApp" hint="Only this buyer sees it." />
+          : <p className="text-[13px] text-muted"><Link href="/account" className="font-medium text-accent-strong underline">Add a WhatsApp number</Link> to share it in one tap next time.</p>}
+        <Field label="Or a note with how to reach you" htmlFor={`note-${inquiryId}`} optional error={yes.fieldErrors?.note}>
+          <Textarea id={`note-${inquiryId}`} name="note" rows={2} maxLength={200} placeholder="e.g. Insta @handle, or meet at the library steps 6pm" {...describedBy(`note-${inquiryId}`, yes.fieldErrors?.note)} />
+        </Field>
+        <div className="flex gap-2">
+          <button type="button" className={buttonClass("ghost", "lg")} onClick={() => setMode("main")}>Back</button>
+          <SubmitButton size="lg" variant="buy" className="flex-1" pendingLabel="Sharing…">{theirs ? `Accept at ${formatPaise(theirs.amountPaise)}` : "Share & accept"}</SubmitButton>
+        </div>
       </form>
     );
   }
+
+  const first = otherName.split(/\s+/)[0];
+  const counter = canOffer && !mine && (
+    <button type="button" onClick={() => setMode("offer")} className={buttonClass("secondary", "md", SMALL)}>{theirs ? "Counter" : role === "buyer" ? "Make an offer" : "Suggest a price"}</button>
+  );
   return (
-    <div className="flex flex-col gap-3">
-      {state.error && <Notice tone="error">{state.error}</Notice>}
-      {mode === "accept" ? (
-        <form action={action} className="flex flex-col gap-4 rounded-[var(--radius-control)] bg-raised p-4">
-          <input type="hidden" name="inquiryId" value={inquiryId} />
-          <input type="hidden" name="decision" value="accept" />
-          {theirOfferId && <input type="hidden" name="shownOfferId" value={theirOfferId} />}
-          {theirOfferPaise !== null && (
-            <p className="text-[13px]">
-              Accepting also agrees to their offer of <span className="num font-semibold">{formatPaise(theirOfferPaise)}</span> a ticket. Want a different price? Cancel and counter it first.
-            </p>
-          )}
-          {hasWhatsapp ? (
-            <Checkbox id={`wa-${inquiryId}`} name="shareWhatsapp" defaultChecked label="Share my WhatsApp" hint="Only this buyer sees it." />
-          ) : (
-            <p className="text-[13px] text-muted"><Link href="/account" className="font-medium text-accent-strong underline">Add a WhatsApp number</Link> to share it in one tap next time.</p>
-          )}
-          <Field label="Or a note with how to reach you" htmlFor={`note-${inquiryId}`} optional error={state.fieldErrors?.note}>
-            <Textarea id={`note-${inquiryId}`} name="note" rows={2} maxLength={200} placeholder="e.g. Insta @handle, or meet at the library steps 6pm" />
-          </Field>
-          <div className="flex gap-2">
-            <SubmitButton pendingLabel="Sharing…">{theirOfferPaise !== null ? `Accept at ${formatPaise(theirOfferPaise)}` : "Share & accept"}</SubmitButton>
-            <button type="button" className={buttonClass("ghost")} onClick={() => setMode("idle")}>Cancel</button>
-          </div>
+    <div className="flex flex-col gap-2.5">
+      {error && <Notice tone="error">{error}</Notice>}
+      {mine && (
+        <form {...answerForm} className="flex items-center justify-between gap-3 text-[14px] text-muted">
+          <input type="hidden" name="offerId" value={mine.id} />
+          <span>waiting on {first} to reply to <span className="num font-semibold text-ink">{formatPaise(mine.amountPaise)}</span></span>
+          <SubmitButton name="decision" value="withdraw" variant="ghost" size="sm" pendingLabel="…">Withdraw offer</SubmitButton>
         </form>
-      ) : (
-        <div className="flex flex-col gap-2">
-          {hasWhatsapp ? (
-            // One tap: say yes (to their offer or the agreed price, when there is one) and share the
-            // number. The button says exactly that before the tap; the server does both together.
-            <form action={action} className="flex flex-col gap-2">
-              <input type="hidden" name="inquiryId" value={inquiryId} />
-              <input type="hidden" name="decision" value="accept" />
-          {theirOfferId && <input type="hidden" name="shownOfferId" value={theirOfferId} />}
-              <input type="hidden" name="shareWhatsapp" value="on" />
-              <SubmitButton variant="buy" size="lg" pendingLabel="Sharing…" className="w-full">
-                {theirOfferPaise !== null
-                  ? `Take ${formatPaise(theirOfferPaise)} & share WhatsApp`
-                  : agreedPricePaise !== null
-                    ? `Share WhatsApp · confirm ${formatPaise(agreedPricePaise)}`
-                    : "Say yes & share WhatsApp"}
-              </SubmitButton>
-              <p className="text-[12px] text-muted">Only {buyerName} sees your number, nobody else.</p>
-            </form>
-          ) : null}
-          <form action={action} className="flex flex-wrap items-center gap-2">
+      )}
+      {role === "seller" ? (
+        !canAccept ? (
+          <form {...yesForm} className="flex flex-col gap-2">
             <input type="hidden" name="inquiryId" value={inquiryId} />
-            <button type="button" className={buttonClass(hasWhatsapp ? "ghost" : "primary", hasWhatsapp ? "sm" : "md")} onClick={() => setMode("accept")}>
-              {hasWhatsapp ? "Reply with a note instead" : "Accept & share contact"}
-            </button>
-            <SubmitButton name="decision" value="decline" variant={hasWhatsapp ? "ghost" : "secondary"} size={hasWhatsapp ? "sm" : "md"} pendingLabel="Declining…">Decline</SubmitButton>
+            <p className="text-[14px] text-muted">This listing has ended, so you can&apos;t say yes. Decline so {first} isn&apos;t left waiting.</p>
+            <SubmitButton name="decision" value="decline" variant="secondary" pendingLabel="Declining…">Decline</SubmitButton>
           </form>
-        </div>
+        ) : (
+          <>
+            {hasWhatsapp ? (
+              // One tap: yes, to their offer or the agreed price when there is one, and the number with it.
+              // The button says exactly that before the tap; the server does both together.
+              <form {...yesForm}>
+                <input type="hidden" name="inquiryId" value={inquiryId} />
+                <input type="hidden" name="decision" value="accept" />
+                {theirs && <input type="hidden" name="shownOfferId" value={theirs.id} />}
+                <input type="hidden" name="shareWhatsapp" value="on" />
+                <SubmitButton travel variant="buy" size="lg" pendingLabel="Sharing…" className={BIG}>
+                  {theirs ? `Take ${formatPaise(theirs.amountPaise)} & share WhatsApp` : agreedPricePaise !== null ? `Share WhatsApp · confirm ${formatPaise(agreedPricePaise)}` : "Say yes & share WhatsApp"}
+                </SubmitButton>
+              </form>
+            ) : (
+              <button type="button" className={buttonClass("buy", "lg", BIG)} onClick={() => setMode("note")}>Accept &amp; share contact</button>
+            )}
+            <div className="flex gap-2">
+              {counter}
+              {hasWhatsapp && <button type="button" className={buttonClass("secondary", "md", SMALL)} onClick={() => setMode("note")}>With a note</button>}
+              <form {...yesForm} className="flex flex-1">
+                <input type="hidden" name="inquiryId" value={inquiryId} />
+                <SubmitButton name="decision" value="decline" variant="ghost" className={SMALL} pendingLabel="…">Decline</SubmitButton>
+              </form>
+            </div>
+            <p className="text-center text-[12.5px] text-muted">Only {first} sees your number, and only after your yes.</p>
+          </>
+        )
+      ) : (
+        <>
+          {theirs && (
+            <form {...answerForm}>
+              <input type="hidden" name="offerId" value={theirs.id} />
+              <SubmitButton name="decision" value="accept" variant="buy" size="lg" className={BIG} pendingLabel="Locking it in…">Take {formatPaise(theirs.amountPaise)}</SubmitButton>
+            </form>
+          )}
+          {!theirs && !mine && <p className="text-[14px] text-muted">{agreedPricePaise !== null ? `Price agreed. ${first} still has to say yes to the handover.` : `${first} hasn't answered yet. You'll see it here the moment they do.`}</p>}
+          <div className="flex gap-2">
+            {counter}
+            {theirs && (
+              <form {...answerForm} className="flex flex-1"><input type="hidden" name="offerId" value={theirs.id} /><SubmitButton name="decision" value="decline" variant="ghost" className={SMALL} pendingLabel="…">Pass</SubmitButton></form>
+            )}
+            {canWithdraw && (
+              <form {...goneForm} className="flex flex-1"><input type="hidden" name="inquiryId" value={inquiryId} /><SubmitButton variant="ghost" className={SMALL} pendingLabel="…">Withdraw request</SubmitButton></form>
+            )}
+          </div>
+        </>
       )}
     </div>
   );
 }
 
-export function SmallAction({ inquiryId, kind }: { inquiryId: string; kind: "withdraw" | "close" }) {
-  const [state, action] = useActionState(kind === "withdraw" ? withdraw : close, initialState);
+/** A price in one or two taps: the sensible ones as chips, or type your own. The button says what it sends. */
+function OfferForm({ inquiryId, form, state, theirs, myLast, askingPricePaise, role, onCancel }: {
+  inquiryId: string; form: ReturnType<typeof useFormAction>["form"]; state: ActionState; theirs: number | null; myLast: number | null; askingPricePaise: number; role: "buyer" | "seller"; onCancel: () => void;
+}) {
+  const [text, setText] = useState("");
+  const [wrong, setWrong] = useState(state); // an error from an earlier try isn't about this one
+  const fe = state.fieldErrors ?? {};
+  const fresh = state !== wrong || Boolean(text);
+  const standing = myLast ?? (role === "seller" ? askingPricePaise : null);
+  const chips: AmountChip[] = [];
+  if (theirs !== null && standing !== null) {
+    const half = roundRupees((theirs + standing) / 2);
+    if (half !== theirs && half !== standing && half <= askingPricePaise) chips.push({ label: "Meet halfway", paise: half });
+  }
+  for (const c of percentOff(askingPricePaise, [5, 10, 15])) if (chips.length < 3 && !chips.some((x) => x.paise === c.paise) && (theirs === null || (role === "seller" ? c.paise > theirs : c.paise < theirs))) chips.push(c);
+  const id = `amount-${inquiryId}`;
+  const paise = parseRupees(text);
+  return (
+    <form {...form} noValidate className="step-in flex flex-col gap-3">
+      <input type="hidden" name="inquiryId" value={inquiryId} />
+      {state.error && fresh && <Notice tone="error">{state.error}</Notice>}
+      <div className="flex items-end justify-between gap-3">
+        <label htmlFor={id} className="text-[14px] font-semibold">{theirs !== null ? "Or counter with" : "Your offer"} (₹) <span className="font-normal text-muted">a ticket</span></label>
+        <span className="text-[13px] text-muted">asking {formatPaise(askingPricePaise)}</span>
+      </div>
+      {chips.length > 0 && <AmountChips grid chips={chips} value={text} onPick={(v) => { setText(v); setWrong(state); }} label="Quick amounts" />}
+      <div className="relative">
+        <span aria-hidden className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[22px] font-semibold text-muted">₹</span>
+        <Input id={id} name="amount" inputMode="decimal" autoComplete="off" value={text} onChange={(e) => setText(cleanRupeesTyping(e.target.value))} className="num h-14! rounded-[16px] pl-10 text-[24px] font-bold" {...describedBy(id, fe.amount)} />
+      </div>
+      {fe.amount && <p id={`${id}-error`} role="alert" className="text-[13px] font-medium text-negative">{fe.amount}</p>}
+      <div className="flex gap-2">
+        <button type="button" onClick={onCancel} className={buttonClass("ghost", "lg")}>Back</button>
+        <SubmitButton size="lg" variant="buy" className="flex-1" pendingLabel="Sending…">{theirs !== null ? "Counter" : "Offer"}{paise ? ` ${formatPaise(paise)}` : ""}</SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+/** The seller's way out of an accepted deal that isn't happening. */
+export function CloseAction({ inquiryId }: { inquiryId: string }) {
+  const { state, form } = useFormAction(close);
   if (state.ok) return <span className="text-sm text-muted">{state.message}</span>;
   return (
-    <form action={action} className="flex items-center gap-2">
+    <form {...form} className="flex items-center gap-2">
       <input type="hidden" name="inquiryId" value={inquiryId} />
-      <SubmitButton variant="ghost" size="sm" pendingLabel="…">{kind === "withdraw" ? "Withdraw request" : "Close conversation"}</SubmitButton>
+      <SubmitButton variant="ghost" size="sm" pendingLabel="…">Close conversation</SubmitButton>
       {state.error && <span className="text-[13px] text-negative">{state.error}</span>}
     </form>
   );
@@ -137,39 +244,17 @@ const OUTCOMES = [
 ] as const;
 
 export function OutcomeForm({ inquiryId }: { inquiryId: string }) {
-  const [state, action] = useActionState(confirm, initialState);
-  const [asking, setAsking] = useState<(typeof OUTCOMES)[number] | null>(null);
+  const { state, form } = useFormAction(confirmWithTick);
   if (state.ok) return <Notice tone="success">{state.message}</Notice>;
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="inquiryId" value={inquiryId} />
       <p className="text-sm font-medium">How did it go?</p>
       {state.error && <Notice tone="error">{state.error}</Notice>}
-      {asking ? (
-        <div className="flex flex-col gap-2 rounded-[10px] bg-raised p-3">
-          <p className="text-sm">Record this as &ldquo;{asking[1]}&rdquo;? You can&apos;t change it afterwards.</p>
-          <div className="flex flex-wrap gap-2">
-            <SubmitButton name="outcome" value={asking[0]} variant={asking[0] === "disputed" ? "danger" : "secondary"} size="sm" pendingLabel="Saving…">
-              Yes, record it
-            </SubmitButton>
-            <button type="button" onClick={() => setAsking(null)} className={buttonClass("ghost", "sm")}>Go back</button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {OUTCOMES.map((o) =>
-            o[0] === "completed" ? (
-              <SubmitButton key={o[0]} name="outcome" value={o[0]} variant="secondary" size="sm" pendingLabel="Saving…">
-                {o[1]}
-              </SubmitButton>
-            ) : (
-              <button key={o[0]} type="button" onClick={() => setAsking(o)} className={buttonClass("secondary", "sm")}>
-                {o[1]}
-              </button>
-            ),
-          )}
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {OUTCOMES.map(([value, label]) => <HoldButton key={value} name="outcome" value={value} variant={value === "completed" ? "buy" : "secondary"} size="sm">{label}</HoldButton>)}
+      </div>
+      <p className="text-[13px] text-muted">Press and hold the one that fits. You can&apos;t change it afterwards.</p>
       <p className="text-[12px] text-muted">Private. Only counted in anonymous totals. If you got scammed, also report the listing or user.</p>
     </form>
   );
@@ -182,169 +267,15 @@ export interface OfferView {
   mine: boolean;
 }
 
-const OFFER_NOTE: Record<OfferView["status"], string> = {
-  open: "waiting",
-  accepted: "deal",
-  declined: "passed",
-  superseded: "countered",
-  withdrawn: "withdrawn",
-};
-
-/**
- * The bargaining strip: each offer is a little price tab, newest last. Whoever didn't make the
- * open offer can take it, pass, or counter; whoever made it can pull it back. Until someone
- * actually wants to bargain it stays a single line ("Don't like the price?"), so the plain
- * path stays plain.
- */
-export function Bargain({
-  inquiryId, offers, otherName, agreedPricePaise, canOffer, askingPricePaise, role, oneTapTake = false,
-}: {
-  inquiryId: string;
-  offers: OfferView[];
-  otherName: string;
-  agreedPricePaise: number | null;
-  /** False when the conversation is closed or the buyer can't open bargaining on a fixed price. */
-  canOffer: boolean;
-  askingPricePaise: number;
-  role: "buyer" | "seller";
-  /** The seller's reply form below already offers "Take ₹X & share WhatsApp", so don't repeat Take here. */
-  oneTapTake?: boolean;
-}) {
-  const [answerState, answerAction] = useActionState(answerOffer, initialState);
-  const [offerState, offerAction] = useActionState(offer, initialState);
-  const [writing, setWriting] = useState(false);
-  const [amountText, setAmountText] = useState(offerState.values?.amount ?? "");
-  const open = offers.find((o) => o.status === "open");
-  const theirs = open && !open.mine;
-  // Shortcuts: meet halfway between their offer and where you stand, or a little under the listed price.
-  const myLast = [...offers].reverse().find((o) => o.mine);
-  const standing = myLast?.amountPaise ?? (role === "seller" ? askingPricePaise : null);
-  const amountChips: AmountChip[] = [];
-  if (open && !open.mine && standing !== null) {
-    const half = roundRupees((open.amountPaise + standing) / 2);
-    if (half !== open.amountPaise && half !== standing && half <= askingPricePaise) amountChips.push({ label: "Meet halfway", paise: half });
-  } else if (!theirs) {
-    amountChips.push(...percentOff(askingPricePaise, [5, 10, 15]));
-  }
-  const fe = offerState.fieldErrors ?? {};
-  const fieldId = `amount-${inquiryId}`;
-  const showForm = writing || Boolean(fe.amount || offerState.error);
-
-  if (offers.length === 0 && !canOffer && agreedPricePaise === null) return null;
-  // Nobody has bargained yet: just the invitation.
-  if (offers.length === 0 && agreedPricePaise === null && !showForm) {
-    return (
-      <button type="button" onClick={() => setWriting(true)} className="tap self-start text-[14px] font-medium text-accent-strong underline-offset-4 hover:underline">
-        {role === "buyer" ? "Don't like the price? Make an offer" : "Want a different price? Suggest one"}
-      </button>
-    );
-  }
-  return (
-    <div className="flex flex-col gap-3 rounded-[var(--radius-control)] bg-raised p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-sm font-semibold">{agreedPricePaise !== null ? "Price agreed" : "Bargaining"}</p>
-        <p className="text-[12px] text-muted">price {formatPaise(askingPricePaise)} · per ticket</p>
-      </div>
-
-      {offers.length > 0 && (
-        <ol className="flex flex-wrap items-center gap-2" aria-label="Offers so far">
-          {offers.map((o) => {
-            // Retired offers stay full-contrast text; the neutral chip (and the strike) mark them.
-            const retired = o.status === "superseded" || o.status === "withdrawn" || o.status === "declined";
-            return (
-              <li key={o.id} className="flex items-center gap-[2px] text-[13px]">
-                <span className={`rounded-l-[var(--radius-control)] px-2 py-1 ${o.mine && !retired ? "bg-accent-field text-accent-ink" : "bg-surface text-ink"}`}>
-                  {o.mine ? "you" : otherName}
-                </span>
-                <span className={`num rounded-r-full py-1 pr-3 pl-2 font-semibold ${o.status === "accepted" ? "bg-positive-soft text-positive-ink ring-1 ring-positive-line ring-inset" : o.mine && !retired ? "bg-accent-track text-accent-ink" : "bg-control/50 text-ink"} ${o.status === "superseded" || o.status === "withdrawn" ? "line-through" : ""}`}>
-                  {formatPaise(o.amountPaise)}
-                </span>
-                <span className="sr-only">, {OFFER_NOTE[o.status]}</span>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-
-      {agreedPricePaise !== null ? (
-        <p className="pop relative rounded-[var(--radius-control)] bg-positive-soft px-3 py-2 text-[15px] text-positive-ink">
-          <Confetti />
-          <span className="font-semibold">Deal.</span> Agreed at <span className="num font-semibold">{formatPaise(agreedPricePaise)}</span> a ticket. Pay at the handover, after you&apos;ve checked it.
-        </p>
-      ) : (
-        <>
-          {answerState.error && <Notice tone="error">{answerState.error}</Notice>}
-          {offerState.error && <Notice tone="error">{offerState.error}</Notice>}
-          {offerState.ok && <Notice tone="success">{offerState.message}</Notice>}
-          {open && (
-            <form action={answerAction} className="flex flex-wrap items-center gap-2">
-              <input type="hidden" name="offerId" value={open.id} />
-              {theirs ? (
-                <>
-                  {oneTapTake ? (
-                    <span className="text-[13px] text-muted">Take it with the green button below, or</span>
-                  ) : (
-                    <SubmitButton name="decision" value="accept" variant="dark" size="sm" pendingLabel="Locking it in…">
-                      Take {formatPaise(open.amountPaise)}
-                    </SubmitButton>
-                  )}
-                  <SubmitButton name="decision" value="decline" variant="secondary" size="sm" pendingLabel="…">
-                    Pass
-                  </SubmitButton>
-                </>
-              ) : (
-                <>
-                  <span className="text-[13px] text-muted">waiting on {otherName} to reply</span>
-                  <SubmitButton name="decision" value="withdraw" variant="ghost" size="sm" pendingLabel="…">
-                    Withdraw offer
-                  </SubmitButton>
-                </>
-              )}
-            </form>
-          )}
-          {canOffer && !(open && open.mine) && !showForm && (
-            <button type="button" onClick={() => setWriting(true)} className="tap self-start text-[14px] font-medium text-accent-strong underline-offset-4 hover:underline">
-              {theirs ? "Counter offer" : role === "buyer" ? "Make another offer" : "Suggest a price"}
-            </button>
-          )}
-          {canOffer && !(open && open.mine) && showForm && (
-            <form action={offerAction} className="flex flex-wrap items-end gap-2" noValidate>
-              <input type="hidden" name="inquiryId" value={inquiryId} />
-              {amountChips.length > 0 && <div className="w-full"><AmountChips grid={amountChips.length > 1} chips={amountChips} value={amountText} onPick={setAmountText} label="Quick amounts" /></div>}
-              <div className="flex flex-col gap-1">
-                <label htmlFor={fieldId} className="text-[13px] font-medium">{theirs ? "Or counter with" : "Your offer"} (₹)</label>
-                <Input
-                  id={fieldId}
-                  name="amount"
-                  inputMode="decimal"
-                  value={amountText}
-                  onChange={(e) => setAmountText(cleanRupeesTyping(e.target.value))}
-                  autoComplete="off"
-                  className="num w-32 font-semibold"
-                  {...describedBy(fieldId, fe.amount)}
-                />
-              </div>
-              <SubmitButton variant="secondary" pendingLabel="Sending…">{theirs ? "Counter" : "Send offer"}</SubmitButton>
-              <button type="button" onClick={() => setWriting(false)} className={buttonClass("ghost", "md")}>Cancel</button>
-              {fe.amount && <p id={`${fieldId}-error`} className="w-full text-[13px] font-medium text-negative">{fe.amount}</p>}
-            </form>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
 /** One tap into WhatsApp with the other person, the first message already written (and signed by ResTix). */
-export function WhatsAppSeller({ href, preview, name }: { href: string; preview: string; name: string }) {
+export function WhatsAppButton({ href, preview, name }: { href: string; preview: string; name: string }) {
   return (
-    <div className="flex flex-col gap-2">
-      <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={buttonClass("buy", "md", "self-start")}>
-        <MessageCircle className="size-4" aria-hidden /> WhatsApp {name}
-      </a>
-      <p className="text-[13px] text-muted">
-        Opens WhatsApp with this ready to send (you can edit it): <span className="whitespace-pre-line text-ink-soft">&ldquo;{preview}&rdquo;</span>
-      </p>
+    <div>
+      <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={buttonClass("buy", "lg", BIG)}><MessageCircle className="size-5" aria-hidden /> WhatsApp {name}</a>
+      <details className="mt-1 text-[13px] text-muted">
+        <summary className="inline-flex min-h-9 cursor-pointer list-none items-center underline-offset-4 hover:underline [&::-webkit-details-marker]:hidden">Your first message is already written. See it</summary>
+        <p className="rounded-[14px] bg-raised px-3.5 py-2.5 whitespace-pre-line text-ink-soft">{preview}</p>
+      </details>
     </div>
   );
 }

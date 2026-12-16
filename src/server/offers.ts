@@ -2,6 +2,7 @@ import "server-only";
 import { asUser, pgCode, PG, type Tx } from "./db";
 import { track } from "./analytics";
 import { allow } from "./rate-limit";
+import { alertOffer } from "./alerts";
 
 export type OfferStatus = "open" | "accepted" | "declined" | "superseded" | "withdrawn";
 
@@ -56,6 +57,7 @@ export async function makeOffer(viewerId: string, input: { inquiryId: string; am
   try {
     await asUser(viewerId, (tx) => insertOffer(tx, viewerId, input.inquiryId, input.amountPaise));
     await track("offer_made", { userId: viewerId, props: { amount_paise: input.amountPaise } });
+    await alertOffer(input.inquiryId, viewerId, input.amountPaise);
     return { ok: true };
   } catch (err) {
     const why = offerError(err);

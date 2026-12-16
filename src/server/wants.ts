@@ -30,3 +30,33 @@ export async function wantsFor(tx: Tx, viewerId: string, eventIds: string[]): Pr
   ]);
   return { counts: new Map(counts.map((r) => [r.eventId, r.wants])), mine: new Set(mine.map((r) => r.eventId)) };
 }
+
+export interface Want { quantity: number; maxPricePaise: number | null }
+
+export async function myWant(viewerId: string, eventId: string): Promise<Want | null> {
+  const [row] = await asUser(viewerId, (tx) => tx<Want[]>`
+    select quantity, max_price_paise from restix.event_wants where user_id = ${viewerId} and event_id = ${eventId}`);
+  return row ?? null;
+}
+
+/** How many and up to what price. Sellers only ever see totals. */
+export async function setWantDetails(viewerId: string, eventId: string, want: Want): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await allow("save", viewerId))) return { ok: false, error: "Slow down a little. Try again in a few minutes." };
+  const rows = await asUser(viewerId, (tx) => tx`
+    update restix.event_wants set quantity = ${want.quantity}, max_price_paise = ${want.maxPricePaise}
+    where user_id = ${viewerId} and event_id = ${eventId} returning event_id`);
+  return rows.length ? { ok: true } : { ok: false, error: "Tap “I want a ticket” first." };
+}
+
+export interface Demand {
+  people: number;
+  tickets: number;
+  /** The top prices people gave, highest first, without names. */
+  budgets: number[];
+}
+
+/** What other people want for an event (never counts the viewer). */
+export async function eventDemand(viewerId: string, eventId: string): Promise<Demand> {
+  const [row] = await asUser(viewerId, (tx) => tx<Demand[]>`select people, tickets, budgets from restix.event_demand(${eventId})`);
+  return row ?? { people: 0, tickets: 0, budgets: [] };
+}

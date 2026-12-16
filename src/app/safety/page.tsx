@@ -23,7 +23,7 @@ const SECTIONS: [string, string][] = [
 export default function SafetyPage() {
   return (
     <ProsePage
-      title="Safety"
+      title="Staying safe"
       intro="ResTix connects you with another student who has a spare ticket. The handover is between the two of you, so here's how to do it safely."
       updated="28 October 2026"
     >

@@ -5,6 +5,10 @@ import { safeNext } from "@/lib/safe-redirect";
 import { devAuthEnabled, env, supabaseAuthConfigured } from "@/server/env";
 import { getViewer } from "@/server/auth/viewer";
 import { DEV_USERS } from "@/server/dev-fixtures";
+import { publicColleges, publicEventBySlug } from "@/server/events";
+import { isAllowedDomain } from "@/lib/email-domain";
+import { CollegeFinder } from "@/components/college-finder";
+import { MomentHost } from "@/components/moment";
 import { devSignIn, signInWithGoogle, signOut } from "../auth/actions";
 import { PublicFooter, PublicHeader } from "@/components/shell/public-header";
 import { GoogleG } from "@/components/google-g";
@@ -23,7 +27,11 @@ const PERKS: [LucideIcon, string][] = [
   [Wallet, "₹0 fees. we never touch your money"],
 ];
 
-const TAPE = ["no passwords", "college emails only", "your email stays hidden", "₹0 fees. no cap.", "name + email, that's it", "report anything sus"];
+/** The event someone was on their way to: real events only, so signing in has a reason. */
+async function eventFrom(next: string): Promise<string | null> {
+  const slug = /^\/events\/([a-z0-9-]{2,80})$/.exec(next)?.[1];
+  return slug ? (await publicEventBySlug(slug).catch(() => null))?.name ?? null : null;
+}
 
 function errorCopy(code: string | undefined): { title: string; body: string } | null {
   switch (code) {
@@ -32,7 +40,7 @@ function errorCopy(code: string | undefined): { title: string; body: string } | 
     case "domain_not_allowed":
       return {
         title: "That college isn't on ResTix yet",
-        body: "ResTix only lets in college Google accounts from colleges it supports. Sign in again and pick your college account in Google's account chooser.",
+        body: "ResTix only lets in college Google accounts from colleges it supports. Sign in again and pick your college account in Google's account chooser. The colleges ResTix works at are listed on this page.",
       };
     case "unverified_email":
       return { title: "Email not verified", body: "Google didn't confirm this email address, so we can't let it in. Use your verified college account." };
@@ -65,31 +73,38 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
   if (viewer && !error && (viewer.access === "ok" || viewer.access === "restricted")) redirect(next);
 
   const { allowedDomains } = env();
+  const colleges = await publicColleges((d) => isAllowedDomain(d, allowedDomains)).catch(() => []);
   const message = errorCopy(error);
+  const eventName = await eventFrom(next);
+  const perks = PERKS.map(([Icon, text]) => (
+    <li key={text} className="flex items-center gap-3.5 border-t border-white/20 py-3.5 text-[16px] font-medium sm:text-[18px]">
+      <Icon className="size-5 flex-none text-[#ff9cc4]" aria-hidden /> {text}
+    </li>
+  ));
   const google = supabaseAuthConfigured();
   const dev = devAuthEnabled();
 
   return (
     <div className="flex min-h-dvh flex-col overflow-x-clip">
-      <PublicHeader />
-      <main className="mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-[minmax(0,1fr)] items-start gap-x-14 gap-y-10 px-4 pt-8 pb-16 sm:px-6 md:grid-cols-[minmax(0,1fr)_minmax(0,460px)] md:pt-16 md:pb-24">
-        <div className="md:pt-6">
-          <p className="inline-flex items-center gap-2 rounded-full bg-accent-soft px-3 py-1.5 text-[13px] font-semibold text-accent-strong">
-            <span aria-hidden className="live-dot size-2 rounded-full bg-positive" />
-            verified students only. no randoms.
-          </p>
-          <h1 className="mt-6 font-display text-[clamp(3.25rem,8vw,6.75rem)] leading-[0.88] font-extrabold tracking-[-0.045em]">
-            <span className="hero-line" style={{ "--i": 0 } as React.CSSProperties}>get in.</span>
-            <br />
-            <span className="hero-line text-accent-strong" style={{ "--i": 1 } as React.CSSProperties}>it&apos;s one tap.</span>
-          </h1>
-          <p className="mt-7 max-w-[38ch] text-lg leading-relaxed text-ink-soft">
-            Sign in with your college Google account. No passwords, no forms, and your email never shows to other students.
-          </p>
-        </div>
+      <MomentHost />
+      <PublicHeader hideSignIn />
+      <main className="flex-1">
+      {/* One scene: the night behind, the promise on it, and the pass you sign in on. */}
+      <section aria-label="Sign in" className="mx-auto w-full max-w-[1320px] px-3 sm:px-6">
+        <div className="relative isolate grid grid-cols-[minmax(0,1fr)] gap-8 overflow-hidden rounded-[32px] bg-[#1a0a12] px-4 pt-9 pb-5 text-white sm:rounded-[40px] sm:p-10 md:min-h-[min(calc(100dvh-7rem),46rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,29rem)] lg:items-center lg:gap-14 lg:p-16">
+          <LoopVideo priority src={CLIPS.blueStage.src} poster={CLIPS.blueStage.poster} className="absolute inset-0 -z-20" />
+          <span aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(100deg,rgb(20_5_13/0.92),rgb(60_12_34/0.72)_52%,rgb(107_29_62/0.42))]" />
 
-        {/* The sign-in itself is a ticket: a student pass on a stage, with a tear-off stub. */}
-        <div className="flex flex-col gap-4 md:col-start-2 md:row-span-2 md:row-start-1">
+          <div className="px-2 sm:px-0">
+            <h1 className="font-display text-[clamp(3.5rem,14vw,7.25rem)] leading-[0.94] font-extrabold tracking-[-0.05em] lg:text-[clamp(5rem,8.2vw,7.5rem)]">
+              <span className="hero-line" style={{ "--i": 0 } as React.CSSProperties}>get in.</span>
+              <br />
+              <span className="hero-line text-[#ff9cc4]" style={{ "--i": 1 } as React.CSSProperties}>it&apos;s one tap.</span>
+            </h1>
+            <ul className="mt-9 hidden max-w-[30rem] flex-col lg:flex">{perks}</ul>
+          </div>
+
+          <div className="flex flex-col gap-4">
           {message && <Notice tone={error === "cancelled" ? "info" : "error"} title={message.title}>{message.body}</Notice>}
 
           {viewer && error && (
@@ -100,24 +115,18 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
             </Notice>
           )}
 
-          <div className="relative overflow-hidden rounded-[32px] bg-accent px-4 py-10 sm:px-8 sm:py-12">
-            <LoopVideo priority src={CLIPS.blueStage.src} poster={CLIPS.blueStage.poster} className="absolute inset-0" />
-            <span aria-hidden className="absolute inset-0 bg-accent opacity-35 mix-blend-multiply" />
             <div className="pass-wrap relative">
-              <span className="sticker absolute -top-4 -right-2 z-10 rounded-full bg-sticker px-3.5 py-1.5 text-sm font-bold whitespace-nowrap text-sticker-ink sm:-right-4">
-                no passwords. no cap.
-              </span>
-              <div className="pass bg-surface">
-                <div className="px-6 pt-7 pb-6">
-                  <h2 className="font-display text-[clamp(1.75rem,4vw,2.125rem)] leading-none font-extrabold tracking-[-0.03em]">
-                    pick your college account
+              <div className="pass bg-surface text-ink">
+                <div className="px-6 pt-8 pb-7 sm:px-8 sm:pt-9">
+                  <h2 className="font-display text-[clamp(1.9rem,5vw,2.5rem)] leading-[0.96] font-extrabold tracking-[-0.04em]">
+                    {eventName ? <>see tickets for {eventName}</> : "use your college account"}
                   </h2>
-                  <p className="mt-2.5 text-[15px] text-muted">That&apos;s the whole form. We only get your name and college email.</p>
+                  <p className="mt-3 text-[16px] leading-relaxed text-muted">No password to make. We only get your name and college email.</p>
                   {google ? (
                     <form action={signInWithGoogle} className="mt-6">
                       <input type="hidden" name="next" value={next} />
-                      <SubmitButton variant="dark" size="lg" className="w-full" pendingLabel="Opening Google…">
-                        <span className="grid size-6 place-items-center rounded-full bg-white"><GoogleG /></span>
+                      <SubmitButton variant="dark" size="lg" className="cta-shine h-16! w-full rounded-[16px]! text-[17px]!" pendingLabel="Opening Google…">
+                        <span className="grid size-7 place-items-center rounded-full bg-white"><GoogleG /></span>
                         Continue with Google
                       </SubmitButton>
                     </form>
@@ -127,18 +136,21 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
                     </Notice>
                   )}
                 </div>
-                <div className="pass-stub flex items-center justify-between gap-4 px-6">
-                  <p className="text-[12.5px] leading-snug text-muted">
+                <div className="pass-stub flex items-center justify-between gap-4">
+                  <p className="text-[13px] leading-snug text-muted">
                     By continuing you agree to the <Link href="/terms" className="underline">terms</Link> and{" "}
                     <Link href="/privacy" className="underline">privacy policy</Link>.
                   </p>
-                  <span aria-hidden className="pass-code flex-none text-ink" />
                 </div>
               </div>
             </div>
+            <ul className="flex flex-col px-2 lg:hidden">{perks}</ul>
           </div>
+        </div>
+      </section>
 
-          {dev && (
+      {dev && (
+        <div className="mx-auto mt-8 w-full max-w-[34rem] px-4 sm:px-6">
             <Panel className="border-dashed p-6">
               <h2 className="text-base font-semibold">Development sign-in</h2>
               <p className="mt-1 text-[13px] text-muted">
@@ -160,7 +172,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
               <form action={devSignIn} className="mt-5 flex flex-col gap-4 border-t border-border pt-5">
                 <input type="hidden" name="next" value={next} />
                 <Field label="Any email" htmlFor="dev-email" hint="Try another domain to see the rejection.">
-                  <Input id="dev-email" name="email" type="email" required placeholder={`you@${allowedDomains[0]}`} />
+                  <Input id="dev-email" name="email" type="email" required placeholder={`you@${allowedDomains[0].replace(/^\*\./, "")}`} />
                 </Field>
                 <Field label="Name" htmlFor="dev-name" optional>
                   <Input id="dev-name" name="name" maxLength={40} />
@@ -169,38 +181,20 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
                 <SubmitButton variant="dark" pendingLabel="Signing in…">Sign in locally</SubmitButton>
               </form>
             </Panel>
-          )}
         </div>
+      )}
 
-        <ul className="flex flex-wrap gap-3 md:col-start-1 md:row-start-2 md:max-w-[34rem] md:self-start">
-          {PERKS.map(([Icon, text], i) => (
-            <li
-              key={text}
-              className={`perk flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2.5 text-[15px] font-medium ${i % 2 ? "rotate-[1.5deg]" : "-rotate-[1.5deg]"}`}
-            >
-              <Icon className="size-4 flex-none text-accent-strong" aria-hidden />
-              {text}
-            </li>
-          ))}
-        </ul>
+      {colleges.length > 0 && (
+        <section id="colleges" aria-labelledby="colleges-heading" className="mx-auto w-full max-w-[1200px] scroll-mt-6 px-4 pt-16 pb-16 sm:px-6 md:pt-24 md:pb-24">
+          <h2 id="colleges-heading" className="font-display text-[clamp(2.25rem,4.6vw,3.75rem)] leading-[0.95] font-extrabold tracking-[-0.035em]">is your college in?</h2>
+          <p className="mt-4 mb-6 max-w-[58ch] text-[17px] leading-relaxed text-ink-soft">
+            {colleges.length} so far. Use the Google account your college gave you. Addresses under a college&apos;s domain work too, like <span className="whitespace-nowrap">you@smail.iitm.ac.in</span>.
+          </p>
+          <CollegeFinder colleges={colleges.map((c) => ({ slug: c.slug, name: c.name, shortName: c.shortName, domains: c.domains.map((d) => d.domain) }))} />
+        </section>
+      )}
       </main>
 
-      {/* The house rules as sticker tape, same as the home page. */}
-      <div aria-hidden className="-mx-4 -rotate-2 bg-primary py-4 text-on-primary">
-        <div className="tape-track flex w-max bg-primary">
-          {[0, 1].map((copy) => (
-            <div key={copy} className="flex items-center">
-              {TAPE.map((t) => (
-                <span key={t} className="flex items-center font-display text-[clamp(1.25rem,2.4vw,1.75rem)] font-bold tracking-[-0.02em] whitespace-nowrap">
-                  <span className="px-6 sm:px-8">{t}</span>
-                  <span className="size-3 rounded-full border-[3px] border-accent" />
-                </span>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="h-10" />
       <PublicFooter />
     </div>
   );

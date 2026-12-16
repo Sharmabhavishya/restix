@@ -58,11 +58,18 @@ describe("event suggestions", () => {
   });
 
   it("checks request input: past dates, junk categories, long names", () => {
-    expect(admin.suggestionInput.safeParse({ name: "Old", startsAt: "2020-01-01T19:00" }).success).toBe(false);
-    expect(admin.suggestionInput.safeParse({ name: "Odd", category: "rave" }).data?.category).toBeNull();
-    expect(admin.suggestionInput.safeParse({ name: "x".repeat(121) }).success).toBe(false);
-    expect(admin.suggestionInput.safeParse({ name: "  " }).success).toBe(false);
-    expect(admin.suggestionInput.safeParse({ name: "होली मिलन 🎉" }).success).toBe(true);
+    const whole = { name: "Holi Night", startsAt: "2099-03-04T19:00", venue: "Main ground", category: "party" };
+    const bad = (over: object) => Object.keys(Object.fromEntries((admin.suggestionInput.safeParse({ ...whole, ...over }).error?.issues ?? []).map((i) => [String(i.path[0]), 1])));
+    expect(bad({})).toEqual([]);
+    expect(bad({ name: "होली मिलन 🎉" })).toEqual([]);
+    expect(bad({ startsAt: "2020-01-01T19:00" })).toEqual(["startsAt"]);
+    expect(bad({ category: "rave" })).toEqual(["category"]);
+    expect(bad({ name: "x".repeat(121) })).toEqual(["name"]);
+    expect(bad({ name: "  " })).toEqual(["name"]);
+    expect(bad({ audience: "selected", audienceCollegeIds: [] })).toEqual(["audienceCollegeIds"]);
+    // A name alone isn't an event: the time, the place and the kind are asked for, each in its own words.
+    const alone = admin.suggestionInput.safeParse({ name: "Holi Night" }).error!.issues.map((i) => String(i.path[0]));
+    expect(alone).toEqual(expect.arrayContaining(["startsAt", "venue", "category"]));
   });
 
   it("won't let a student pre-approve, read others' suggestions or decide them", async () => {

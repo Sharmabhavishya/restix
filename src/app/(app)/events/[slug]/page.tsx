@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDays, CalendarPlus, MapPin } from "lucide-react";
+import { CalendarDays, CalendarPlus, MapPin, Users } from "lucide-react";
 import { requireBrowser } from "@/server/auth/viewer";
 import { getEventBySlug } from "@/server/events";
 import { displayStatus, searchListings } from "@/server/listings";
@@ -15,6 +15,12 @@ import { buttonClass } from "@/components/ui/button";
 import { TrackView } from "@/components/track";
 import { ShareButton } from "@/components/share-button";
 import { EventPoster } from "@/components/event-poster";
+import { EntryRuleCard } from "@/components/entry-rule";
+import { WantDetails } from "@/components/want-details";
+import { DemandPanel } from "@/components/demand-panel";
+import { eventDemand, myWant } from "@/server/wants";
+import { privateProfile } from "@/server/profile";
+import { mailOn } from "@/server/mail";
 import { WantButton } from "@/components/want-button";
 import { SaveButton } from "@/components/save-button";
 
@@ -27,6 +33,7 @@ export default async function EventPage({ params }: PageProps<"/events/[slug]">)
   const event = await getEventBySlug(viewer.id, slug);
   if (!event) notFound();
   const { items, total } = await searchListings(viewer.id, { event: slug, sort: "price_asc" });
+  const [want, demand, priv] = await Promise.all([event.iWant ? myWant(viewer.id, event.id) : null, eventDemand(viewer.id, event.id), event.iWant ? privateProfile(viewer.id) : null]);
   const resaleOk = event.transferPolicy === "allowed" || event.transferPolicy === "face_value_only";
   const canList = resaleOk && (event.status === "scheduled" || event.status === "postponed") && (event.endsAt ?? event.startsAt) > new Date();
 
@@ -54,7 +61,14 @@ export default async function EventPage({ params }: PageProps<"/events/[slug]">)
               <CalendarDays className="size-4" aria-hidden />
               {formatDateTime(event.startsAt)}{event.endsAt ? ` – ${formatTime(event.endsAt)}` : ""}
             </li>
-            {event.venue && <li className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{event.venue}</li>}
+            {event.venue && <li className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{event.venue}{event.hostCollege ? `, ${event.hostCollege}` : ""}</li>}
+            {!event.venue && event.hostCollege && <li className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{event.hostCollege}</li>}
+            {event.audience !== "college" && (
+              <li className="flex items-center gap-1.5">
+                <Users className="size-4" aria-hidden />
+                {event.audience === "all" ? "Open to every college on ResTix" : `Open to ${[event.hostCollege, ...event.audienceColleges].filter(Boolean).join(", ")}${event.hostCollege ? "" : " and your college"}`}
+              </li>
+            )}
           </ul>
           {/* Real events only: the .ics route reads the same public lookup as /e/[slug], which never serves sample events. */}
           {canList && !event.isFixture && (
@@ -78,36 +92,11 @@ export default async function EventPage({ params }: PageProps<"/events/[slug]">)
         </Notice>
       )}
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section aria-labelledby="listings-heading">
-          <div className="mb-3 flex items-baseline justify-between gap-4">
-            <h2 id="listings-heading" className="text-lg font-semibold">
-              {total ? `${total} ${total === 1 ? "listing" : "listings"}, cheapest first` : "Listings"}
-            </h2>
-          </div>
-          {items.length === 0 ? (
-            <EmptyState title={canList ? "no one's selling yet" : "no listings"}>
-              {canList ? "If you've got a spare, you'd be the first." : "Listings for this event aren't open on ResTix."}
-            </EmptyState>
-          ) : (
-            <ul className="rise-list grid gap-5 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-              {items.map((l) => (
-                <li key={l.id}>
-                  <TicketCard
-                    listing={l}
-                    status={displayStatus(l)}
-                    href={`/listings/${l.id}`}
-                    showEvent={false}
-                    save={l.sellerId === viewer.id ? undefined : <SaveButton listingId={l.id} saved={Boolean(l.saved)} />}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <aside className="flex flex-col gap-4">
-          {(event.ticketTypes.length > 0 || event.ticketFormat) && (
+      <div className="mb-9 grid gap-4 empty:hidden sm:grid-cols-2 lg:grid-cols-3">
+          {canList && event.iWant && <WantDetails eventId={event.id} quantity={want?.quantity ?? 1} maxPricePaise={want?.maxPricePaise ?? null} alertsOn={priv?.emailAlerts ?? false} mail={mailOn()} />}
+          {canList && demand.people > 0 && <DemandPanel demand={demand} sellHref={`/sell?event=${event.slug}`} />}
+          {canList && <EntryRuleCard rule={event.entryRule} note={event.entryNote} host={event.hostCollege ?? null} outsider={Boolean(event.hostCollege)} />}
+          {(event.ticketTypes.length > 1 || (event.ticketTypes.length > 0 && items.length === 0)) && (
             <Panel className="p-5">
               <h2 className="font-semibold">Tickets</h2>
               {event.ticketFormat && (() => {
@@ -129,8 +118,34 @@ export default async function EventPage({ params }: PageProps<"/events/[slug]">)
               </ul>
             </Panel>
           )}
-        </aside>
       </div>
+        <section aria-labelledby="listings-heading">
+          <div className="mb-3 flex items-baseline justify-between gap-4">
+            <h2 id="listings-heading" className="font-display text-[clamp(1.6rem,4vw,2.2rem)] leading-tight font-extrabold tracking-[-0.035em]">
+              {total ? `${total} ${total === 1 ? "listing" : "listings"}, cheapest first` : "Listings"}
+            </h2>
+          </div>
+          {items.length === 0 ? (
+            <EmptyState title={canList ? "no one's selling yet" : "no listings"}>
+              {canList ? "If you've got a spare, you'd be the first." : "Listings for this event aren't open on ResTix."}
+            </EmptyState>
+          ) : (
+            <ul className="rise-list grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+              {items.map((l) => (
+                <li key={l.id}>
+                  <TicketCard
+                    listing={l}
+                    status={displayStatus(l)}
+                    href={`/listings/${l.id}`}
+                    showEvent={false}
+                    save={l.sellerId === viewer.id ? undefined : <SaveButton listingId={l.id} saved={Boolean(l.saved)} />}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
     </>
   );
 }

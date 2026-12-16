@@ -18,6 +18,8 @@ export default defineConfig({
     baseURL: `http://localhost:${APP_PORT}`,
     // Uses the installed Chrome rather than downloading a browser.
     channel: "chrome",
+    // Dark first: it is what nearly everyone uses (CLAUDE.md). Light has its own axe run in a11y.spec.ts.
+    colorScheme: "dark",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
@@ -47,7 +49,7 @@ export default defineConfig({
         AUTH_MODE: "dev",
         RESTIX_LOCAL_PROD_TEST: "1",
         DEV_AUTH_SECRET: "e2e-secret-e2e-secret-e2e-secret-0123",
-        ALLOWED_EMAIL_DOMAINS: "snu.edu.in",
+        ALLOWED_EMAIL_DOMAINS: "snu.edu.in,*.goa.bits-pilani.ac.in",
         DEFAULT_COLLEGE_SLUG: "snu",
         CRON_SECRET: "e2e-cron-secret-0123456789",
       },

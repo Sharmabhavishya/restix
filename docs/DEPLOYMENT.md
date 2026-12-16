@@ -20,14 +20,14 @@ See `.env.example`. Production values:
 | Variable | Value |
 | --- | --- |
 | `DATABASE_URL` | Supabase **transaction pooler** string (port 6543), user `postgres.<ref>`, with the DB password |
-| `DB_POOL_MAX` | `3`-`5` (serverless instances each open their own pool) |
+| `DB_POOL_MAX` | `3`-`5` (serverless instances each open their own pool; a signed-in page uses up to 3 transactions at once) |
 | `APP_URL` | `https://your-domain` (no trailing slash) |
 | `AUTH_MODE` | `supabase` |
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://<ref>.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the project's publishable key (`sb_publishable_...`) |
-| `ALLOWED_EMAIL_DOMAINS` | the verified institutional domain(s), e.g. `snu.edu.in` |
-| `DEFAULT_COLLEGE_SLUG` | e.g. `snu` |
-| `CRON_SECRET` | 32+ random characters |
+| `ALLOWED_EMAIL_DOMAINS` | the verified institutional domains: `snu.edu.in` (exact) and `*.iitm.ac.in` (a domain family: the domain and addresses under it, never `alumni.*`). The full list for SNU, the 23 IITs and the 3 BITS campuses is in `.env.example` |
+| `DEFAULT_COLLEGE_SLUG` | e.g. `snu` (the college that `TEST_EMAILS` testers join) |
+| `CRON_SECRET` | 32+ random characters. |
 
 Never set `DEV_AUTH_SECRET` or `RESTIX_LOCAL_PROD_TEST` in production. Dev sign-in is also
 refused whenever `NODE_ENV=production` or `VERCEL` is set, as a second guard.
@@ -47,11 +47,16 @@ refused whenever `NODE_ENV=production` or `VERCEL` is set, as a second guard.
    ```
 4. **Data API:** Settings > API > Exposed schemas must NOT include `restix` (default is
    `public, graphql_public`). This keeps the tables unreachable with the public key.
-5. Register the college:
+5. Register the colleges. Migration `20261214090000` already adds the 23 IITs and the three BITS
+   Pilani campuses (Pilani, Goa, Hyderabad). Add others with the script:
    ```bash
    DATABASE_URL=... npm run college:add -- --slug snu --name "Shiv Nadar University" --short SNU --domain snu.edu.in
+   DATABASE_URL=... npm run college:add -- --slug some-college --name "Full Name" --short "Short" --domain college.ac.in --subdomains
    ```
-   Confirm the official name and domain with the institution first.
+   Confirm the official name and domain with the institution first. Then add the domain to
+   `ALLOWED_EMAIL_DOMAINS` (`college.ac.in`, or `*.college.ac.in` with `--subdomains`) and redeploy.
+   A college also needs a moderator from that college (`npm run admin:grant`) to add its events
+   and approve event requests; moderators only act on their own college.
 
 ## 3. Google OAuth client
 
@@ -80,14 +85,20 @@ refused whenever `NODE_ENV=production` or `VERCEL` is set, as a second guard.
    create or replace function public.restix_before_user_created(event jsonb) returns jsonb
    language plpgsql as $$
    begin
-     if split_part(lower(event->'user'->>'email'), '@', 2) <> all (array['snu.edu.in']) then
+     -- Exact domains, and domain families (the domain or any subdomain, except alumni ones).
+     if not (split_part(lower(event->'user'->>'email'), '@', 2) = any (array['snu.edu.in'])
+             or exists (select 1 from unnest(array['iitm.ac.in', 'goa.bits-pilani.ac.in']) f(d)
+                        where split_part(lower(event->'user'->>'email'), '@', 2) = f.d
+                           or (split_part(lower(event->'user'->>'email'), '@', 2) like '%.' || f.d
+                               and split_part(lower(event->'user'->>'email'), '@', 2) !~ '(^|\.)alumni[^.]*\.'))) then
        return jsonb_build_object('error', jsonb_build_object('http_code', 403, 'message', 'Use your college account'));
      end if;
      return '{}'::jsonb;
    end $$;
    ```
    ResTix enforces the same rule on every request regardless; the hook only keeps stray
-   accounts out of `auth.users`. Keep its domain list in sync with `ALLOWED_EMAIL_DOMAINS`.
+   accounts out of `auth.users`. Keep its domain lists in sync with `ALLOWED_EMAIL_DOMAINS`:
+   when you add colleges there, add them here too, or the hook refuses those students first.
 4. Consider a session time-box (Authentication > Sessions) if available on your plan, so an
    account that loses access to its institutional mailbox is signed out sooner.
 
@@ -109,6 +120,8 @@ The first person signs in normally, then from your machine:
 ```bash
 DATABASE_URL=... npm run admin:grant -- your.name@snu.edu.in admin
 ```
+Use `platform` instead of `admin` for the owner: that account runs every college, not only its own.
+
 After that, admins grant roles in the app (Moderation > Accounts).
 
 ## 7. Daily maintenance
@@ -137,3 +150,24 @@ If the project is paused for inactivity, restore it from the Supabase dashboard;
 - [ ] Cron returns 200 with the secret, 401 without
 - [ ] Privacy and terms reviewed by the institution
 - [ ] Hosting plan's terms confirmed for this use
+
+## Email alerts (optional, free)
+
+1. Make a new Gmail account only for ResTix (not your own: its password ends up on the server).
+2. In that account turn on 2-Step Verification, then create an app password at
+   https://myaccount.google.com/apppasswords.
+3. Optional check on your own computer: put the two values in `.env.local`, then `npm run mail:test -- you@example.com`.
+4. On Vercel add `SMTP_USER` (the address), `SMTP_PASS` (the app password, type it there yourself and nowhere
+   else) and redeploy. Reports and requests go to that same address; set `ADMIN_ALERT_EMAIL` only to send
+   them somewhere else.
+5. Open Dashboard and tap "Send a test".
+
+Personal Gmail is widely reported to stop at about 500 emails a day; ResTix stops itself at 400. If a college
+mail server files the alerts as spam, or the limit gets tight, buy a domain and switch the same variables to a
+mail service. Without these variables the switches stay hidden and nothing is sent.
+
+The daily job now runs at 04:30 UTC (10 am in India), because it also sends the "still have it?" emails.
+
+**Migrations run by themselves.** A push to `master` builds on Vercel; once the build succeeds, `scripts/release.ts`
+applies new migrations to the live database and adds the fests in `scripts/real-events.ts` that it has never had. If
+that fails, the deployment fails and the old version stays live. Previews never touch the database.

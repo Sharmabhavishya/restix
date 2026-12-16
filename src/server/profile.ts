@@ -5,8 +5,8 @@ import { allow } from "./rate-limit";
 type Result = { ok: true; message?: string } | { ok: false; error: string };
 
 export async function privateProfile(viewerId: string) {
-  const [row] = await asUser(viewerId, (tx) => tx<{ email: string; whatsappNumber: string | null }[]>`
-    select email, whatsapp_number from restix.profile_private where user_id = ${viewerId}`);
+  const [row] = await asUser(viewerId, (tx) => tx<{ email: string; whatsappNumber: string | null; emailAlerts: boolean }[]>`
+    select email, whatsapp_number, email_alerts from restix.profile_private where user_id = ${viewerId}`);
   return row ?? null;
 }
 
@@ -25,6 +25,12 @@ export async function updateProfile(viewerId: string, input: { whatsapp: string 
     console.error("profile update failed", err instanceof Error ? err.message : err);
     return { ok: false, error: "Your changes weren't saved because of a server error. Try again." };
   }
+}
+
+export async function setEmailAlerts(viewerId: string, on: boolean): Promise<{ ok: boolean; error?: string }> {
+  if (!(await allow("profile", viewerId))) return { ok: false, error: "Too many changes in a short time. Try again later." };
+  await asUser(viewerId, (tx) => tx`update restix.profile_private set email_alerts = ${on} where user_id = ${viewerId}`);
+  return { ok: true };
 }
 
 /**
@@ -103,6 +109,8 @@ export async function profileSummary(viewerId: string) {
 
 export async function pendingInquiryCount(viewerId: string): Promise<number> {
   const [row] = await asUser(viewerId, (tx) => tx<{ n: number }[]>`
-    select count(*)::int as n from restix.inquiries where seller_id = ${viewerId} and status = 'pending'`);
+    select count(*)::int as n from restix.inquiries where seller_id = ${viewerId} and status = 'pending'
+          and not exists (select 1 from restix.ticket_listings ol join restix.events oe on oe.id = ol.event_id
+                          where ol.id = inquiries.listing_id and oe.starts_at < now() - interval '24 hours')`);
   return row?.n ?? 0;
 }

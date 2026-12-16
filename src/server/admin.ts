@@ -15,7 +15,9 @@ async function isAdmin(tx: Tx, userId: string): Promise<boolean> {
 }
 
 export interface Dashboard {
-  attention: { openReports: number; inReview: number; pendingListings: number; openAppeals: number; openSuggestions: number; disputes: number; unknownPolicy: number };
+  attention: { openReports: number; inReview: number; pendingListings: number; openAppeals: number; openSuggestions: number; disputes: number; unknownPolicy: number; collegeRequests: number };
+  /** The latest things that happened in the moderator's college, newest first. */
+  feed: { kind: "student" | "listing" | "request" | "report" | "handover"; what: string; at: Date }[];
   numbers: {
     users: number; newUsers: number; restricted: number;
     liveListings: number; liveTickets: number; upcomingEvents: number;
@@ -35,11 +37,12 @@ export async function dashboard(modId: string): Promise<Dashboard> {
              (select count(*)::int from restix.event_suggestions where status = 'open') as open_suggestions,
              (select count(distinct inquiry_id)::int from restix.transaction_confirmations
                where outcome = 'disputed' and created_at > now() - interval '30 days') as disputes,
-             (select count(*)::int from restix.events where transfer_policy = 'unknown' and starts_at > now()) as unknown_policy`;
+             (select count(*)::int from restix.events where transfer_policy = 'unknown' and starts_at > now()) as unknown_policy,
+             (select count(*)::int from restix.college_requests where status = 'open') as college_requests`;
     const [numbers] = await tx<Dashboard["numbers"][]>`
-      select (select count(*)::int from restix.profiles where college_id = restix.my_college_id()) as users,
-             (select count(*)::int from restix.profiles where college_id = restix.my_college_id() and created_at > now() - interval '7 days') as new_users,
-             (select count(*)::int from restix.profiles where college_id = restix.my_college_id() and status <> 'active') as restricted,
+      select (select count(*)::int from restix.profiles where (college_id = (select restix.my_college_id()) or (select restix.is_platform()))) as users,
+             (select count(*)::int from restix.profiles where (college_id = (select restix.my_college_id()) or (select restix.is_platform())) and created_at > now() - interval '7 days') as new_users,
+             (select count(*)::int from restix.profiles where (college_id = (select restix.my_college_id()) or (select restix.is_platform())) and status <> 'active') as restricted,
              (select count(*)::int from restix.ticket_listings where status = 'active' and expires_at > now()) as live_listings,
              (select coalesce(sum(quantity), 0)::int from restix.ticket_listings where status = 'active' and expires_at > now()) as live_tickets,
              (select count(*)::int from restix.events where starts_at > now() and status = 'scheduled') as upcoming_events,
@@ -50,9 +53,23 @@ export async function dashboard(modId: string): Promise<Dashboard> {
     const newest = await tx<Dashboard["newest"]>`
       select p.id, p.display_name, pp.email, p.created_at
       from restix.profiles p left join restix.profile_private pp on pp.user_id = p.id
-      where p.college_id = restix.my_college_id()
+      where (p.college_id = (select restix.my_college_id()) or (select restix.is_platform()))
       order by p.created_at desc limit 6`;
-    return { attention, numbers, newest };
+    const feed = await tx<Dashboard["feed"]>`
+      select * from (
+        (select 'student' as kind, display_name as what, created_at as at from restix.profiles where (college_id = (select restix.my_college_id()) or (select restix.is_platform())) order by created_at desc limit 8)
+        union all
+        (select 'listing', e.name, l.published_at from restix.ticket_listings l join restix.events e on e.id = l.event_id where l.published_at is not null order by l.published_at desc limit 8)
+        union all
+        (select 'request', e.name, i.created_at from restix.inquiries i join restix.ticket_listings l on l.id = i.listing_id join restix.events e on e.id = l.event_id order by i.created_at desc limit 8)
+        union all
+        (select 'report', replace(reason, '_', ' '), created_at from restix.reports order by created_at desc limit 8)
+        union all
+        (select 'handover', e.name, c.created_at from restix.transaction_confirmations c join restix.inquiries i on i.id = c.inquiry_id
+           join restix.ticket_listings l on l.id = i.listing_id join restix.events e on e.id = l.event_id
+           where c.outcome = 'completed' and c.party = 'seller' order by c.created_at desc limit 8)
+      ) f order by at desc limit 9`;
+    return { attention, numbers, newest, feed };
   });
 }
 
@@ -110,7 +127,7 @@ export async function exportAccounts(adminId: string): Promise<ExportRow[] | nul
       from restix.profiles p
       left join restix.profile_private pp on pp.user_id = p.id
       left join restix.admin_roles r on r.user_id = p.id
-      where p.college_id = restix.my_college_id()
+      where (p.college_id = (select restix.my_college_id()) or (select restix.is_platform()))
       order by p.created_at`;
     await audit(tx, adminId, { action: "export_users", reason: "Exported accounts to a spreadsheet", metadata: { rows: rows.length } });
     return rows;
@@ -135,7 +152,7 @@ export async function listAccounts(modId: string, opts: { q: string; show: Accou
   return asUser(modId, async (tx) => {
     // Moderators need to identify people, not phone them: numbers are for the admin, whose export is logged.
     const seeNumbers = await isAdmin(tx, modId);
-    const where = tx`where p.college_id = restix.my_college_id()
+    const where = tx`where (p.college_id = (select restix.my_college_id()) or (select restix.is_platform()))
       ${opts.q ? tx`and (p.display_name ilike ${pattern} or pp.email ilike ${pattern})` : tx``}
       ${opts.show === "team" ? tx`and r.role is not null` : tx``}
       ${opts.show === "flagged" ? tx`and (p.status <> 'active' or exists (select 1 from restix.reports x where x.reported_user_id = p.id))` : tx``}`;

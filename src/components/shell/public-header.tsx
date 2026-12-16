@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { Wordmark } from "../logo";
 import { ButtonLink } from "../ui/button";
+import { CONTACT_EMAIL } from "@/lib/contact";
 import { getViewer } from "@/server/auth/viewer";
 
-export async function PublicHeader() {
+/** hideSignIn: on the sign-in page itself, where the button would repeat the page. */
+export async function PublicHeader({ hideSignIn = false }: { hideSignIn?: boolean } = {}) {
   const viewer = await getViewer().catch(() => null);
   const signedIn = viewer && (viewer.access === "ok" || viewer.access === "restricted");
   return (
@@ -19,7 +21,7 @@ export async function PublicHeader() {
           <ButtonLink href="/tickets" variant="dark" size="sm">
             Open ResTix
           </ButtonLink>
-        ) : (
+        ) : hideSignIn ? null : (
           <ButtonLink href="/sign-in" variant="dark" size="sm">
             Sign in
           </ButtonLink>
@@ -38,6 +40,7 @@ export function PublicFooter() {
           <Link href="/safety" className="tap hover:text-ink">Safety</Link>
           <Link href="/privacy" className="tap hover:text-ink">Privacy</Link>
           <Link href="/terms" className="tap hover:text-ink">Terms</Link>
+          <a href={`mailto:${CONTACT_EMAIL}`} className="tap hover:text-ink">Email us</a>
         </nav>
       </div>
     </footer>

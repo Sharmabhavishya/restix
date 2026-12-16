@@ -6,6 +6,7 @@ import { FORMAT_LABEL, POLICY_LABEL, type TicketFormat, type TransferPolicy } fr
 import { formatPaise } from "@/lib/money";
 import { relativeTime } from "@/lib/format";
 import { ModForm } from "../mod-form";
+import { QueueBar } from "../queue-bar";
 import { EmptyState, PageTitle, Panel } from "@/components/ui/bits";
 
 export const metadata: Metadata = { title: "Listing checks" };
@@ -19,6 +20,7 @@ export default async function ReviewsPage() {
         title="Listing checks"
         sub="Listings for events whose resale rules aren't confirmed. Approve only if you know resale is allowed; better still, confirm the event's policy so future listings go live on their own."
       />
+      <QueueBar modId={mod.id} at="reviews" />
       {rows.length === 0 ? (
         <EmptyState title="nothing waiting">Listings for events with an unconfirmed policy show up here.</EmptyState>
       ) : (
@@ -44,6 +46,7 @@ export default async function ReviewsPage() {
                   hidden={{ listingId: l.id, version: String(l.version) }}
                   compact
                   placeholder="e.g. Organisers confirmed transfers are fine"
+                  quick={["Organisers allow resale", "Organisers don't allow resale", "Couldn't confirm the rule"]}
                   ops={[
                     { op: "listing:approve", label: "Approve", tone: "primary" },
                     { op: "listing:reject", label: "Reject", tone: "danger" },

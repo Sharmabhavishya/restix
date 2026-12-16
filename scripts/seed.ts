@@ -11,7 +11,8 @@ const DAY = 24 * 60 * 60 * 1000;
 export async function seed(databaseUrl: string, log: (msg: string) => void = console.log) {
   const sql = postgres(databaseUrl, { max: 1, prepare: false, onnotice: () => {} });
   try {
-    const [{ count }] = await sql<{ count: number }[]>`select count(*)::int as count from restix.colleges`;
+    // Migrations create real colleges (IITs, BITS), so look for the dev college itself.
+    const [{ count }] = await sql<{ count: number }[]>`select count(*)::int as count from restix.colleges where slug = ${DEV_COLLEGE.slug}`;
     if (count > 0) {
       log("seed: database already has data, skipping");
       return;
@@ -23,10 +24,12 @@ export async function seed(databaseUrl: string, log: (msg: string) => void = con
       await tx`insert into restix.college_email_domains (domain, college_id) values (${DEV_COLLEGE.domain}, ${college.id})`;
 
       for (const u of DEV_USERS) {
+        const [home] = u.college === DEV_COLLEGE.slug ? [college] : await tx<{ id: string }[]>`select id from restix.colleges where slug = ${u.college}`;
+        if (!home) continue; // its college's migration hasn't run
         await tx`insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
                  values (${u.id}, ${u.email}, now(), ${tx.json({ full_name: u.name })})`;
         await tx`insert into restix.profiles (id, college_id, display_name, email_verified_at, onboarded_at)
-                 values (${u.id}, ${college.id}, ${u.name}, now(), now())`;
+                 values (${u.id}, ${home.id}, ${u.name}, now(), now())`;
         await tx`insert into restix.profile_private (user_id, email) values (${u.id}, ${u.email})`;
         if (u.role) await tx`insert into restix.admin_roles (user_id, role) values (${u.id}, ${u.role})`;
       }

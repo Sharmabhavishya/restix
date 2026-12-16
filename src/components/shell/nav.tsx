@@ -4,13 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
-  BarChart3, CalendarDays, ClipboardCheck, Flag, Gavel, Inbox, LayoutDashboard, LayoutList, Menu, ScrollText, Search, ShieldCheck, Tag, User, Users, X,
-} from "lucide-react";
+  BarChart3, CalendarDays, ClipboardCheck, Flag, Gavel, Inbox, LayoutDashboard, LayoutList, Menu, ScrollText, Search, ShieldCheck, Tag, User, Users, X, GraduationCap } from "lucide-react";
 import { Wordmark } from "../logo";
+import { Glide } from "../ui/glide";
 
 const ICONS = {
   search: Search, calendar: CalendarDays, tag: Tag, list: LayoutList, inbox: Inbox, user: User,
-  flag: Flag, review: ClipboardCheck, users: Users, gavel: Gavel, log: ScrollText, chart: BarChart3, dash: LayoutDashboard, team: ShieldCheck,
+  flag: Flag, review: ClipboardCheck, users: Users, gavel: Gavel, log: ScrollText, chart: BarChart3, dash: LayoutDashboard, team: ShieldCheck, shield: ShieldCheck, college: GraduationCap,
 } as const;
 
 export interface NavItem {
@@ -34,7 +34,8 @@ function isActive(pathname: string, item: NavItem) {
 function NavLinks({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () => void }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="flex flex-col gap-6">
+    <nav aria-label="Main">
+      <Glide pill="rounded-[var(--radius-control)] bg-accent-soft" className="flex flex-col gap-6">
       {groups.map((group, gi) => (
         <div key={gi}>
           {group.label && <p className="mb-2 px-3 text-[13px] text-muted">{group.label}</p>}
@@ -67,6 +68,7 @@ function NavLinks({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () 
           </ul>
         </div>
       ))}
+      </Glide>
     </nav>
   );
 }
@@ -142,7 +144,7 @@ export function MobileBar({ groups, footer, scope }: { groups: NavGroup[]; foote
         </button>
       </div>
       {open && (
-        <div ref={sheet} id="mobile-menu" role="dialog" aria-modal="true" aria-label="Menu" className="fixed inset-0 z-40 flex flex-col bg-ground">
+        <div ref={sheet} id="mobile-menu" role="dialog" aria-modal="true" aria-label="Menu" className="menu-in fixed inset-0 z-40 flex flex-col bg-ground">
           <div className="flex h-12 flex-none items-center justify-between border-b border-border px-4">
             <span className="text-sm text-muted">{scope}</span>
             <button type="button" onClick={() => setOpen(false)} className="-mr-2 flex size-11 items-center justify-center rounded-[var(--radius-control)] hover:bg-raised" autoFocus>

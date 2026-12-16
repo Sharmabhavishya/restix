@@ -56,6 +56,7 @@ export function daysUntil(d: Date, now = new Date()): number {
 
 /** How soon an event is, said casually: "tonight", "tomorrow", "in 5 days", "in 3 weeks". */
 export function countdown(d: Date, now = new Date()): string {
+  if (now.getTime() - d.getTime() > 12 * 3_600_000) return "already happened";
   if (d.getTime() <= now.getTime()) return "happening now";
   const days = daysUntil(d, now);
   if (days === 0) return Number(hour24.format(d)) >= 17 ? "tonight" : "today";

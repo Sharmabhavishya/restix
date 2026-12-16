@@ -44,10 +44,11 @@ describe("event ticket format and levels", () => {
   });
 
   it("cleans the levels a student types", async () => {
-    const parsed = admin.suggestionInput.parse({ name: "Gig", ticketTypes: ["Fan pit", " Gold  stand, Silver", "fan PIT", ""] });
+    const basics = { startsAt: "2099-01-01T19:00", venue: "Main ground", category: "concert" };
+    const parsed = admin.suggestionInput.parse({ ...basics, name: "Gig", ticketTypes: ["Fan pit", " Gold  stand, Silver", "fan PIT", ""] });
     expect(parsed.ticketTypes).toEqual(["Fan pit", "Gold stand", "Silver"]);
-    expect(admin.suggestionInput.safeParse({ name: "Gig", ticketFormat: "hologram" }).success).toBe(false);
-    expect(admin.suggestionInput.parse({ name: "Gig", ticketFormat: "" }).ticketFormat).toBeNull();
+    expect(admin.suggestionInput.safeParse({ ...basics, name: "Gig", ticketFormat: "hologram" }).success).toBe(false);
+    expect(admin.suggestionInput.parse({ ...basics, name: "Gig", ticketFormat: "" }).ticketFormat).toBeNull();
   });
 
   it("stores the format a moderator sets on an event, and lets them change or clear it", async () => {

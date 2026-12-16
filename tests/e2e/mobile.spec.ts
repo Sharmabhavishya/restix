@@ -6,7 +6,8 @@ async function clippedText(page: Page) {
     const width = document.documentElement.clientWidth;
     const out: string[] = [];
     for (const el of Array.from(document.querySelectorAll<HTMLElement>("h1, h2, h3, p, a, button, label, li span"))) {
-      if (el.closest("[aria-hidden='true']")) continue; // decorative crops are intentional
+      if (el.closest("[aria-hidden='true']") || el.closest(".sr-only")) continue; // decorative crops are intentional
+      if (!el.checkVisibility({ visibilityProperty: true })) continue; // parked off screen until it's opened
       // Rows designed to scroll sideways (chip filters) are fine; the page itself must not.
       let scroller: HTMLElement | null = el.parentElement;
       while (scroller && !["auto", "scroll"].includes(getComputedStyle(scroller).overflowX)) scroller = scroller.parentElement;

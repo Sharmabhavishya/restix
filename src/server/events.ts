@@ -1,7 +1,9 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import type { EventStatus, TicketFormat, TransferPolicy } from "@/lib/listing-rules";
 import { asSystem, asUser, type Tx } from "./db";
 import { wantsFor } from "./wants";
+import type { EntryRule } from "@/lib/entry-rules";
 
 export interface EventSummary {
   id: string;
@@ -21,10 +23,16 @@ export interface EventSummary {
   /** Cover image version (null without a cover) and its tiny blurred placeholder. */
   coverVersion: number | null;
   coverBlur: string | null;
+  /** The default photo someone picked for it (lib/event-photos.ts). */
+  photo?: number | null;
   /** Students looking for tickets to it (a count only), and whether the viewer is one of them. */
   wantCount?: number;
   iWant?: boolean;
+  /** Short name of the college that runs the event, when it isn't the viewer's own college. */
+  hostCollege?: string | null;
 }
+
+export type EventAudience = "college" | "all" | "selected";
 
 export interface TicketType {
   id: string;
@@ -34,9 +42,14 @@ export interface TicketType {
 
 export interface EventDetail extends EventSummary {
   description: string | null;
+  /** Who can see the event and buy tickets for it, and (for "selected") the invited colleges. */
+  audience: EventAudience;
+  audienceColleges: string[];
   /** The kind of ticket the whole event uses, when the event says. */
   ticketFormat: TicketFormat | null;
   policyUpdatedAt: Date | null;
+  entryRule: EntryRule;
+  entryNote: string | null;
   ticketTypes: TicketType[];
 }
 
@@ -49,18 +62,20 @@ export const available = (tx: Tx) => tx`l.status = 'active' and l.expires_at > n
 // The rest stay in the moderators' views until someone confirms the rules.
 const resaleOk = (tx: Tx) => tx`e.transfer_policy in ('allowed', 'face_value_only')`;
 
-/** Upcoming events for a college with live availability, for signed-in students. */
+/** Upcoming events the student can see (own college, and events open to it) with live availability. */
 export async function listUpcomingEvents(viewerId: string, opts: { includePast?: boolean } = {}): Promise<EventSummary[]> {
   return asUser(viewerId, async (tx) => withWants(tx, viewerId, await tx<EventSummary[]>`
     select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.status, e.transfer_policy,
-           e.policy_source, e.is_fixture, c.version as cover_version, c.blur as cover_blur,
+           e.policy_source, e.is_fixture, e.photo, c.version as cover_version, c.blur as cover_blur,
            count(l.id)::int as available_listings,
            coalesce(sum(l.quantity), 0)::int as available_tickets,
-           min(l.asking_price_paise)::int as lowest_price_paise
+           min(l.asking_price_paise)::int as lowest_price_paise,
+           (case when e.college_id = restix.my_college_id() then null else (select hc.short_name from restix.colleges hc where hc.id = e.college_id) end) as host_college
     from restix.events e
     left join restix.event_covers c on c.event_id = e.id
     left join restix.ticket_listings l on l.event_id = e.id and ${available(tx)}
-    where e.college_id = restix.my_college_id() and ${resaleOk(tx)}
+    -- Which events: the events read policy (own college, plus events open to it).
+    where ${resaleOk(tx)}
       and (${opts.includePast ?? false} or coalesce(e.ends_at, e.starts_at) > now())
     group by e.id, c.event_id
     order by e.starts_at`));
@@ -76,40 +91,77 @@ async function withWants<T extends { id: string; wantCount?: number; iWant?: boo
 }
 
 /**
- * The public landing page's view of a college: upcoming events and how many tickets are
+ * The public landing page's view of every college: upcoming events and how many tickets are
  * available, with no listing, seller or student data. Runs with system privileges, so it
  * selects only these aggregate columns.
  */
-export async function publicUpcomingEvents(collegeSlug?: string): Promise<{ college: { name: string; shortName: string } | null; events: EventSummary[]; totalTickets: number }> {
+async function publicUpcomingEventsUncached(): Promise<{ events: (EventSummary & { collegeShortName: string })[]; totalTickets: number }> {
   return asSystem(async (tx) => {
-    const [college] = collegeSlug
-      ? await tx<{ id: string; name: string; shortName: string }[]>`
-          select id, name, short_name from restix.colleges where slug = ${collegeSlug}`
-      : await tx<{ id: string; name: string; shortName: string }[]>`
-          select id, name, short_name from restix.colleges order by created_at limit 1`;
-    if (!college) return { college: null, events: [], totalTickets: 0 };
-    const events = await tx<EventSummary[]>`
+    // Every college's upcoming events, soonest first, each with its college's short name.
+    const events = await tx<(EventSummary & { collegeShortName: string })[]>`
       select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.status, e.transfer_policy,
-             e.policy_source, e.is_fixture, null::int as cover_version, null as cover_blur,
+             e.policy_source, e.is_fixture, e.photo, null::int as cover_version, null as cover_blur,
+             c.short_name as college_short_name,
              count(l.id)::int as available_listings,
              coalesce(sum(l.quantity), 0)::int as available_tickets,
              min(l.asking_price_paise)::int as lowest_price_paise
       from restix.events e
+      join restix.colleges c on c.id = e.college_id
       left join restix.ticket_listings l on l.event_id = e.id and ${available(tx)}
-      where e.college_id = ${college.id} and coalesce(e.ends_at, e.starts_at) > now()
+      where coalesce(e.ends_at, e.starts_at) > now()
         and e.status <> 'cancelled' and ${resaleOk(tx)}
-      group by e.id
+      group by e.id, c.short_name
       order by e.starts_at
       limit 8`;
-    // The headline count covers every upcoming event, not just the eight rows shown.
+    // The headline count covers every upcoming event, not just the eight rows shown. Sample events
+    // keep their label in the rows and stay out of the number.
     const [{ totalTickets }] = await tx<{ totalTickets: number }[]>`
       select coalesce(sum(l.quantity), 0)::int as total_tickets
       from restix.ticket_listings l
       join restix.events e on e.id = l.event_id
-      where e.college_id = ${college.id} and coalesce(e.ends_at, e.starts_at) > now()
-        and e.status <> 'cancelled' and ${resaleOk(tx)} and ${available(tx)}`;
-    return { college: { name: college.name, shortName: college.shortName }, events, totalTickets };
+      where coalesce(e.ends_at, e.starts_at) > now()
+        and e.status <> 'cancelled' and not e.is_fixture and ${resaleOk(tx)} and ${available(tx)}`;
+    return { events, totalTickets };
   });
+}
+
+export interface PublicCollege {
+  slug: string;
+  name: string;
+  shortName: string;
+  /** The email domains (a family covers the addresses under it too). */
+  domains: { domain: string; includeSubdomains: boolean }[];
+}
+
+/**
+ * The colleges students can sign in from, for the public sign-in and landing pages: a college
+ * counts when at least one of its domains is on ALLOWED_EMAIL_DOMAINS. Public reference data
+ * (names and domains only, no student data), read with system privileges because these pages
+ * are shown signed out, like the landing page's counts.
+ */
+export async function publicColleges(isAllowedDomain: (domain: string) => boolean): Promise<PublicCollege[]> {
+  const rows = await collegeRows();
+  return groupColleges(rows, isAllowedDomain);
+}
+
+type CollegeRow = { slug: string; name: string; shortName: string; domain: string; includeSubdomains: boolean };
+
+async function collegeRowsUncached(): Promise<CollegeRow[]> {
+  return asSystem((tx) => tx<{ slug: string; name: string; shortName: string; domain: string; includeSubdomains: boolean }[]>`
+    select c.slug, c.name, c.short_name, d.domain, d.include_subdomains
+    from restix.colleges c join restix.college_email_domains d on d.college_id = c.id
+    order by c.name, d.domain`);
+}
+
+function groupColleges(rows: CollegeRow[], isAllowedDomain: (domain: string) => boolean): PublicCollege[] {
+  const bySlug = new Map<string, PublicCollege>();
+  for (const r of rows) {
+    if (!isAllowedDomain(r.domain)) continue;
+    const c = bySlug.get(r.slug) ?? { slug: r.slug, name: r.name, shortName: r.shortName, domains: [] };
+    c.domains.push({ domain: r.domain, includeSubdomains: r.includeSubdomains });
+    bySlug.set(r.slug, c);
+  }
+  return [...bySlug.values()].sort((a, b) => a.shortName.localeCompare(b.shortName, "en"));
 }
 
 /**
@@ -117,12 +169,13 @@ export async function publicUpcomingEvents(collegeSlug?: string): Promise<{ coll
  * how many tickets are up, with no listing, seller or student data. Sample events are never shown.
  * Runs with system privileges (like the landing page), so it selects only these aggregate columns.
  */
-export async function publicEventBySlug(slug: string): Promise<EventSummary | null> {
+async function publicEventBySlugUncached(slug: string): Promise<(EventSummary & { collegeId: string; collegeShortName: string; audience: EventAudience }) | null> {
   if (!/^[a-z0-9-]{2,80}$/.test(slug)) return null;
   return asSystem(async (tx) => {
-    const [event] = await tx<EventSummary[]>`
+    const [event] = await tx<(EventSummary & { collegeId: string; collegeShortName: string; audience: EventAudience })[]>`
       select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.status, e.transfer_policy,
-             e.policy_source, e.is_fixture, null::int as cover_version, null as cover_blur,
+             e.policy_source, e.is_fixture, e.photo, null::int as cover_version, null as cover_blur,
+             e.college_id, e.audience, (select c.short_name from restix.colleges c where c.id = e.college_id) as college_short_name,
              count(l.id)::int as available_listings,
              coalesce(sum(l.quantity), 0)::int as available_tickets,
              min(l.asking_price_paise)::int as lowest_price_paise
@@ -141,14 +194,19 @@ export async function getEventBySlug(viewerId: string, slug: string): Promise<Ev
   return asUser(viewerId, async (tx) => {
     const [event] = await tx<EventDetail[]>`
       select e.id, e.slug, e.name, e.category, e.venue, e.description, e.starts_at, e.ends_at, e.status,
-             e.transfer_policy, e.policy_source, e.policy_updated_at, e.is_fixture, e.ticket_format,
+             e.transfer_policy, e.policy_source, e.policy_updated_at, e.is_fixture, e.photo, e.ticket_format, e.entry_rule, e.entry_note,
              (select version from restix.event_covers c where c.event_id = e.id) as cover_version,
              (select blur from restix.event_covers c where c.event_id = e.id) as cover_blur,
              (select count(*)::int from restix.ticket_listings l where l.event_id = e.id and ${available(tx)}) as available_listings,
              (select coalesce(sum(l.quantity), 0)::int from restix.ticket_listings l where l.event_id = e.id and ${available(tx)}) as available_tickets,
-             (select min(l.asking_price_paise)::int from restix.ticket_listings l where l.event_id = e.id and ${available(tx)}) as lowest_price_paise
+             (select min(l.asking_price_paise)::int from restix.ticket_listings l where l.event_id = e.id and ${available(tx)}) as lowest_price_paise,
+             (case when e.college_id = restix.my_college_id() then null else (select hc.short_name from restix.colleges hc where hc.id = e.college_id) end) as host_college,
+             e.audience,
+             coalesce((select array_agg(ac.short_name order by ac.short_name) from restix.event_audience_colleges a
+                       join restix.colleges ac on ac.id = a.college_id where a.event_id = e.id), '{}') as audience_colleges
       from restix.events e
-      where e.college_id = restix.my_college_id() and e.slug = ${slug}`;
+      -- Slugs are unique across colleges; the events read policy decides who can see it.
+      where e.slug = ${slug}`;
     if (!event) return null;
     await withWants(tx, viewerId, [event]);
     event.ticketTypes = await tx<TicketType[]>`
@@ -161,20 +219,36 @@ export async function getEventBySlug(viewerId: string, slug: string): Promise<Ev
  * Events a seller can currently list for, with their ticket types (for the listing form). `include`
  * keeps one more event in the list, so a listing made before its rules changed stays editable.
  */
-export async function listableEvents(viewerId: string, include?: string): Promise<(EventSummary & { ticketTypes: TicketType[]; ticketFormat: TicketFormat | null })[]> {
+export type ListableEvent = EventSummary & {
+  ticketTypes: TicketType[];
+  ticketFormat: TicketFormat | null;
+  /** Colleges whose students can see this event: the choices for a listing college filter. Only one means no choice. */
+  buyerColleges: { id: string; shortName: string }[];
+};
+
+export async function listableEvents(viewerId: string, include?: string): Promise<ListableEvent[]> {
   return asUser(viewerId, async (tx) => {
-    const events = await tx<(EventSummary & { ticketTypes: TicketType[]; ticketFormat: TicketFormat | null })[]>`
+    const events = await tx<ListableEvent[]>`
       select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.status, e.transfer_policy,
-             e.policy_source, e.is_fixture, e.ticket_format, 0 as available_listings, 0 as available_tickets, null as lowest_price_paise,
-             null::int as cover_version, null as cover_blur
+             e.policy_source, e.is_fixture, e.photo, e.ticket_format, 0 as available_listings, 0 as available_tickets, null as lowest_price_paise,
+             (select ec.version from restix.event_covers ec where ec.event_id = e.id) as cover_version, null as cover_blur, (case when e.college_id = restix.my_college_id() then null else (select hc.short_name from restix.colleges hc where hc.id = e.college_id) end) as host_college
       from restix.events e
-      where e.college_id = restix.my_college_id() and coalesce(e.ends_at, e.starts_at) > now()
+      where coalesce(e.ends_at, e.starts_at) > now()
         and ((e.status in ('scheduled', 'postponed') and ${resaleOk(tx)}) or e.id = ${include ?? null}::uuid)
       order by e.starts_at`;
     const types = await tx<(TicketType & { eventId: string })[]>`
       select id, event_id, name, face_value_paise from restix.ticket_types
       where event_id = any(${events.map((e) => e.id)}::uuid[]) order by sort_order, name`;
     for (const e of events) e.ticketTypes = types.filter((t) => t.eventId === e.id);
+    const audiences = await tx<{ eventId: string; id: string; shortName: string }[]>`
+      select e.id as event_id, c.id, c.short_name
+      from restix.events e
+      join restix.colleges c on c.id = e.college_id
+        or e.audience = 'all'
+        or (e.audience = 'selected' and exists (select 1 from restix.event_audience_colleges a where a.event_id = e.id and a.college_id = c.id))
+      where e.id = any(${events.map((e) => e.id)}::uuid[])
+      order by c.short_name`;
+    for (const e of events) e.buyerColleges = audiences.filter((a) => a.eventId === e.id).map(({ id, shortName }) => ({ id, shortName }));
     return withWants(tx, viewerId, events);
   });
 }
@@ -184,11 +258,11 @@ export async function listableEvents(viewerId: string, include?: string): Promis
 export async function nextUpEvent(viewerId: string): Promise<EventSummary | null> {
   const [row] = await asUser(viewerId, (tx) => tx<EventSummary[]>`
     select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.status, e.transfer_policy,
-           e.policy_source, e.is_fixture, null::int as cover_version, null as cover_blur, 0 as available_listings,
+           e.policy_source, e.is_fixture, e.photo, null::int as cover_version, null as cover_blur, 0 as available_listings,
            (select coalesce(sum(l.quantity), 0)::int from restix.ticket_listings l where l.event_id = e.id and ${available(tx)}) as available_tickets,
            null as lowest_price_paise
     from restix.events e
-    where e.college_id = restix.my_college_id() and ${resaleOk(tx)}
+    where ${resaleOk(tx)}
       and e.status in ('scheduled', 'postponed') and coalesce(e.ends_at, e.starts_at) > now()
     order by e.starts_at
     limit 1`);
@@ -197,8 +271,63 @@ export async function nextUpEvent(viewerId: string): Promise<EventSummary | null
 
 /** Upcoming events as plain options, for filter menus. */
 export async function eventOptions(viewerId: string): Promise<{ id: string; slug: string; name: string }[]> {
-  return asUser(viewerId, (tx) => tx<{ id: string; slug: string; name: string }[]>`
-    select e.id, e.slug, e.name from restix.events e
-    where e.college_id = restix.my_college_id() and ${resaleOk(tx)} and coalesce(e.ends_at, e.starts_at) > now()
-    order by e.starts_at`);
+  return asUser(viewerId, (tx) => eventOptionsIn(tx));
 }
+
+/** The same, inside a caller's transaction (the /tickets page runs its queries in one). */
+export function eventOptionsIn(tx: Tx): Promise<{ id: string; slug: string; name: string }[]> {
+  return tx<{ id: string; slug: string; name: string }[]>`
+    select e.id, e.slug, e.name from restix.events e
+    where ${resaleOk(tx)} and coalesce(e.ends_at, e.starts_at) > now()
+    order by e.starts_at`;
+}
+
+/** Every college except the viewer's own, for the "who can buy" choices on the event form. */
+export async function otherColleges(viewerId: string, hostId?: string): Promise<{ id: string; shortName: string; name: string }[]> {
+  return asUser(viewerId, (tx) => tx<{ id: string; shortName: string; name: string }[]>`
+    select id, short_name, name from restix.colleges where id is distinct from ${hostId ?? null}::uuid and (${hostId !== undefined} or id is distinct from restix.my_college_id())
+    order by short_name`);
+}
+
+// ---------------------------------------------------------------------------
+// Public pages, cached (load test, 15 Dec 2026)
+// ---------------------------------------------------------------------------
+// The landing page, the sign-in page and shared event pages show the same thing to every visitor,
+// and on launch day they get most of the traffic. They are served from Next.js' data cache (on
+// Vercel, shared by all instances) instead of querying Postgres for every visit. Saving an event
+// clears PUBLIC_EVENTS_TAG straight away (admin actions); listing counts may be up to 30 s old.
+// The cache stores JSON, so dates travel as ISO strings and are turned back into Dates here.
+// Outside a Next.js request (tests, scripts) there is no cache, and the query runs directly.
+
+export const PUBLIC_EVENTS_TAG = "public-events";
+
+type Revivable = { startsAt: Date | string; endsAt: Date | string | null };
+function reviveDates<T extends Revivable>(e: T): T {
+  return { ...e, startsAt: new Date(e.startsAt), endsAt: e.endsAt === null ? null : new Date(e.endsAt) };
+}
+
+async function viaCache<T>(cached: () => Promise<T>, direct: () => Promise<T>): Promise<T> {
+  try {
+    return await cached();
+  } catch (err) {
+    // unstable_cache needs Next.js' incremental cache; without it (tests, scripts) run directly.
+    if (err instanceof Error && /incrementalCache|static generation store|outside a request/i.test(err.message)) return direct();
+    throw err;
+  }
+}
+
+const upcomingCached = unstable_cache(publicUpcomingEventsUncached, ["public-upcoming-events-v1"], { revalidate: 30, tags: [PUBLIC_EVENTS_TAG] });
+export async function publicUpcomingEvents(): Promise<Awaited<ReturnType<typeof publicUpcomingEventsUncached>>> {
+  const data = await viaCache(upcomingCached, publicUpcomingEventsUncached);
+  return { ...data, events: data.events.map(reviveDates) };
+}
+
+const eventBySlugCached = unstable_cache(publicEventBySlugUncached, ["public-event-by-slug-v1"], { revalidate: 60, tags: [PUBLIC_EVENTS_TAG] });
+export async function publicEventBySlug(slug: string): Promise<Awaited<ReturnType<typeof publicEventBySlugUncached>>> {
+  if (!/^[a-z0-9-]{2,80}$/.test(slug)) return null;
+  const event = await viaCache(() => eventBySlugCached(slug), () => publicEventBySlugUncached(slug));
+  return event ? reviveDates(event) : null;
+}
+
+const collegeRows = () => viaCache(collegeRowsCached, collegeRowsUncached);
+const collegeRowsCached = unstable_cache(collegeRowsUncached, ["public-college-rows-v1"], { revalidate: 600, tags: [PUBLIC_EVENTS_TAG] });

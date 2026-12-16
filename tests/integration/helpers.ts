@@ -3,7 +3,8 @@ import { inject } from "vitest";
 
 // Configure the app's env before any server module reads it.
 process.env.DATABASE_URL = inject("databaseUrl");
-process.env.ALLOWED_EMAIL_DOMAINS = "snu.edu.in";
+// One exact domain and three domain families (IIT Madras and two BITS campuses, from migration 20261214090000).
+process.env.ALLOWED_EMAIL_DOMAINS = "snu.edu.in,*.iitm.ac.in,*.goa.bits-pilani.ac.in,*.pilani.bits-pilani.ac.in";
 process.env.AUTH_MODE = "dev";
 process.env.DEV_AUTH_SECRET = "test-secret-test-secret-test-secret-123";
 process.env.DB_POOL_MAX = "4";

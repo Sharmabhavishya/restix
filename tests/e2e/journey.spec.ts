@@ -1,6 +1,6 @@
 // The master prompt's end-to-end journey, against the production build.
 import { expect, test } from "@playwright/test";
-import { asFixture, chooseEvent, signIn, uniqueEmail } from "./helpers";
+import { asFixture, chooseEvent, hold, next, signIn, uniqueEmail } from "./helpers";
 
 /** datetime-local value `days` from now, in IST. */
 function isoLocal(days: number) {
@@ -16,8 +16,7 @@ test("list a wristband, get contacted, sell, report, moderate, measure", async (
   await mod.page.getByLabel("Name", { exact: true }).fill(eventName);
   await mod.page.getByLabel("Starts").fill(isoLocal(5));
   await mod.page.getByLabel(/^Ends/).fill(isoLocal(5.2));
-  // No restriction chosen: open to resale at any price, the default.
-  await expect(mod.page.getByLabel("Resale rule")).toBeHidden();
+  await next(mod.page, 2); // the look is optional
   // Tickets: what kind they are (wristbands), then levels. Try levels, then settle on one kind with a face value.
   await mod.page.getByText("Wristband", { exact: true }).click();
   await mod.page.getByRole("radio", { name: /Different levels/ }).click();
@@ -28,6 +27,9 @@ test("list a wristband, get contacted, sell, report, moderate, measure", async (
   await mod.page.getByRole("radio", { name: /One kind for everyone/ }).click();
   await expect(mod.page.getByLabel("Level 1 name")).toHaveCount(0);
   await mod.page.getByLabel(/^Face value/).fill("600");
+  await next(mod.page, 2);
+  // No restriction chosen: open to resale at any price, the default.
+  await expect(mod.page.getByLabel("Resale rule")).toBeHidden();
   await mod.page.getByLabel("Reason for this change").fill("E2E test event");
   await expect(mod.page.getByText("Free to use.")).toBeVisible(); // live check on the web address
   await mod.page.getByRole("button", { name: "Create event" }).click();
@@ -55,7 +57,7 @@ test("list a wristband, get contacted, sell, report, moderate, measure", async (
   // 3. Browse eligible events.
   await page.getByRole("link", { name: "Events", exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "Events", level: 1 })).toBeVisible();
-  await expect(page.getByText("Spring Fest: Night 2")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open Spring Fest: Night 2" })).toBeVisible();
 
   // 4. Create a wristband listing.
   await page.goto("/sell");
@@ -69,13 +71,15 @@ test("list a wristband, get contacted, sell, report, moderate, measure", async (
   await page.getByRole("group", { name: "Kind of ticket", exact: true }).getByText("QR e-ticket", { exact: true }).click();
   await page.getByRole("button", { name: /Use the event's ticket type/ }).click();
   await expect(page.getByText("Set by the event, so you don't need to pick.")).toBeVisible();
+  await next(page);
   await page.getByLabel("Tickets", { exact: true }).fill("1");
   await page.getByLabel("Price", { exact: true }).fill("750");
   // Extras live in sections that stay shut until opened.
   await expect(page.getByLabel("Meetup spot")).toBeHidden();
-  await page.getByText("Handover", { exact: true }).click();
+  await next(page);
   await page.getByLabel("Meetup spot").fill("Library steps");
-  await page.getByRole("button", { name: "Publish listing" }).click();
+  await next(page);
+  await hold(page, page.getByRole("button", { name: "Hold to put it up" }));
   await expect(page).toHaveURL(/\/listings\/[0-9a-f-]{36}\?saved=publish/);
   await expect(page.getByText("Your listing is live")).toBeVisible();
   const listingUrl = page.url().split("?")[0];
@@ -83,10 +87,13 @@ test("list a wristband, get contacted, sell, report, moderate, measure", async (
   // Public text can't carry contact details.
   await page.goto("/sell");
   await chooseEvent(page, "Spring Fest: Night 2");
+  await next(page);
   await page.getByLabel("Price", { exact: true }).fill("750");
+  await next(page);
   await page.getByText("Notes and timing", { exact: true }).click();
   await page.getByLabel("Anything else").fill("call me on 98765 43210");
-  await page.getByRole("button", { name: "Publish listing" }).click();
+  await next(page);
+  await hold(page, page.getByRole("button", { name: "Hold to put it up" }));
   await expect(page.getByText(/Keep phone numbers, emails, links, payment IDs and social handles out/)).toBeVisible();
 
   // 5-6. Another eligible student finds it and contacts the seller.
@@ -96,7 +103,7 @@ test("list a wristband, get contacted, sell, report, moderate, measure", async (
   await buyer.page.goto(listingUrl);
   await expect(buyer.page.getByText("Tara S", { exact: true }).first()).toBeVisible();
   await expect(buyer.page.getByText(sellerEmail)).toHaveCount(0); // email never shown
-  await buyer.page.getByText("Add a note", { exact: true }).click();
+  await buyer.page.getByText("Your message", { exact: true }).click();
   await buyer.page.getByLabel(/Message to Tara S/).fill("Hey! Can we meet at the library at 6?");
   await buyer.page.getByLabel(/Let Tara WhatsApp me/).uncheck(); // this buyer has no number saved
   await buyer.page.getByRole("button", { name: "Request this ticket" }).click();
@@ -105,20 +112,18 @@ test("list a wristband, get contacted, sell, report, moderate, measure", async (
   // The seller accepts and shares a contact note privately.
   await page.goto("/inquiries");
   await expect(page.getByText("Hey! Can we meet at the library at 6?")).toBeVisible();
-  // With a number saved the note form sits behind "Reply with a note instead"; without one it's "Accept & share contact".
-  await page.getByRole("button", { name: /^(Accept & share contact|Reply with a note instead)$/ }).click();
+  // With a number saved the note form sits behind "With a note"; without one it's "Accept & share contact".
+  await page.getByRole("button", { name: /^(Accept & share contact|With a note)$/ }).click();
   await page.getByLabel(/Or a note with how to reach you/).fill("Insta @tara.s, see you at 6");
   await page.getByRole("button", { name: "Share & accept" }).click();
   // The card refreshes into its accepted state.
-  await expect(page.getByText("Contact shared")).toBeVisible();
-  await expect(page.getByText("You said yes. Close the deal")).toBeVisible();
+  await expect(page.getByText(/You said yes\. Contact shared/)).toBeVisible();
   await buyer.page.goto("/inquiries?tab=sent");
   await expect(buyer.page.getByText("Insta @tara.s, see you at 6")).toBeVisible();
 
   // 7. The seller marks it sold; it leaves search.
   await page.goto(listingUrl);
-  await page.getByRole("button", { name: "Mark sold" }).click();
-  await page.getByRole("button", { name: "Yes, mark sold" }).click(); // marking sold asks first
+  await hold(page, page.getByRole("button", { name: "Mark sold" })); // can't be undone, so it is held
   await expect(page.getByText("Marked sold")).toBeVisible();
   await buyer.page.goto(`/tickets?q=${encodeURIComponent(eventName)}`);
   await expect(buyer.page.locator(`a[href="${new URL(listingUrl).pathname}"]`)).toHaveCount(0);
@@ -127,7 +132,8 @@ test("list a wristband, get contacted, sell, report, moderate, measure", async (
   await buyer.page.goto("/inquiries?tab=sent");
   // Scoped to this conversation: the fixture buyer has others from earlier specs.
   const thread = buyer.page.locator("article", { hasText: "Hey! Can we meet at the library at 6?" });
-  await thread.getByRole("button", { name: "Done, ticket handed over" }).click();
+  await thread.getByText("Met already? Say how it went").click();
+  await hold(buyer.page, thread.getByRole("button", { name: "Done, ticket handed over" }));
   await expect(thread.getByText(/You marked this handed over/)).toBeVisible();
 
   // 8. The buyer reports a suspicious listing (a seeded one by Asha).

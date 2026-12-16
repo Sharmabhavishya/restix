@@ -3,6 +3,7 @@ import { requireModerator } from "@/server/auth/viewer";
 import { openAppeals } from "@/server/moderation";
 import { relativeTime } from "@/lib/format";
 import { ModForm } from "../mod-form";
+import { QueueBar } from "../queue-bar";
 import { EmptyState, Notice, PageTitle, Panel, Pill } from "@/components/ui/bits";
 
 export const metadata: Metadata = { title: "Appeals" };
@@ -13,6 +14,7 @@ export default async function AppealsPage() {
   return (
     <>
       <PageTitle title="Appeals" sub="People asking for a decision to be looked at again. Where you can, leave your own decisions to someone else." />
+      <QueueBar modId={mod.id} at="appeals" />
       {rows.length === 0 ? (
         <EmptyState title="no open appeals" />
       ) : (
@@ -44,6 +46,7 @@ export default async function AppealsPage() {
                       hidden={{ appealId: a.id }}
                       compact
                       reasonLabel="Decision note (the person sees this)"
+                      quick={["You're right, we've undone this", "We looked again and the decision stands"]}
                       ops={[
                         { op: "appeal:reversed", label: "Reverse decision", tone: "primary" },
                         { op: "appeal:upheld", label: "Uphold" },

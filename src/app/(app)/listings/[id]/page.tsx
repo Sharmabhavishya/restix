@@ -1,9 +1,16 @@
 import type { Metadata } from "next";
-import { Confetti } from "@/components/confetti";
+import { ViewTransition } from "react";
+import { EntryRuleCard } from "@/components/entry-rule";
+import { confirmedLabel } from "@/lib/confirmed";
+import { mailOn } from "@/server/mail";
+import { PriceLook } from "@/components/price-look";
+import { MomentOnArrival } from "@/components/moment";
 import { NumberRoll } from "@/components/ui/number-roll";
+import Image from "next/image";
 import Link from "next/link";
+import { eventPhoto } from "@/lib/event-photos";
 import { notFound } from "next/navigation";
-import { BadgeCheck, CalendarDays, CheckCircle2, Clock, Flame, Lock, MapPin, Sparkles, Zap } from "lucide-react";
+import { BadgeCheck, CalendarDays, CheckCircle2, Clock, Eye, Flame, Hand, Lock, MapPin, MessageCircle, Sparkles, Zap } from "lucide-react";
 import { requireBrowser } from "@/server/auth/viewer";
 import { displayStatus, getListing, moreFromEvent, sellerStats } from "@/server/listings";
 import { TicketCard } from "@/components/ticket-card";
@@ -14,7 +21,7 @@ import { formatMonthYear, formatDateTime, formatLongDate, relativeTime } from "@
 import { formatPaise } from "@/lib/money";
 import { bandStyle } from "@/lib/tint";
 import { ContactForm, OwnerActions, ReportForm } from "./listing-panels";
-import { FixtureTag, StatusPill, VerifiedEmail } from "@/components/listing-bits";
+import { FixtureTag, StatusPill } from "@/components/listing-bits";
 import { PRICE_TONE } from "@/components/ticket-card";
 import { SaveButton } from "@/components/save-button";
 import { coverUrl } from "@/server/event-covers";
@@ -97,7 +104,7 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
       {saved && mine && (
         <div className="pop relative mb-5">
           {/* Going live is the moment worth a little party; drafts and edits just get the note. */}
-          {sp.saved === "publish" && <Confetti />}
+          {sp.saved === "publish" && <MomentOnArrival once={`live:${listing.id}:${listing.version}`} title="You're live." text="Requests show up in Inquiries. Your number stays hidden till you say yes." />}
           <Notice tone="success" title={saved}>
             <Link href={`/sell?from=${listing.id}`} className="font-medium underline">List another like this</Link>
             {" · "}
@@ -107,18 +114,22 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
       )}
 
       {/* The object header is the ticket itself: body, perforation, stub. */}
-      {listing.eventCoverVersion ? (
-        <Link href={`/events/${listing.eventSlug}`} aria-label={`${listing.eventName}: event page`} className="group block overflow-hidden rounded-t-[14px]">
-          {/* eslint-disable-next-line @next/next/no-img-element -- served by our own cover route */}
-          <img src={coverUrl(listing.eventId, listing.eventCoverVersion)} alt="" className="h-36 w-full object-cover transition-transform duration-1000 ease-[var(--ease-out-expo)] group-hover:scale-[1.04] sm:h-48" />
-        </Link>
-      ) : null}
-      <header style={style} className={`mb-6 flex flex-col overflow-hidden sm:flex-row ${listing.eventCoverVersion ? "rounded-b-[14px]" : "rounded-[14px]"}`}>
+      <Link href={`/events/${listing.eventSlug}`} aria-label={`${listing.eventName}: event page`} className="group relative block h-36 overflow-hidden rounded-t-[22px] bg-raised sm:h-52">
+        {listing.eventCoverVersion ? (
+          // eslint-disable-next-line @next/next/no-img-element -- served by our own cover route
+          <img src={coverUrl(listing.eventId, listing.eventCoverVersion)} alt="" className="size-full object-cover transition-transform duration-1000 ease-[var(--ease-out-expo)] group-hover:scale-[1.04]" />
+        ) : (
+          <Image src={eventPhoto(listing.eventCategory, listing.eventId, listing.eventPhoto)} alt="" fill placeholder="blur" sizes="(min-width: 1180px) 1120px, 100vw" className="object-cover transition-transform duration-1000 ease-[var(--ease-out-expo)] group-hover:scale-[1.04]" />
+        )}
+      </Link>
+      <ViewTransition name={`ticket-${listing.id}`} share="morph" default="none">
+      <header style={style} className={`mb-6 flex flex-col overflow-hidden sm:flex-row rounded-b-[22px]`}>
         <div className="flex-1 bg-[var(--band)] px-5 py-5 sm:px-7 sm:py-6">
           <div className="flex flex-wrap items-center gap-2">
             {status !== "active" && <StatusPill status={status} />}
             <span className="inline-flex h-6 items-center rounded-full bg-surface/70 px-2.5 text-[12px] font-semibold text-[var(--band-ink)]">{FORMAT_LABEL[listing.format]}</span>
             {listing.eventIsFixture && <FixtureTag />}
+            {status === "active" && confirmedLabel(listing.confirmedAt) && <span className="inline-flex h-6 items-center gap-1 rounded-full bg-positive-soft px-2.5 text-[12px] font-semibold text-positive-ink"><CheckCircle2 className="size-3.5" aria-hidden /> {confirmedLabel(listing.confirmedAt)}</span>}
           </div>
           <h1 className="mt-3 font-display text-[28px] leading-[1.05] font-extrabold tracking-[-0.02em] text-balance [overflow-wrap:anywhere] sm:text-[38px]">{listing.eventName}</h1>
           <p className="mt-2 text-[15px] text-[var(--band-ink)]">
@@ -126,12 +137,12 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
           </p>
           <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-[var(--band-ink)]">
             <li className="flex items-center gap-1.5"><CalendarDays className="size-4" aria-hidden />{formatDateTime(listing.eventStartsAt)}</li>
-            {listing.eventVenue && <li className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{listing.eventVenue}</li>}
+            {(listing.eventVenue || listing.eventHostCollege) && <li className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{[listing.eventVenue, listing.eventHostCollege].filter(Boolean).join(", ")}</li>}
           </ul>
         </div>
         <div className="flex items-center justify-between gap-6 border-t-2 border-dashed border-[color-mix(in_oklab,var(--band-ink)_30%,transparent)] bg-[var(--band-strong)] px-5 py-4 sm:w-64 sm:flex-col sm:items-end sm:justify-center sm:border-t-0 sm:border-l-2 sm:px-7 sm:py-6">
           <div className="sm:text-right">
-            <p className={`num font-display text-4xl leading-none font-extrabold ${deal.tier ? PRICE_TONE[deal.tier] : ""}`}><NumberRoll rollIn text={formatPaise(listing.askingPricePaise)} /></p>
+            <p className={`num font-display text-4xl leading-none font-extrabold ${deal.tier ? PRICE_TONE[deal.tier] : ""}`}><NumberRoll text={formatPaise(listing.askingPricePaise)} /></p>
             <p className="mt-1.5 text-[13px] text-[var(--band-ink)]">
               {listing.quantity > 1 ? "per ticket" : "asking"}
               {listing.priceNegotiable ? " · open to offers" : " · fixed price"}
@@ -145,6 +156,7 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
           </div>
         </div>
       </header>
+      </ViewTransition>
 
       {status === "active" && deal.alert && !mine && (
         <div className="deal-banner mb-6 flex items-center gap-3 rounded-[12px] bg-buy px-4 py-3 text-white">
@@ -156,10 +168,43 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
         </div>
       )}
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      {status === "active" && !mine && deal.ref?.source === "face" && listing.askingPricePaise > deal.ref.paise && (
+        <p className="mb-6 rounded-[12px] border border-border bg-surface px-4 py-3 text-[15px]">
+          <span className="font-semibold text-price-steep">{formatPaise(listing.askingPricePaise - deal.ref.paise)} above face value.</span>{" "}
+          {listing.priceNegotiable ? "This seller takes offers, so try one." : "Have a look at the other listings first."}
+        </p>
+      )}
+      {!mine && (listing.entryRule !== "unconfirmed" || listing.entryNote || listing.eventHostCollege) && (
+        <EntryRuleCard className="mb-6" rule={listing.entryRule} note={listing.entryNote} host={listing.eventHostCollege ?? null} outsider={Boolean(listing.eventHostCollege)} />
+      )}
+
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_370px]">
         <div className="flex flex-col gap-6">
+          {status === "active" && <PriceLook pricePaise={listing.askingPricePaise} facePaise={listing.faceValuePaise} others={more.map((m) => m.askingPricePaise)} />}
+          {/* The deal from here on, in the order it happens. Safety sits inside the steps, where it's needed. */}
+          {!mine && (
+            <section aria-labelledby="goes-heading" className="rounded-[22px] border border-border bg-surface p-5 sm:p-6">
+              <h2 id="goes-heading" className="font-display text-[24px] leading-tight font-extrabold tracking-[-0.03em]">how this goes</h2>
+              <ol className="mt-5 flex flex-col">
+                {([
+                  [Hand, "Ask for it", "They see your name and what you want. Not your email, not your number."],
+                  [MessageCircle, "They say yes", "You get a way to reach each other, and nobody else does."],
+                  [MapPin, "Meet somewhere public", "The main gate, a café, the library steps. Or they send it over, if it's a QR or email ticket."],
+                  [Eye, "Look at the ticket, then pay", `${CHECK_TIP[listing.format]} ResTix doesn't check tickets and can't get money back.`],
+                ] as const).map(([Icon, title, text], i) => (
+                  <li key={title} className="relative flex gap-4 pb-6 last:pb-0 not-last:before:absolute not-last:before:top-11 not-last:before:bottom-0 not-last:before:left-[21px] not-last:before:border-l-2 not-last:before:border-dashed not-last:before:border-border">
+                    <span aria-hidden className={`grid size-11 flex-none place-items-center rounded-full ${i === 3 ? "bg-notice-soft text-notice-ink" : "bg-accent-soft text-accent-strong"}`}><Icon className="size-5" /></span>
+                    <span className="min-w-0 pt-1"><span className="block text-[16px] leading-snug font-semibold">{title}</span><span className="mt-0.5 block text-[14px] leading-relaxed text-muted">{text}</span></span>
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-5 border-t border-rule pt-4 text-[13px] text-muted">
+                <span className="font-semibold text-ink-soft">What&apos;s verified:</span> the seller&apos;s college email, not their enrolment.{listing.reviewedAt ? " A moderator approved this listing, which isn't the same as checking the ticket." : ""} <Link href="/safety" className="underline">Staying safe</Link>
+              </p>
+            </section>
+          )}
           <Panel className="p-5 sm:p-6">
-            <h2 className="mb-2 text-[17px] font-semibold">Handover</h2>
+            <h2 className="mb-2 font-display text-[24px] leading-tight font-extrabold tracking-[-0.03em]">the details</h2>
             <KeyValue
               items={[
                 { label: "How", value: HANDOVER_LABEL[listing.handoverMethod] },
@@ -181,21 +226,9 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
               </div>
             )}
           </Panel>
-
-          <Panel className="p-5 sm:p-6">
-            <h2 className="mb-3 text-[17px] font-semibold">What&apos;s verified, and what isn&apos;t</h2>
-            <ul className="flex flex-col gap-3 text-[15px]">
-              <li><VerifiedEmail />: the seller signed in with a verified college Google account. That proves the email, not enrolment.</li>
-              <li>
-                <span className="font-medium">The ticket itself isn&apos;t checked by ResTix.</span>{" "}
-                {listing.reviewedAt ? "A moderator approved this listing, which isn't the same as checking the ticket. " : ""}
-                {CHECK_TIP[listing.format]}
-              </li>
-            </ul>
-          </Panel>
         </div>
 
-        <aside className="flex flex-col gap-6">
+        <aside className="flex flex-col gap-6 max-lg:order-first lg:sticky lg:top-8 lg:self-start">
           <Panel className="p-5 sm:p-6">
             <h2 className="text-[17px] font-semibold">{mine ? "Your listing" : "Seller"}</h2>
             <div className="mt-3 flex items-start gap-3">
@@ -205,6 +238,7 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
               <div className="min-w-0 flex-1 pt-0.5">
                 <p className="truncate text-[16px] font-semibold leading-tight">{listing.sellerName}</p>
                 <p className="mt-1 text-[13px] text-muted">
+                  {listing.sellerCollege && <><span className="whitespace-nowrap font-medium text-ink-soft">{listing.sellerCollege}</span>{" · "}</>}
                   <span className="whitespace-nowrap">Joined {formatMonthYear(listing.sellerMemberSince)}</span>
                   {" · "}
                   <span className="whitespace-nowrap">{listing.sellerActiveListings} live {listing.sellerActiveListings === 1 ? "listing" : "listings"}</span>
@@ -233,6 +267,11 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
                   {listing.statusReason && (status === "removed" || status === "rejected") && (
                     <Notice tone="warning" title={STATUS_LABEL[status]}>{listing.statusReason}</Notice>
                   )}
+                  {listing.buyerCollegeNames.length > 0 && (
+                    <p className="rounded-[10px] bg-raised px-3 py-2.5 text-[13px]">
+                      Only students from {listing.buyerCollegeNames.join(", ")} can see and ask for this.
+                    </p>
+                  )}
                   {sellerCan("edit", status) && (
                     <ButtonLink href={`/listings/${listing.id}/edit`} variant="secondary">Edit details</ButtonLink>
                   )}
@@ -254,7 +293,7 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
                   askingPricePaise={listing.askingPricePaise}
                   eventSlug={listing.eventSlug}
                   eventName={listing.eventName}
-                  fresh={inquiry.fresh}
+                  alerts={mailOn() ? { on: (await privateProfile(viewer.id))?.emailAlerts ?? false } : null}
                 />
               ) : inquiry && inquiry.status === "accepted" ? (
                 <Notice tone="success" title="The seller said yes">
@@ -300,7 +339,7 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
             <h2 id="more-heading" className="font-display text-2xl font-bold tracking-[-0.02em]">More for {listing.eventName}</h2>
             <Link href={`/events/${listing.eventSlug}`} className="text-sm text-muted underline-offset-4 hover:text-ink hover:underline">See all</Link>
           </div>
-          <ul className="rise-list grid gap-5 md:grid-cols-2">
+          <ul className="rise-list grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {more.map((l) => (
               <li key={l.id}>
                 <TicketCard listing={l} href={`/listings/${l.id}`} showEvent={false} />

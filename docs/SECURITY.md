@@ -22,8 +22,11 @@ listings involve real money changing hands off-platform. Security is a release b
 - Server-side session check uses `supabase.auth.getClaims()` (verifies the JWT signature),
   never `getSession()`.
 - Email must be verified (Supabase confirmation AND Google's `email_verified`).
-- `ALLOWED_EMAIL_DOMAINS` is the single allowlist, exact domain match (`src/lib/email-domain.ts`),
-  re-checked on every request from the session's email. The `hd` hint is not trusted.
+- `ALLOWED_EMAIL_DOMAINS` is the single allowlist (`src/lib/email-domain.ts`), re-checked on every
+  request from the session's email. An entry is an exact domain (`snu.edu.in`) or a domain family
+  (`*.iitm.ac.in`: the domain and its subdomains, which only the institute can create). Never
+  substring matching; a family needs 3+ labels (no `*.ac.in`); `alumni*` subdomains never match.
+  The `hd` hint is sent only for one exact domain and is not trusted.
 - Supabase session cookies are set httpOnly, SameSite=Lax, Secure in production.
 - Dev sign-in: HMAC-signed cookie, constant-time compare, 7-day expiry; refused unless
   `AUTH_MODE=dev`, not on Vercel, and not a production build (except an explicit local test flag).
@@ -78,7 +81,7 @@ Only moderators upload them. The browser shrinks the image first; the server the
 anything over 1.4 MB, any type but JPEG, PNG, WebP or AVIF (no SVG), anything sharp can't decode
 (`failOn: "error"`), images over 40 megapixels (decompression bombs) or under 200px, and
 re-encodes what's left as WebP, which drops all metadata. The image is checked before the event
-is saved. Covers are served only to signed-in students of the event's college (RLS on
+is saved. Covers are served only to signed-in students who can see the event (RLS on
 `event_covers`), as `image/webp` with `nosniff`, at a versioned URL. Server Actions accept bodies
 up to 1.5 MB for this.
 
@@ -133,8 +136,14 @@ regression tests (`tests/integration/hardening.test.ts`, `review-fixes.test.ts`,
 - **Leaving the institution.** Access ends when the Google account is disabled and the session
   expires; there is no enrolment check (none was provided).
 - **Analytics counts are approximate** and self-reported outcomes can be gamed by colluding users.
-- **Multi-college analytics are deployment-wide** (admins of any college see all colleges'
-  aggregate analytics); run one deployment per college or add scoping before onboarding a second.
+- **Multi-college analytics are deployment-wide** (anyone with the `admin` role sees all
+  colleges' aggregate analytics: counts only, no personal data). With 27 colleges live, keep the
+  `admin` role for the ResTix owner and give college helpers `moderator` (no analytics access),
+  or add college scoping to `analytics_events` first.
+- **Events open to other colleges** (`events.audience`): students of the invited colleges see
+  the event, its listings and sellers' names and track records, and can sell for it. Moderation
+  stays with the host college. A seller can limit a listing to chosen colleges
+  (`listing_buyer_colleges`, private to the seller and moderators).
 - **Free hosting tiers** have no automatic backups (Supabase Free) and may pause; see DEPLOYMENT.md.
 - **Real Google sign-in has not been exercised end to end** in this build (no credentials).
 
@@ -148,3 +157,25 @@ An optional list of exact addresses let in alongside the college domains, for te
 people outside the college. Exact, lower-cased whole-address match only (no wildcards, no
 domains); they join `DEFAULT_COLLEGE_SLUG`'s college. While any are set, Google's `hd` hint is
 not sent, so their personal accounts appear in the picker. Remove the variable before a real launch.
+
+## Email alerts and public college requests (16 Dec 2026)
+
+- **New uses of `asSystem`:** `server/alerts.ts` (the person causing an alert must not be able to read the other
+  person's address, so the server looks it up and never returns it) and the insert in `server/college-requests.ts`
+  (the visitor has no account, so there is no user for RLS).
+- Alerts carry first names, the event and prices. Never a phone number, an email address or message text.
+  Tested in `tests/integration/alerts-trust.test.ts` with a local mail server.
+- College requests: 3 a day per address (kept only as a salted hash in the limit key), 150 a day in total, a
+  honeypot field, strict shapes. The command shown to the admin strips characters that mean something to a shell.
+- Server errors reach the admin's inbox at most once an hour per page, with the route pattern and not the address.
+- Next.js moved from 16.4.3 to 16.5.2 for seven moderate advisories (GHSA-mfr8-8qww-v76h, vc7v-qv4w-wrv8,
+  7qx7-33qx-rqx2, f3mh-rxg3-f5g2, pc58-hwjq-p385, rhh4-g77r-r9qj, vvgp-ww4w-46vf). `npm audit` reports none after it.
+
+## Stall codes and platform admins (16 Dec 2026)
+
+- **Stall codes** (`/s/<seller id>`) are plain links. They need a college sign-in, and row-level security decides which
+  listings show. The seller's name appears only together with a listing the viewer can already see, so a code cannot be
+  used to look anyone up. No `asSystem`.
+- A share code is the public page link only. It never contains the ticket's own entry code.
+- **Platform admins** see and manage every college. The app cannot grant this; it takes database access.
+- A student's picture on an event request is re-encoded by the server and private until a moderator approves it.

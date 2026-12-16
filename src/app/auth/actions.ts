@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { safeNext } from "@/lib/safe-redirect";
-import { emailDomain } from "@/lib/email-domain";
+import { emailDomain, singleExactDomain } from "@/lib/email-domain";
 import { asSystem } from "@/server/db";
 import { devAuthEnabled, env, supabaseAuthConfigured } from "@/server/env";
 import { allow } from "@/server/rate-limit";
@@ -23,10 +23,10 @@ export async function signInWithGoogle(formData: FormData) {
       provider: "google",
       options: {
         redirectTo: `${APP_URL}/auth/callback?next=${encodeURIComponent(next)}`,
-        // A hint that steers Google's account picker to the campus domain. It is not a
+        // A hint that steers Google's account picker to the campus domain (only with one exact domain). It is not a
         // security boundary: the callback enforces the domain from Supabase's verified data.
         // Not while testers are allowed in: the hint would hide their personal accounts.
-        queryParams: { prompt: "select_account", ...(allowedDomains.length === 1 && testEmails.length === 0 ? { hd: allowedDomains[0] } : {}) },
+        queryParams: { prompt: "select_account", ...(singleExactDomain(allowedDomains) && testEmails.length === 0 ? { hd: singleExactDomain(allowedDomains)! } : {}) },
       },
     });
     if (!error) url = data.url;

@@ -1,12 +1,13 @@
 // Smaller features from the pre-launch pass: sell-form draft, wanted alert, price hint, share and install.
 import { expect, test } from "@playwright/test";
-import { asFixture, chooseEvent } from "./helpers";
+import { asFixture, chooseEvent, next } from "./helpers";
 
 test("a half-filled Sell form is offered back after the tab is closed", async ({ browser }) => {
   const { page, context } = await asFixture(browser, "Rohan M");
   await page.goto("/sell");
   await expect(page.getByText("Pick up where you left off?")).toHaveCount(0);
   await chooseEvent(page, "Spring Fest: Night 2");
+  await next(page);
   await page.getByLabel("Price", { exact: true }).fill("640");
   await page.waitForTimeout(300);
 
@@ -14,8 +15,9 @@ test("a half-filled Sell form is offered back after the tab is closed", async ({
   await again.goto("/sell");
   await expect(again.getByText("Pick up where you left off?")).toBeVisible();
   await again.getByRole("button", { name: "Continue it" }).click();
-  await expect(again.getByRole("combobox", { name: "Event" })).toHaveValue(/Spring Fest: Night 2/);
-  await expect(again.getByLabel("Price", { exact: true })).toHaveValue("640");
+  // It opens on the check, with every answer there.
+  await expect(again.getByText(/Spring Fest: Night 2 ·/)).toBeVisible();
+  await expect(again.getByText(/1 × ₹640/)).toBeVisible();
 
   // "Start fresh" forgets it.
   const third = await context.newPage();

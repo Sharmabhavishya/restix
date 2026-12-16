@@ -8,7 +8,7 @@ import { fieldErrors, formValues, type ActionState } from "@/lib/action-state";
 import { cleanText, normalizeWhatsapp } from "@/lib/validation";
 import { safeNext } from "@/lib/safe-redirect";
 import { getViewer } from "@/server/auth/viewer";
-import { deleteAccount, updateProfile } from "@/server/profile";
+import { deleteAccount, setEmailAlerts, updateProfile } from "@/server/profile";
 import { submitAppeal } from "@/server/moderation";
 import { devAuthEnabled, supabaseAuthConfigured } from "@/server/env";
 import { DEV_COOKIE } from "@/server/auth/dev-session";
@@ -81,4 +81,12 @@ export async function appeal(_prev: ActionState, formData: FormData): Promise<Ac
   }
   const result = await submitAppeal(viewer.id, { message });
   return result.ok ? { ok: true, message: result.message } : { error: result.error, values: formValues(formData) };
+}
+
+/** Email alerts on or off, from the account page or wherever the switch is offered. */
+export async function setAlerts(on: boolean): Promise<{ ok: boolean; error?: string }> {
+  const viewer = await signedInViewer();
+  if (!viewer) return { ok: false, error: "Please sign in again." };
+  if (typeof on !== "boolean") return { ok: false, error: "Invalid request." };
+  return setEmailAlerts(viewer.id, on);
 }

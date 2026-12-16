@@ -178,3 +178,133 @@ Write like a friend in your batch who actually reads the rules.
 ## House rules kept everywhere
 No eyebrows, no monospace outside code, no 01/02/03, no gradients, no shadows at rest, no glass, no
 emoji, no icon-topped feature cards, headlines two lines or fewer, sentence case, one h1 per page.
+
+## Added on top of the landing (16 Dec 2026)
+
+A full redesign (straight strips, neutral tickets, static hero) was tried on 15 Dec and **rejected by the
+owner**. Build on this design; don't replace it.
+
+- **The tape** runs alone under the hero, leaning up like a slash and overlapping the black section. The X of
+  two crossed tapes was tried and dropped: the crossing hid the logos and read as clutter.
+- **College wall** (`components/college-wall.tsx`) after "how it works": the line on the left, three columns of
+  logo cards drifting past each other on the right.
+- **College logos** (`public/colleges`, `lib/college-logos.ts`): the official files, shapes untouched, main
+  colour ink and second colours raspberry. Never drawn by hand, never next to "official" or "partner".
+  SNU's logo is lettering. The sign-in page lists the colleges with the same logos.
+- **The big tick** (`components/moment.tsx`): after a request, a yes, a handover or a listing going live. It
+  follows the server's answer, closes itself, and says the one safety thing that matters next. The landing's
+  phone ends on the same tick.
+- **Sound** (`lib/sound.ts`): a soft tap and a two-note "done", only after the person's own tap, off with
+  one tap and remembered on the device.
+- The wristband icon is a wristband (it was the awareness ribbon).
+- **Account** is the student's own pass (the sign-in ticket) over a photo, four counts that open the right tab,
+  the number, this device, and quiet folds for the rare things.
+- **Dates** are picked on the drum everywhere a student sees them (`DateTimeQuick`, `DayFilter`). The browser's
+  own box only shows when a keyboard focuses it. Analytics for moderators still uses it.
+- **Reading pages** open inside the app with its menu when signed in, with a Back link.
+- **Motion rules added:** prices never roll in from zero (a half-rolled price is a wrong price); page entrances
+  play once per page, not on every return; the tick fades out; no confetti behind a full-screen tick.
+- Sold, expired and removed tickets lose their tint. Requests for an event more than a day past count as done.
+
+## Sign-in, second tape, admin (16 Dec 2026)
+
+- **Sign-in** is one scene: the night behind, "get in. it's one tap." and three promises on it, the pass on the
+  right with one large Google button. Below it, college search and "request your college".
+- **Two tapes:** ink with the house rules leaning up and running left; raspberry with the reasons people come,
+  leaning down and running right, between "how it works" and the colleges.
+- **Hero:** one large button and "How it works". "Add an event" lives on the Events page.
+- **Dashboard:** what needs a decision is the one loud panel; everything else stays quiet.
+- **Tapped tickets grow into their page** (React `<ViewTransition>`, name `ticket-<id>`); `listings/[id]/loading.tsx`
+  carries the same name so the move starts at once. Browsers without support, and reduced motion, just navigate.
+- **Switches** (`ui/switch.tsx`) are for things that are on or off; green means on.
+
+## Dark mode first (16 Dec 2026, owner's hard rule)
+
+Found by shooting every page in dark and measuring how much of it is near white, then fixed:
+
+| What was wrong | Why | Now |
+|---|---|---|
+| The rules tape turned white | it used the button colours, which flip | its own token `--color-tape`: ink in light, lifted charcoal in dark (later set to white again, see the last section) |
+| College cards and badges were white slabs | fixed white, for dark-ink logos | dark cards; `.college-logo` flips the ink and keeps raspberry |
+| The landing's phone was white, with one dark chip on it | fixed light colours beside one that followed the scheme | every colour in it follows the scheme |
+| The crash page was always white | fixed colours | `light-dark()` |
+| Autofilled fields could go pale blue | Chrome's own style | painted in our surface colour |
+
+- Corners are softer everywhere: cards 16px, controls 10px.
+- **Event photos:** an event without a cover shows one of three CC0 photos for its kind (`lib/event-photos.ts`,
+  credits beside the files). It never claims to be the event; a moderator's cover replaces it. The giant
+  category word is gone.
+- **Inquiries** are grouped "your move", "waiting on them", "done". Each card is the ticket (photo, event, price
+  stub), then the person, three progress stops, and the message as a chat bubble.
+- **Moderation:** the four queues sit on top of each queue page with their counts; common reasons are one tap.
+- "Staying safe" moved from the menu to the small links under the name.
+
+## Event builder, codes, fuller ticket pages (16 Dec 2026)
+
+- **The first tape is white in dark mode too.** The owner tried it dark and asked for white back. It is the one
+  allowed exception to "no white slabs" (`--color-tape`).
+- **Forms ask one thing at a time** when a student fills them (event request). Enter goes to the next question and
+  never sends. A missing answer is said next to its field, with one shake and a low sound. A live poster fills in.
+- **Who can buy** is one picker everywhere: own college, every college, or a searchable list with Select all and
+  "Everyone except ...".
+- **Photos:** three stock photos per kind of event, or your own file. The preview is the photo that gets saved.
+- **Codes:** round dots with raspberry eyes on white; tested with Chrome's barcode reader. "My code" is live.
+- **Ticket cards** carry the event's photo when they stand outside their event page. A listing page shows where the
+  price sits, how the handover goes and the details, so it is never an empty column.
+
+## Motion details (16 Dec 2026)
+
+Asked for by the owner. Styles are in `src/app/motion.css`. Nothing here moves with reduced motion on.
+
+| Detail | Part | Where |
+|---|---|---|
+| Ticket piles | `stack-grid.tsx`, `ticket-stack.tsx` | /tickets: one tile per event, grows open on tap |
+| Toggle squash | `ui/switch.tsx`, `.switch` | email alerts, share WhatsApp |
+| Hold to confirm | `ui/hold-button.tsx` | sold, take down, delete, handover result, suspend, reject, remove |
+| Tab pill glide | `ui/glide.tsx` | sidebar, phone menu, inquiries, students, reports |
+| Skeleton handoff | `handoff.tsx` | pages that load behind a skeleton |
+| Button to progress bar | `ui/submit-button.tsx`, size `lg` | publish, request, say yes, send for approval |
+| Origin-aware menu | `ui/menu.tsx`, `ui/sheet.tsx`, phone menu | sort, share, my code, menu |
+| Search expand | `ui/search-expand.tsx` | tickets, events, students |
+| Velocity tilt | `velocity-tilt.tsx` + `data-tilt` | tickets, piles, posters |
+| Liquid heart | `save-button.tsx` | saving a ticket |
+
+Rules: a hold is only for things that can't be undone, and a screen reader can confirm with two activations instead.
+The progress bar slows down and never reaches the end by itself, because nobody knows how long the server takes.
+
+## Calmer motion, the pile, the inbox (16 Dec 2026)
+
+The owner liked the ideas of the motion pass but found the result tacky. What changed, and the rules from it:
+
+- **No bounce.** Anything that travels uses one curve, `--ease-glide` in `motion.css`: quick to leave, soft to arrive,
+  never past the mark. No crooked cards, no items crossing each other, no two texts on top of each other in a fade.
+- **The magnetic button is gone** ("looks weird"). Don't bring it back.
+- **Ticket pile:** a neat pile with two slivers below. A tap lifts the tile off a still, dimmed page and it grows into
+  its tickets; closing runs back into the tile. A search that finds one event just lays its tickets out.
+- **Inquiries is an inbox:** every deal in one list (your move, waiting on them, done), the open one beside it as a
+  conversation, offers as price tags, and one big button for the likeliest next step that is always in view. On a phone
+  the conversation slides over the list and Back closes it. Answering a deal never swaps it for another.
+
+## Lift, posters, steps, stall (16 Dec 2026, late)
+
+- **The lift** (`components/lift.tsx`) is the one way a tile opens: ticket piles and event posters. It moves with
+  transforms only, so it stays smooth while the page is busy. Inside a lift: no masks, filters or backdrop blurs, the
+  content mounts after the move has started, and the large photo loads after it lands.
+- **College logos** stand in for the college's name on tickets, posters and headers (`components/college-mark.tsx`).
+  The name stays for screen readers. A logo says which campus, nothing more.
+- **Events** is a wall of posters: the soonest large, the rest by month, search and kinds answer as you type.
+- **Long forms are steps** (`components/step-bar.tsx`): selling and the admin's event editor ask one thing at a time.
+  Enter goes on, reached steps can be tapped, and going live is a hold. Hidden steps stay mounted: never key a step.
+- **My listings** has its controls on the ticket: price, on/off, sold. The totals are real sums.
+- **My stall** replaced the pass code. Nobody needs to scan a person they are standing next to; one code for everything
+  you sell is worth sharing. It shows a name only together with tickets the viewer can already see.
+
+## Emails and the profile picture (16 Dec 2026, night)
+
+- Every email is a ticket: the event's photo, the college's logo, one line in Bricolage, the facts and the price on a
+  raspberry stub. It is **drawn as a picture** (`src/mail/art.tsx`) because Gmail recolours emails in dark mode and no
+  mail app has our fonts. Under it: one or two plain lines and one button (`template.ts`). Words live in `mails.ts`.
+- Nothing important is only in the picture: the same words are in its alt text and in the plain-text part.
+- See them without sending: `npm run mail:test -- preview some/folder`. Send one of each: `npm run mail:test -- <address>`.
+- `brand/restix-google-profile.png` is the account picture: the logo's ticket in white on raspberry, inside the circle
+  Google cuts. The wordmark can't be read at inbox size, so it isn't used there.

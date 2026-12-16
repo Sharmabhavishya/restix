@@ -1,0 +1,214 @@
+/* Touch and motion details (docs/DESIGN.md, "Motion details"). Every resting state is complete without
+   motion; everything that moves sits inside prefers-reduced-motion: no-preference. */
+
+/* One curve for things that travel: quick to leave, long and soft to arrive, never past the mark. */
+:root { --ease-glide: cubic-bezier(0.32, 0.72, 0, 1); }
+
+/* --- Ticket piles (components/stack-grid.tsx) -----------------------------------------------------
+   A neat pile: two more tickets showing as slivers below the first, each a little narrower and
+   darker. The opening and closing moves are measured in the component. */
+.stk { padding-bottom: 18px; }
+.stk-sheet { position: absolute; inset: auto 0 18px; height: 5rem; border-radius: 20px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--band-ink) 16%, transparent); transform-origin: 50% 100%; }
+.stk-a { background: color-mix(in oklab, var(--band-strong) 74%, var(--color-ground)); transform: translateY(9px) scaleX(0.95); }
+.stk-b { background: color-mix(in oklab, var(--band-strong) 46%, var(--color-ground)); transform: translateY(18px) scaleX(0.9); }
+.stk .tix { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--band-ink) 18%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .stk-sheet, .stk .tix { transition: transform 520ms var(--ease-glide); }
+  .stk .tix-photo img { transition: transform 1200ms var(--ease-glide); }
+  @media (hover: hover) {
+    .stk:hover .tix { transform: translateY(-4px); }
+    .stk:hover .stk-a { transform: translateY(11px) scaleX(0.955); }
+    .stk:hover .stk-b { transform: translateY(23px) scaleX(0.91); }
+    .stk:hover .tix-photo img { transform: scale(1.04); }
+  }
+  .stk:active .tix { transform: scale(0.985); transition-duration: 140ms; }
+}
+
+/* --- A tile that lifts and grows (components/lift.tsx) --------------------------------------------
+   No filters, masks or blurs in here: they are what makes a moving layer expensive. */
+.lift, .lift-flat { --lift-bg: color-mix(in oklab, var(--band, var(--color-raised)) 38%, var(--color-ground)); color: var(--color-ink); }
+.lift { margin: auto; width: min(68rem, calc(100vw - 1.5rem)); max-width: none; height: min(54rem, calc(100dvh - 3rem)); max-height: none; padding: 0; border: 0; overflow: visible; background: transparent; will-change: transform; }
+.lift:focus-visible { outline: none; }
+.lift::backdrop { background: rgb(0 0 0 / 0.74); }
+.lift-clip { width: 100%; height: 100%; overflow: hidden; border-radius: 28px; will-change: transform; }
+.lift-in { position: relative; width: 100%; height: 100%; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--color-control) transparent; background: var(--lift-bg); will-change: transform; }
+.lift-flat { overflow: hidden; border-radius: 28px; background: var(--lift-bg); }
+.lift-face { position: absolute; z-index: 5; margin: 0; pointer-events: none; }
+.lift-top { position: relative; display: flex; min-height: 10rem; align-items: flex-end; overflow: hidden; padding: 1.25rem 1rem 0.25rem; }
+.lift-top::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, var(--lift-bg), color-mix(in oklab, var(--lift-bg) 55%, #0000) 46%, #0000 85%); }
+.lift-body { padding: 1rem 0.875rem 1.25rem; }
+/* Inside, the bites in a ticket's edge are drawn, not cut: nine masks on a moving layer are too many. */
+:is(.lift, .lift-flat) .tix { -webkit-mask: none; mask: none; }
+:is(.lift, .lift-flat) .tix::before, :is(.lift, .lift-flat) .tix::after { content: ""; position: absolute; z-index: 1; bottom: calc(var(--stub-h) - var(--notch)); width: calc(var(--notch) * 2); height: calc(var(--notch) * 2); border-radius: 50%; background: var(--lift-bg); }
+:is(.lift, .lift-flat) .tix::before { left: calc(var(--notch) * -1); }
+:is(.lift, .lift-flat) .tix::after { right: calc(var(--notch) * -1); }
+:is(.lift, .lift-flat) .tix-save { filter: none; }
+@media (min-width: 640px) { .lift-top { min-height: 12.5rem; padding-inline: 1.5rem; } .lift-body { padding: 1.25rem 1.25rem 1.5rem; } }
+@media (max-width: 639px) { .lift { height: calc(100dvh - 1.5rem); } }
+@media (prefers-reduced-motion: no-preference) {
+  .lift::backdrop { animation: moment-in 300ms ease-out; transition: opacity 280ms ease-out; }
+  .lift[data-leaving]::backdrop { opacity: 0; }
+  .lift-body { animation: lift-body 360ms var(--ease-glide) 60ms backwards; }
+  .lift-photo { animation: lift-photo 260ms linear; }
+}
+@keyframes lift-body { from { opacity: 0; transform: translateY(22px); } }
+@keyframes lift-photo { from { opacity: 0; } }
+
+/* --- Toggle squash (ui/switch.tsx and .switch) ---------------------------------------------------- */
+.sw-thumb { width: 1.5rem; height: 1.5rem; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); transform: translateX(0.25rem); }
+[aria-checked="true"] > .sw-thumb { transform: translateX(1.5rem); }
+@media (prefers-reduced-motion: no-preference) {
+  .sw-thumb { transition: transform 420ms var(--ease-glide), width 180ms var(--ease-out-quart), height 180ms var(--ease-out-quart); }
+  /* Pressed, the thumb is squeezed toward where it will go. */
+  :active > .sw-thumb { width: 1.95rem; height: 1.3rem; }
+  [aria-checked="true"]:active > .sw-thumb { transform: translateX(1.05rem); }
+  .switch::before { transition: transform 420ms var(--ease-glide), width 180ms var(--ease-out-quart), height 180ms var(--ease-out-quart), top 180ms var(--ease-out-quart); }
+  .switch:active::before, label:active > .switch::before { width: 1.8rem; height: 1.15rem; top: 0.3rem; }
+  .switch:checked:active::before, label:active > .switch:checked::before { transform: translateX(0.825rem); }
+}
+
+/* --- Hold to confirm (ui/hold-button.tsx) ---------------------------------------------------------- */
+.hold { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.hold-fill { position: absolute; inset: 0; z-index: -1; background: currentColor; opacity: 0.24; transform: scaleX(0); transform-origin: left; transition: transform 260ms var(--ease-out-quart); }
+.hold[data-held="true"] .hold-fill { transform: scaleX(1); transition-timing-function: linear; }
+@media (prefers-reduced-motion: no-preference) {
+  .hold[data-held="true"] { transform: scale(0.97); }
+}
+
+/* --- Tab pill glide (ui/glide.tsx) ------------------------------------------------------------------ */
+.glide-pill { position: absolute; top: 0; left: 0; z-index: -1; opacity: 0; pointer-events: none; }
+.glide[data-glide="on"] :is([aria-selected="true"], [aria-current="page"], [aria-checked="true"]) { background: transparent; box-shadow: none; border-color: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  .glide-pill { transition: transform 420ms var(--ease-glide), width 420ms var(--ease-glide), height 420ms var(--ease-out-expo); }
+}
+
+/* --- Skeleton handoff (components/handoff.tsx) ------------------------------------------------------ */
+::view-transition-old(.skel-out) { animation: skel-out 260ms var(--ease-out-quart) both; }
+::view-transition-new(.page-in) { animation: page-in 380ms var(--ease-out-quart) both; }
+@keyframes skel-out { to { opacity: 0; filter: blur(6px); } }
+@keyframes page-in { from { opacity: 0; filter: blur(8px); } }
+
+/* --- Button to progress bar (ui/submit-button.tsx) --------------------------------------------------
+   Nobody knows how long the server takes, so the bar runs quickly at first and keeps slowing down:
+   it never claims to be finished before the answer is here. */
+.btn-bar { position: relative; overflow: hidden; background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: var(--color-ink) !important; opacity: 1 !important; flex-direction: column; gap: 0.4rem !important; }
+.btn-bar-track { position: relative; display: block; width: 100%; height: 0.75rem; border-radius: 999px; background: var(--color-active); overflow: hidden; }
+.btn-bar-fill { position: absolute; inset: 0; border-radius: 999px; background: var(--bar, var(--color-accent)); transform: translateX(-60%); }
+.btn-bar-label { font-size: 12.5px; line-height: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .btn-bar-track { animation: bar-shrink 260ms var(--ease-out-expo); }
+  .btn-bar-fill { animation: bar-run 9s cubic-bezier(0.06, 0.8, 0.2, 1) both; }
+  .btn-bar-label { animation: page-in 240ms var(--ease-out-quart) 60ms both; }
+}
+@keyframes bar-shrink { from { height: 3rem; border-radius: 12px; background: var(--bar, var(--color-accent)); } }
+@keyframes bar-run { from { transform: translateX(-100%); } to { transform: translateX(-8%); } }
+
+/* --- Origin-aware menus and sheets (ui/menu.tsx, ui/sheet.tsx, shell/nav.tsx) ----------------------- */
+.pop-menu { transform-origin: calc(100% - 2rem) 0; }
+.pop-menu[data-from="up"] { transform-origin: calc(100% - 2rem) 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .pop-menu { animation: grow-from 260ms var(--ease-glide); }
+  @media (min-width: 640px) { dialog.sheet[open] { animation: grow-from 380ms var(--ease-out-expo); } }
+  .menu-in { animation: menu-open 420ms var(--ease-out-expo) both !important; }
+}
+@keyframes grow-from { from { opacity: 0; transform: scale(0.9); } }
+@keyframes menu-open { from { clip-path: circle(22px at calc(100% - 30px) 24px); } to { clip-path: circle(150% at calc(100% - 30px) 24px); } }
+
+/* --- Search that opens (ui/search-expand.tsx) -------------------------------------------------------- */
+.sx { position: relative; flex: none; display: flex; width: 2.75rem; height: 2.75rem; max-width: 100%; overflow: hidden; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-surface); }
+.sx-icon { position: absolute; inset-block: 0; left: 0; z-index: 1; display: grid; place-items: center; width: calc(2.75rem - 2px); color: var(--color-muted); cursor: pointer; }
+.sx-field { width: 100%; height: 100%; padding: 0 1rem 0 2.75rem; background: transparent; font-size: 16px; opacity: 0; cursor: pointer; }
+.sx-field:focus { outline: none; }
+.sx[data-rest="wide"] { width: min(100%, 20rem); height: 3.25rem; }
+.sx[data-rest="wide"] .sx-icon { width: 3.1rem; }
+.sx[data-rest="wide"] .sx-field { padding-left: 3.1rem; opacity: 1; }
+.sx:hover { border-color: var(--color-control-hover); }
+.sx:focus-within, .sx:has(.sx-field:not(:placeholder-shown)) { width: min(24rem, calc(100vw - 2rem)); }
+.sx[data-rest="wide"]:focus-within, .sx[data-rest="wide"]:has(.sx-field:not(:placeholder-shown)) { width: min(100%, 46rem); }
+.sx:focus-within { border-color: var(--color-accent); box-shadow: 0 0 0 4px var(--color-accent-track); }
+.sx:focus-within .sx-field, .sx:has(.sx-field:not(:placeholder-shown)) .sx-field { opacity: 1; cursor: text; }
+.sx:focus-within .sx-icon { color: var(--color-accent-strong); cursor: default; }
+@media (prefers-reduced-motion: no-preference) {
+  .sx { transition: width 460ms var(--ease-out-expo), border-color 160ms, box-shadow 160ms; }
+  .sx-field { transition: opacity 200ms; }
+  .sx-icon svg { transition: transform 460ms var(--ease-glide); }
+  .sx:focus-within .sx-icon svg { transform: rotate(-12deg) scale(1.08); }
+}
+
+/* --- Liquid heart (save-button.tsx) ------------------------------------------------------------------- */
+.lh-level { transform: translateY(26px); }
+[aria-pressed="true"] .lh-level { transform: translateY(-3px); }
+.lh-drop { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .lh-level { transition: transform 1100ms cubic-bezier(0.45, 0.05, 0.35, 1); }
+  [data-just="true"] .lh-wave { animation: lh-wave 620ms linear 2; }
+  [data-just="true"][aria-pressed="true"] .lh { animation: lh-gulp 1300ms ease-in-out; }
+  [data-just="true"][aria-pressed="true"] .lh-drop { animation: lh-drop 700ms var(--ease-out-quart) 760ms; }
+}
+@keyframes lh-wave { to { transform: translateX(-24px); } }
+@keyframes lh-gulp { 0%, 55%, 100% { transform: none; } 22% { transform: scale(0.92, 1.06); } 70% { transform: scale(1.18, 0.94); } 85% { transform: scale(0.97, 1.04); } }
+@keyframes lh-drop { 0% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.4); } }
+
+/* --- Inquiries (inquiries/desk.tsx) -------------------------------------------------------------------
+   Wide screens: list and conversation side by side, each with its own scroll, the next step always in
+   view. Below 1024px the list is the page and the conversation slides in over it. */
+.desk-scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--color-control) transparent; }
+.desk-pane { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: var(--color-ground); transform: translateX(100%); visibility: hidden; }
+.desk-pane[data-open="true"] { transform: none; visibility: visible; }
+.deal-top { position: relative; isolation: isolate; display: flex; flex: none; align-items: flex-end; gap: 1rem; min-height: 9.5rem; padding: 1.25rem 1rem 1rem; overflow: hidden; background: var(--band); }
+.deal-photo { position: absolute; inset: 0; z-index: -1; }
+.deal-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, var(--band) 4%, color-mix(in oklab, var(--band) 78%, #0000) 48%, color-mix(in oklab, var(--band) 12%, #0000)); }
+.deal-dock { flex: none; padding: 0.9rem 1rem max(1rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--color-rule); background: var(--color-surface); max-height: 62dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (min-width: 640px) { .deal-top { min-height: 12rem; padding: 1.5rem 1.5rem 1.25rem; } .deal-dock { padding-inline: 1.5rem; } }
+@media (min-width: 1024px) {
+  .desk { display: grid; grid-template-columns: minmax(0, 21.5rem) minmax(0, 1fr); gap: 1.25rem; height: max(34rem, calc(100dvh - 9.75rem)); }
+  .desk-list { display: flex; min-height: 0; flex-direction: column; }
+  .desk-list > .desk-scroll { flex: 1; min-height: 0; margin-inline: -0.25rem; padding-inline: 0.25rem; }
+  .desk-pane { position: relative; inset: auto; z-index: auto; min-height: 0; transform: none; visibility: visible; overflow: hidden; border-radius: 28px; background: var(--color-surface); box-shadow: inset 0 0 0 1px var(--color-border); }
+}
+@media (max-width: 1023px) { .desk-list > .desk-scroll { overflow: visible; margin-inline: -0.75rem; } }
+@media (prefers-reduced-motion: no-preference) {
+  @media (max-width: 1023px) { .desk-pane { transition: transform 460ms var(--ease-glide), visibility 0s 460ms; } .desk-pane[data-open="true"] { transition: transform 460ms var(--ease-glide); } }
+  @media (min-width: 1024px) {
+    .pane-in > article { animation: pane-in 420ms var(--ease-glide); }
+    .pane-in .deal-photo { animation: photo-calm 1100ms var(--ease-glide); }
+  }
+  .desk-row { transition: transform 300ms var(--ease-glide); }
+  .desk-row:active { transform: scale(0.985); transition-duration: 120ms; }
+}
+@keyframes pane-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes photo-calm { from { transform: scale(1.06); } }
+
+/* --- Event posters (events/event-board.tsx) ------------------------------------------------------------ */
+.poster { position: relative; isolation: isolate; display: flex; width: 100%; height: 100%; flex-direction: column; justify-content: space-between; overflow: hidden; border-radius: 24px; padding: 0.875rem; background: #1a0a12; color: #fff; }
+.poster-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgb(0 0 0 / 0.92), rgb(0 0 0 / 0.6) 34%, rgb(0 0 0 / 0.08) 66%, rgb(0 0 0 / 0.42)); }
+.lift-face.poster { height: auto; }
+@media (min-width: 640px) { .poster { padding: 1.125rem; } .poster[class*="21/9"] { padding: 2rem; border-radius: 28px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .poster { transition: transform 420ms var(--ease-glide); }
+  .poster-img { transition: transform 1100ms var(--ease-glide); }
+  @media (hover: hover) { [data-event]:hover .poster { transform: translateY(-4px); } [data-event]:hover .poster-img { transform: scale(1.04); } }
+  [data-event]:active .poster { transform: scale(0.985); transition-duration: 140ms; }
+  .lift-tickets { animation: lift-photo 240ms linear; }
+}
+
+/* --- Step by step (components/step-bar.tsx) -------------------------------------------------------------- */
+.step-fill { transform-origin: left; }
+@media (prefers-reduced-motion: no-preference) {
+  .step-fill { transition: transform 420ms var(--ease-glide), background-color 300ms; }
+  .ask-in { animation: pane-in 380ms var(--ease-glide); }
+}
+/* Adding a missing event only makes sense while choosing one. */
+form[data-step]:not([data-step="0"]) ~ #add-event { display: none; }
+
+/* --- My listings (selling/) --------------------------------------------------------------------------------- */
+.mine { position: relative; display: grid; overflow: hidden; border-radius: 26px; background: var(--band); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--band-ink) 16%, transparent); }
+.mine-photo { position: relative; min-height: 8.5rem; overflow: hidden; }
+.mine-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, var(--band), color-mix(in oklab, var(--band) 25%, #0000) 45%, #0000 75%); }
+.mine[data-off="true"] .mine-photo img { filter: grayscale(0.85) brightness(0.75); }
+.mine-photo img { transition: filter 500ms var(--ease-glide); }
+@media (min-width: 768px) {
+  .mine { grid-template-columns: 15rem minmax(0, 1fr); }
+  .mine-photo { min-height: 13rem; }
+  .mine-photo::after { background: linear-gradient(to left, var(--band), color-mix(in oklab, var(--band) 25%, #0000) 45%, #0000 75%); }
+}

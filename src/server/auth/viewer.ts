@@ -34,6 +34,8 @@ export interface Viewer {
   statusReason: string | null;
   onboarded: boolean;
   role: "moderator" | "admin" | null;
+  /** Runs the whole site, not just one college. */
+  platform: boolean;
   access: Access;
 }
 
@@ -64,10 +66,10 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   const [row] = await asSystem((tx) => tx<{
     displayName: string; collegeId: string; collegeName: string; collegeShort: string;
     emailVerifiedAt: Date | null; status: Viewer["status"]; statusReason: string | null;
-    onboardedAt: Date | null; role: Viewer["role"];
+    onboardedAt: Date | null; role: Viewer["role"]; platform: boolean | null;
   }[]>`
     select p.display_name, p.college_id, c.name as college_name, c.short_name as college_short,
-           p.email_verified_at, p.status, p.status_reason, p.onboarded_at, r.role
+           p.email_verified_at, p.status, p.status_reason, p.onboarded_at, r.role, r.platform
     from restix.profiles p
     join restix.colleges c on c.id = p.college_id
     left join restix.admin_roles r on r.user_id = p.id
@@ -76,7 +78,7 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   const base = { id: identity.id, email: identity.email };
   if (!row) {
     return { ...base, displayName: identity.email, collegeId: "", collegeName: "", collegeShortName: "", emailVerifiedAt: null,
-      status: "active", statusReason: null, onboarded: false, role: null, access: "no_profile" };
+      status: "active", statusReason: null, onboarded: false, role: null, platform: false, access: "no_profile" };
   }
   // Re-checked on every request, so removing a domain from the allowlist revokes access immediately.
   const access: Access = !isAllowedEmail(identity.email, env().allowedDomains, env().testEmails)
@@ -99,6 +101,7 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
     statusReason: row.statusReason,
     onboarded: row.onboardedAt !== null,
     role: row.role,
+    platform: Boolean(row.platform),
     access,
   };
 });

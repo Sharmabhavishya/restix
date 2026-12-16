@@ -1,17 +1,19 @@
 import type { ReactNode } from "react";
 import { LogOut } from "lucide-react";
 import type { Viewer } from "@/server/auth/viewer";
-import { navCounts } from "@/server/nav-counts";
+import { shellData, type NavCounts } from "@/server/nav-counts";
 import { queueCounts } from "@/server/moderation";
-import { nextUpEvent } from "@/server/events";
 import { NextUp } from "./next-up";
 import { signOut } from "@/app/auth/actions";
 import { MobileBar, Sidebar, type NavGroup } from "./nav";
 import { Notice } from "../ui/bits";
 import Link from "next/link";
+import { MomentHost } from "../moment";
+import { SeenPages } from "../seen-pages";
+import { VelocityTilt } from "../velocity-tilt";
 
-async function navFor(viewer: Viewer): Promise<NavGroup[]> {
-  const { pending, replies, offers } = await navCounts(viewer.id).catch(() => ({ pending: 0, replies: 0, offers: 0 }));
+async function navFor(viewer: Viewer, counts: NavCounts): Promise<NavGroup[]> {
+  const { pending, replies, offers } = counts;
   const waiting = pending + replies + offers;
   // One name for one place (the page, the success notes and the menu all say "Inquiries"); the
   // badge says how many things are waiting there.
@@ -41,7 +43,7 @@ async function navFor(viewer: Viewer): Promise<NavGroup[]> {
         { href: "/admin/users", label: "Students", icon: "users" },
         { href: "/admin/audit", label: "Audit log", icon: "log" },
         ...(viewer.role === "admin"
-          ? [{ href: "/admin/team", label: "Team", icon: "team" as const }, { href: "/admin/analytics", label: "Analytics", icon: "chart" as const }]
+          ? [{ href: "/admin/colleges", label: "College requests", icon: "college" as const }, { href: "/admin/team", label: "Team", icon: "team" as const }, { href: "/admin/analytics", label: "Analytics", icon: "chart" as const }]
           : []),
       ],
     });
@@ -70,12 +72,20 @@ function UserFooter({ viewer }: { viewer: Viewer }) {
 }
 
 export async function AppShell({ viewer, children }: { viewer: Viewer; children: ReactNode }) {
-  const [groups, next] = await Promise.all([navFor(viewer), nextUpEvent(viewer.id).catch(() => null)]);
+  // Badge counts and the next event in one transaction (they used to be two).
+  const shell = await shellData(viewer.id).catch(() => ({ counts: { pending: 0, replies: 0, offers: 0 }, nextUp: null }));
+  const groups = await navFor(viewer, shell.counts);
+  const next = shell.nextUp;
   const scope = "student ticket exchange";
   const footer = (
     <div className="flex flex-col gap-4">
       {next && <NextUp event={next} />}
       <UserFooter viewer={viewer} />
+      <p className="flex flex-wrap gap-x-3 px-1 text-[12px] text-muted">
+        <Link href="/safety" className="tap hover:text-ink hover:underline">Staying safe</Link>
+        <Link href="/privacy" className="tap hover:text-ink hover:underline">Privacy</Link>
+        <Link href="/terms" className="tap hover:text-ink hover:underline">Terms</Link>
+      </p>
     </div>
   );
   return (
@@ -83,6 +93,9 @@ export async function AppShell({ viewer, children }: { viewer: Viewer; children:
       <a href="#main" className="sr-only z-50 rounded bg-surface px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
         Skip to content
       </a>
+      <MomentHost />
+      <SeenPages />
+      <VelocityTilt />
       <Sidebar groups={groups} footer={footer} scope={scope} />
       <div className="flex min-w-0 flex-1 flex-col">
         <MobileBar groups={groups} footer={footer} scope={scope} />

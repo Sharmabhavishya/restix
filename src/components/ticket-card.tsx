@@ -1,11 +1,15 @@
+import Image from "next/image";
 import Link from "next/link";
-import type { CSSProperties, ReactNode } from "react";
-import { Clock, Flame, HandCoins, Sparkles } from "lucide-react";
+import { eventPhoto } from "@/lib/event-photos";
+import { ViewTransition, type CSSProperties, type ReactNode } from "react";
+import { CheckCircle2, Clock, Flame, HandCoins, Sparkles } from "lucide-react";
 import { FORMAT_LABEL, type ListingStatus, type TicketFormat } from "@/lib/listing-rules";
 import { dealFor, REF_LABEL, type PriceTier } from "@/lib/deal";
 import { countdown, daysUntil, formatDate, TIME_ZONE } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
+import { confirmedLabel } from "@/lib/confirmed";
 import { bandStyle } from "@/lib/tint";
+import { CollegeMark } from "./college-mark";
 import { FixtureTag, StatusPill } from "./listing-bits";
 import { FORMAT_ICON } from "./format-icon";
 import { NumberRoll } from "./ui/number-roll";
@@ -27,6 +31,16 @@ export interface TicketData {
   meetupArea?: string | null;
   marketMedianPaise?: number | null;
   marketCount?: number | null;
+  /** The college that runs the event, when it isn't the viewer's own. */
+  eventHostCollege?: string | null;
+  /** Show this college's logo on the ticket instead of writing its name. */
+  college?: string;
+  /** For the photo across the top: the event's kind, its picked photo, or its own cover. */
+  eventCategory?: string;
+  eventPhoto?: number | null;
+  eventCoverVersion?: number | null;
+  /** When the seller last said "still have it". */
+  confirmedAt?: Date | null;
   /** The price before a recent cut (the query only returns it for a week). */
   previousPricePaise?: number | null;
 }
@@ -38,6 +52,8 @@ export const PRICE_TONE: Record<PriceTier, string> = {
   high: "text-price-high",
   steep: "text-price-steep",
 };
+
+const DEAD = new Set<ListingStatus>(["sold", "expired", "unavailable", "removed", "rejected"]);
 
 /**
  * A listing drawn as a ticket, the same on every screen: the details on top (a date block, the
@@ -75,6 +91,7 @@ export function TicketCard({
   const meta = [
     showEvent ? listing.ticketTypeName : null,
     `${listing.quantity} ${listing.quantity === 1 ? "ticket" : "tickets"}`,
+    showEvent && listing.eventHostCollege && !listing.college ? `at ${listing.eventHostCollege}` : null,
     showEvent ? null : listing.meetupArea,
   ].filter(Boolean);
   const title = showEvent ? listing.eventName : listing.ticketTypeName;
@@ -88,14 +105,24 @@ export function TicketCard({
   // seller's own "what I paid".
   const face = listing.faceValuePaise != null && listing.faceValuePaise > 0 ? listing.faceValuePaise : null;
   const anchor = face !== null && listing.askingPricePaise < face ? face : null;
+  // Said in words too: a price well over the odds shouldn't only be a colour.
+  const above = live && !pricePending && face !== null && listing.askingPricePaise > face ? listing.askingPricePaise - face : 0;
   // How soon, only when it's within a week (real dates, so the nudge is honest).
   const until = showEvent && live ? countdown(listing.eventStartsAt) : null;
   const soon = until && until !== "happening now" && daysUntil(listing.eventStartsAt) <= 7 ? until : null;
   const [weekday, day, month] = dateParts(listing.eventStartsAt);
+  const pic = showEvent && Boolean(listing.eventCategory || listing.eventCoverVersion);
 
   const card = (
-    <div className="tix">
-      <span aria-hidden className="tix-watermark"><Mark strokeWidth={1.25} /></span>
+    <div className={`tix ${pic ? "tix-pic" : ""}`}>
+      {pic ? (
+        <span aria-hidden className="tix-photo">
+          {listing.eventCoverVersion
+            // eslint-disable-next-line @next/next/no-img-element -- served by our own cover route
+            ? <img src={`/event-cover/${listing.eventId}?v=${listing.eventCoverVersion}`} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+            : <Image src={eventPhoto(listing.eventCategory, listing.eventId, listing.eventPhoto)} alt="" fill placeholder="blur" sizes="(min-width: 1280px) 360px, (min-width: 640px) 50vw, 100vw" className="object-cover" />}
+        </span>
+      ) : <span aria-hidden className="tix-watermark"><Mark strokeWidth={1.25} /></span>}
       <div className="tix-body">
         {showEvent ? (
           <span className="tix-date" aria-hidden>
@@ -117,6 +144,7 @@ export function TicketCard({
           </p>
           <p className="flex min-w-0 flex-wrap gap-1.5 pt-1">
             <span className="tk-chip"><Mark className="size-3" aria-hidden />{FORMAT_LABEL[f]}</span>
+            {live && confirmedLabel(listing.confirmedAt) && <span className="tk-chip text-positive"><CheckCircle2 className="size-3" aria-hidden />{confirmedLabel(listing.confirmedAt)}</span>}
             {soon && <span className="tk-chip tix-soon"><Clock className="size-3" aria-hidden />{soon}</span>}
             {listing.eventIsFixture && <FixtureTag />}
             {dropped && <span className="tk-chip text-price-low">↓ was {formatPaise(listing.previousPricePaise!)}</span>}
@@ -124,6 +152,7 @@ export function TicketCard({
             {listing.priceNegotiable && <span className="tk-chip"><HandCoins className="size-3" aria-hidden />open to offers</span>}
           </p>
         </div>
+        {showEvent && listing.college && <CollegeMark shortName={listing.college} className="h-11 self-center" />}
       </div>
       <div className="tix-stub">
         {live ? (
@@ -136,6 +165,7 @@ export function TicketCard({
                   {deal.saving ? <span className="font-medium">· {deal.saving}% off</span> : null}
                 </span>
               )}
+              {above > 0 && <span className="text-[13px] font-semibold text-price-steep">{formatPaise(above)} above face value</span>}
               {face !== null ? (
                 <span className="text-[12px] text-[var(--band-ink)]">
                   face value{" "}
@@ -162,13 +192,16 @@ export function TicketCard({
     </div>
   );
 
-  const style = bandStyle(listing.eventId) as CSSProperties;
+  // Sold, expired and taken-down tickets lose their colour, so what's still live stands out.
+  const dead = status !== undefined && DEAD.has(status);
+  const style = (dead ? { "--band": "var(--color-surface)", "--band-strong": "var(--color-raised)", "--band-ink": "var(--color-muted)" } : bandStyle(listing.eventId)) as CSSProperties;
   return (
     <div className="flex h-full flex-col gap-2">
-      <div className="relative min-w-0 flex-1">
+      <div data-tilt={href ? "" : undefined} className="relative min-w-0 flex-1">
         {href ? (
           <Link href={href} style={style} className="tk-link group relative block h-full rounded-[20px] focus-visible:outline-offset-4">
-            {card}
+            {/* The tapped ticket grows into the listing's own header (listings/[id]). */}
+            <ViewTransition name={`ticket-${listing.id}`} share="morph" default="none">{card}</ViewTransition>
           </Link>
         ) : (
           <div style={style} className="tk-link group relative h-full">
@@ -187,6 +220,6 @@ const DAY = new Intl.DateTimeFormat("en-IN", { timeZone: TIME_ZONE, day: "numeri
 const MONTH = new Intl.DateTimeFormat("en-IN", { timeZone: TIME_ZONE, month: "short" });
 
 /** ["Sat", "12", "Dec"] in campus time, for the date block. */
-function dateParts(d: Date): [string, string, string] {
+export function dateParts(d: Date): [string, string, string] {
   return [WEEKDAY.format(d), DAY.format(d), MONTH.format(d)];
 }

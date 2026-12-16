@@ -22,7 +22,7 @@ export default async function EditListingPage({ params }: PageProps<"/listings/[
   const formEvents = events.map((e) => ({
     id: e.id, name: e.name, startsAt: e.startsAt.toISOString(), closesAt: eventCloseTime(e).toISOString(), status: e.status,
     transferPolicy: e.transferPolicy, policySource: e.policySource, isFixture: e.isFixture, ticketTypes: e.ticketTypes,
-    ticketFormat: e.ticketFormat,
+    ticketFormat: e.ticketFormat, buyerColleges: e.buyerColleges,
   }));
 
   return (
@@ -49,6 +49,7 @@ export default async function EditListingPage({ params }: PageProps<"/listings/[
             bulkMinQuantity: listing.bulkMinQuantity,
             bulkPricePaise: listing.bulkPricePaise,
             expiresAt: toLocalInput(listing.expiresAt),
+            buyerCollegeIds: listing.buyerCollegeIds,
           }}
         />
       </Panel>

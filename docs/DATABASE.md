@@ -7,8 +7,8 @@ Postgres. Source of truth: `supabase/migrations/*.sql`, applied in filename orde
 
 | Table | Purpose | Notes |
 | --- | --- | --- |
-| `colleges` | One row per institution | Multi-college ready |
-| `college_email_domains` | Domain -> college | A domain must ALSO be in `ALLOWED_EMAIL_DOMAINS` to sign in |
+| `colleges` | One row per institution | SNU, 23 IITs, 3 BITS campuses (migration 20261214090000) |
+| `college_email_domains` | Domain -> college; `include_subdomains` makes it a family | A domain must ALSO be in `ALLOWED_EMAIL_DOMAINS` to sign in; the longest match picks the college |
 | `profiles` | Public profile: display name, college, `email_verified_at`, status | PK = `auth.users.id` (cascade delete) |
 | `profile_private` | Email, optional WhatsApp | Owner and moderators only |
 | `admin_roles` | `moderator` / `admin` | Written by admins or `scripts/grant-role.ts` |
@@ -233,3 +233,69 @@ which a "didn't happen" record already allows, so it adds no new power.
 Note for app code: with postgres.js, recover from a failing statement inside a transaction with
 `tx.savepoint(async (sp) => …)`. A raw `savepoint x` + `catch { rollback to savepoint x }` does not
 work with this driver (the error still aborts the transaction; probe, 11 Dec 2026).
+
+## IITs and BITS campuses (migration 20261214090000)
+
+- `college_email_domains.include_subdomains boolean not null default false`. With it, the row
+  covers addresses under the domain too (`smail.iitm.ac.in` -> IIT Madras). Sign-in picks the
+  college of the longest matching domain (`complete-sign-in.ts`).
+- Adds the 23 IITs and the BITS Pilani campuses at Pilani, Goa and Hyderabad (one college each;
+  Dubai and WILP addresses are not included). Each domain was checked on 14 Dec 2026 (the site on
+  it is the institute's own, it has its own mail servers). IIT BHU has `iitbhu.ac.in` and
+  `itbhu.ac.in` (students log in with the second, per the institute's email guidelines).
+- `events_slug_unique`: event slugs are unique across all colleges, because the public share
+  page `/e/<slug>` has no college in it. The older `unique (college_id, slug)` stays.
+- Each college sees only its own events, listings and people (existing RLS on `my_college_id()`).
+
+## Events open to other colleges (migration 20261215090000)
+
+- `events.audience`: `college` (default, as before), `all` (every college on ResTix) or
+  `selected` (the host college plus `event_audience_colleges`). Students who can see an event can
+  also sell tickets for it (`check_listing_rules` uses `college_sees_event`).
+- `listing_buyer_colleges`: a seller limits a listing to some of the colleges the event is open
+  to. No rows = anyone who can see the event. Rows are private to the seller and the event's
+  moderators; the listing read policy reads them through `listing_open_to` (security definer),
+  because a plain subquery as the viewer would see none.
+- Helpers: `college_sees_event`, `college_can_buy`, `listing_open_to`, `can_see_event`,
+  `listing_event`, `listing_seller`, `listing_status`.
+- Moderation stays with the host college: `set_moderation_college` and `moderation_insert` now
+  take the listing or event college before the user college, so the host moderators can act on a
+  listing by a student from another college. Listing reports go to the host college; account
+  reports need the same college or a request between the two people.
+- `seller_stats` is shown to students who can see at least one of the seller's listings.
+- When a moderator narrows the audience, live listings by sellers who can no longer see the event
+  are paused, and pending requests from students who can no longer buy are closed.
+- Policies use `(select auth.uid())` / `(select restix.my_college_id())` so they run once per query.
+
+## Faster listing read policy (migration 20261215100000)
+
+The moderator branch of `listings_read` ran `moderates(event_college(event_id))` for every row.
+It now finds the moderated college once (`my_moderated_college()`, null for non-moderators) and
+compares `event_id` against that college's events. Load test: 11,437 listings scanned as a
+student went from 90 ms to 8 ms; same rows returned.
+
+## Alerts and trust (migration 20261216090000)
+
+| Thing | What it holds | Who can use it |
+|---|---|---|
+| `events.entry_rule`, `entry_note` | who gets in at the gate, as confirmed by a moderator | anyone who sees the event reads; the college's moderators write |
+| `ticket_listings.confirmed_at` | when the seller last said "still have it" | set only by `confirm_listing()` (own, live listing, database time) |
+| `event_wants.quantity`, `max_price_paise` | how many and up to what price | own row only; totals through `event_demand()` |
+| `profile_private.email_alerts` | email alerts on or off, off by default | own row |
+| `alert_log` | one row per alert sent (kind and thing, not the text); stops repeats, caps the day, 60 days | server only, no grants |
+| `college_requests` | "add my college" from people without an account | inserted by the server; admins read and answer |
+
+`buyer_stats(ids)` gives confirmed handovers, and only for people who sent the caller a request.
+`purge_alerts()` runs daily: old alert rows go, and the contact email of an answered request is cleared.
+
+## Platform admins, event photos, fuller requests (migration 20261216120000)
+
+| Thing | What it holds | Who can use it |
+|---|---|---|
+| `admin_roles.platform` | an admin who runs every college, not only their own | set only with the database owner's rights (`npm run admin:grant -- <email> platform`); the app cannot write it |
+| `events.photo`, `event_suggestions.photo` | which of the three stock photos (1-3); null = picked from the event id | as the row itself |
+| `event_suggestions.audience`, `audience_college_ids` | who the student thinks the event is open to | as the row; copied to the event on approval |
+| `suggestion_covers` | the student's own picture for a request, same limits as `event_covers` | read: the sender and moderators; insert: the sender while it is open; delete: moderators |
+
+`restix.is_platform()` extends `moderates()` and `administers()`, and the read policies of `events` and
+`ticket_listings`. An event never changes host college after it is created.

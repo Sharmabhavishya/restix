@@ -396,3 +396,48 @@ describe("deleting events", () => {
     expect(left).toHaveLength(0);
   });
 });
+
+describe("open events and listing college filters (20261215090000)", () => {
+  const goa = async () => (await asSystem((tx) => tx<{ id: string }[]>`select id from restix.colleges where slug = 'bits-goa'`))[0].id;
+
+  it("hides a college-only event, its ticket levels and listings from another college, row by row", async () => {
+    const seller = await makeUser();
+    const { listingId, eventId } = await makeListing(seller.id);
+    const outsider = await makeUser({ collegeId: await goa() });
+    expect(await asUser(outsider.id, (tx) => tx`select id from restix.events where id = ${eventId}`)).toHaveLength(0);
+    expect(await asUser(outsider.id, (tx) => tx`select id from restix.ticket_types where event_id = ${eventId}`)).toHaveLength(0);
+    expect(await asUser(outsider.id, (tx) => tx`select id from restix.ticket_listings where id = ${listingId}`)).toHaveLength(0);
+    await asSystem((tx) => tx`update restix.events set audience = 'all' where id = ${eventId}`);
+    expect(await asUser(outsider.id, (tx) => tx`select id from restix.ticket_listings where id = ${listingId}`)).toHaveLength(1);
+  });
+
+  it("keeps a listing's college filter private, and lets only the seller set it", async () => {
+    const seller = await makeUser();
+    const { listingId, eventId } = await makeListing(seller.id);
+    await asSystem((tx) => tx`update restix.events set audience = 'all' where id = ${eventId}`);
+    const g = await goa();
+    expect(await outcome(asUser(seller.id, (tx) => tx`insert into restix.listing_buyer_colleges (listing_id, college_id) values (${listingId}, ${g})`))).toBe("ok");
+    const other = await makeUser();
+    expect(await asUser(other.id, (tx) => tx`select * from restix.listing_buyer_colleges where listing_id = ${listingId}`)).toHaveLength(0);
+    expect(await asUser(other.id, (tx) => tx`select id from restix.ticket_listings where id = ${listingId}`)).toHaveLength(0);
+    expect(await asUser(other.id, (tx) => tx`delete from restix.listing_buyer_colleges where listing_id = ${listingId} returning listing_id`)).toHaveLength(0);
+    expect(await asUser(seller.id, (tx) => tx`select * from restix.listing_buyer_colleges where listing_id = ${listingId}`)).toHaveLength(1);
+  });
+
+  it("lets only the host college's moderators invite colleges, and never the host itself", async () => {
+    const { eventId } = await makeEvent();
+    const g = await goa();
+    const student = await makeUser();
+    const outsideMod = await makeUser({ role: "moderator", collegeId: g });
+    const hostMod = await makeUser({ role: "moderator" });
+    const [{ host }] = await asSystem((tx) => tx<{ host: string }[]>`select college_id as host from restix.events where id = ${eventId}`);
+    const invite = (who: string, college: string) => outcome(asUser(who, (tx) => tx`
+      insert into restix.event_audience_colleges (event_id, college_id) values (${eventId}, ${college})`));
+    expect(await invite(student.id, g)).toBe("42501");
+    expect(await invite(outsideMod.id, g)).toBe("42501");
+    expect(await invite(hostMod.id, host)).toBe("42501");
+    expect(await invite(hostMod.id, g)).toBe("ok");
+    // Changing the audience itself is an event update: host moderators only.
+    expect(await asUser(outsideMod.id, (tx) => tx`update restix.events set audience = 'all' where id = ${eventId} returning id`)).toHaveLength(0);
+  });
+});

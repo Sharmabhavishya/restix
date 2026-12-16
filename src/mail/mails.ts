@@ -1,0 +1,69 @@
+// What each email says. Short, like a text from a friend, exact about money and safety. Never a phone number, an
+// email address or the words of a message: inboxes are read over shoulders and forwarded.
+import { formatDateTime } from "@/lib/format";
+import { formatPaise } from "@/lib/money";
+import type { Art } from "./art";
+import type { Mail } from "./template";
+
+export interface MailEvent { id: string; name: string; category: string; photo: number | null; cover?: Buffer | null; college: string | null; startsAt: Date }
+export interface MailDeal { event: MailEvent; other: string; quantity: number; type: string; pricePaise: number }
+
+const art = (e: MailEvent): NonNullable<Art["event"]> => ({ id: e.id, category: e.category, photo: e.photo, cover: e.cover, college: e.college });
+export const first = (name: string) => name.trim().split(/\s+/)[0] || "Someone";
+const pack = (d: MailDeal) => [d.event.name, `${d.quantity} × ${d.type}`, formatDateTime(d.event.startsAt)];
+const each = (q: number) => (q > 1 ? "each" : "");
+
+export const requestMail = (d: MailDeal, offerPaise: number | null): Mail => ({
+  subject: offerPaise ? `${first(d.other)} offers ${formatPaise(offerPaise)} for your ${d.event.name} ticket` : `${first(d.other)} wants your ${d.event.name} ticket`,
+  preview: "Say yes or no. Your number stays hidden till you do.",
+  art: { tag: offerPaise ? "new offer" : "new request", title: `${first(d.other)} wants ${d.quantity > 1 ? `your ${d.quantity} tickets` : "your ticket"}.`, event: art(d.event), facts: pack(d), big: formatPaise(offerPaise ?? d.pricePaise), bigNote: offerPaise ? `you asked ${formatPaise(d.pricePaise)}` : each(d.quantity) },
+  lines: ["A quick yes or no helps. Your number stays hidden till you say yes."],
+  button: `Answer ${first(d.other)}`, href: "/inquiries?tab=received",
+});
+
+export const yesMail = (d: MailDeal): Mail => ({
+  subject: `${first(d.other)} said yes: ${d.event.name}`,
+  preview: "Open ResTix to see how to reach them.",
+  art: { tag: `${first(d.other)} said`, title: "it's a yes.", event: art(d.event), facts: pack(d), big: formatPaise(d.pricePaise), bigNote: each(d.quantity) },
+  lines: [`Open ResTix to see how to reach ${first(d.other)}.`, "Look at the ticket first, then pay. ResTix can't get back money sent early."],
+  button: "Set up the handover", href: "/inquiries?tab=sent",
+});
+
+export const passedMail = (d: MailDeal): Mail => ({
+  subject: `${d.event.name}: that one's gone`,
+  preview: "There may be others up.",
+  art: { tag: "not this one", title: "on to the next.", event: art(d.event), facts: [d.event.name, `${first(d.other)} passed on your request`, formatDateTime(d.event.startsAt)] },
+  lines: ["It happens. Others may be up, and new ones come in till the night itself."],
+  button: "See other tickets", href: "/tickets",
+});
+
+export const offerMail = (d: MailDeal, amountPaise: number, toSeller: boolean): Mail => ({
+  subject: `${first(d.other)} says ${formatPaise(amountPaise)}: ${d.event.name}`,
+  preview: "Take it, counter it or pass.",
+  art: { tag: toSeller ? "new offer" : "counter offer", title: `${first(d.other)} says ${formatPaise(amountPaise)}.`, event: art(d.event), facts: pack(d), big: formatPaise(amountPaise), bigNote: `asking ${formatPaise(d.pricePaise)}` },
+  lines: ["Take it, counter it or pass. One tap each."],
+  button: "See the offer", href: `/inquiries?tab=${toSeller ? "received" : "sent"}`,
+});
+
+export const wantedMail = (e: MailEvent, pricePaise: number, listingId: string): Mail => ({
+  subject: `A ${e.name} ticket is up at ${formatPaise(pricePaise)}`,
+  preview: "You said you want one.",
+  art: { tag: "you wanted one", title: `${e.name}. it's up.`, event: art(e), facts: ["A ticket just landed", formatDateTime(e.startsAt)], big: formatPaise(pricePaise), bigNote: "asking" },
+  lines: ["You said you want one, so you're hearing first. Check it before you pay, like any other."],
+  button: "See the ticket", href: `/listings/${listingId}`,
+});
+
+export const stillMail = (e: MailEvent): Mail => ({
+  subject: `Still have your ${e.name} ticket?`,
+  preview: "One tap, so buyers know.",
+  art: { tag: "it's soon", title: "still got it?", event: art(e), facts: [e.name, formatDateTime(e.startsAt)] },
+  lines: ["Tap once so buyers know it's still there. Or mark it sold if it's gone."],
+  button: "Tell buyers", href: "/selling?tab=live",
+});
+
+/** For the people running ResTix: something needs a decision. Says what kind, never the details. */
+export const deskMail = (o: { subject: string; tag: string; title: string; facts: string[]; big?: string; bigNote?: string; line: string; button: string; href: string; event?: MailEvent }): Mail => ({
+  subject: o.subject, preview: o.line,
+  art: { tag: o.tag, title: o.title, facts: o.facts, big: o.big, bigNote: o.bigNote, event: o.event ? art(o.event) : undefined },
+  lines: [o.line], button: o.button, href: o.href,
+});

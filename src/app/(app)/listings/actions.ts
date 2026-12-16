@@ -7,7 +7,8 @@ import { fieldErrors, formValues, type ActionState } from "@/lib/action-state";
 import { inquiryInput, listingInput, reportInput } from "@/lib/validation";
 import type { SellerAction } from "@/lib/listing-rules";
 import { getViewer, writeBlockReason } from "@/server/auth/viewer";
-import { createListing, marketHint, sellerAction, updateListing, type MarketHint } from "@/server/listings";
+import { parseRupees } from "@/lib/money";
+import { changePrice, confirmListing, createListing, marketHint, sellerAction, updateListing, type MarketHint } from "@/server/listings";
 import { sendInquiry } from "@/server/inquiries";
 import { privateProfile } from "@/server/profile";
 import { submitReport } from "@/server/moderation";
@@ -30,6 +31,8 @@ function listingFields(formData: FormData) {
     handoverNotes: formData.get("handoverNotes") ?? undefined,
     sellerNotes: formData.get("sellerNotes") ?? undefined,
     expiresAt: formData.get("expiresAt") || undefined,
+    buyerScope: formData.get("buyerScope") || undefined,
+    buyerCollegeIds: formData.get("buyerScope") === "only" ? formData.getAll("buyerCollege").map(String) : [],
   };
 }
 
@@ -60,6 +63,19 @@ export async function saveListing(_prev: ActionState, formData: FormData): Promi
   revalidatePath("/selling");
   revalidatePath("/tickets");
   redirect(`/listings/${id}?saved=${listingId ? "edited" : note ? "review" : intent}`);
+}
+
+/** The price stepper on My listings. */
+export async function setPrice(listingId: string, version: number, typed: string): Promise<{ ok: boolean; error?: string }> {
+  const viewer = await getViewer();
+  const blocked = writeBlockReason(viewer);
+  if (blocked) return { ok: false, error: blocked };
+  const paise = parseRupees(String(typed).slice(0, 20));
+  if (!z.uuid().safeParse(listingId).success || !Number.isInteger(version) || paise === null || paise <= 0 || paise > 10_000_000) return { ok: false, error: "Type a price between ₹1 and ₹1,00,000." };
+  const r = await changePrice(viewer!.id, listingId, version, paise);
+  if (!r.ok) return { ok: false, error: r.error };
+  revalidatePath("/selling"); revalidatePath("/tickets"); revalidatePath(`/listings/${listingId}`);
+  return { ok: true };
 }
 
 const ACTIONS: SellerAction[] = ["publish", "pause", "resume", "mark_sold", "mark_unavailable", "withdraw", "delete"];
@@ -114,7 +130,11 @@ export async function contactSeller(_prev: ActionState, formData: FormData): Pro
     return { error: "Add your number, or untick the WhatsApp box.", fieldErrors: { whatsapp: "Add your WhatsApp number, or untick the box above to send without it." }, values: formValues(formData) };
   }
   const result = await sendInquiry(viewer!.id, { ...rest, offerPaise: offer });
-  if (!result.ok) return { error: result.error, values: formValues(formData) };
+  // A complaint about the offer belongs beside the offer.
+  if (!result.ok) {
+    const aboutOffer = Boolean(offer) && /\boffers? can't go above/i.test(result.error);
+    return { error: aboutOffer ? "Check the highlighted fields." : result.error, fieldErrors: aboutOffer ? { offer: result.error } : undefined, values: formValues(formData) };
+  }
   revalidatePath(`/listings/${parsed.data.listingId}`);
   revalidatePath("/inquiries");
   return { ok: true, message: offer ? "Sent, with your offer. The seller can take it, counter or pass." : "Sent. You'll see the seller's reply in Inquiries." };
@@ -123,7 +143,7 @@ export async function contactSeller(_prev: ActionState, formData: FormData): Pro
 export async function reportListing(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const viewer = await getViewer();
   const blocked = writeBlockReason(viewer);
-  if (blocked) return { error: blocked };
+  if (blocked) return { error: blocked, values: formValues(formData) };
   const parsed = reportInput.safeParse({
     listingId: formData.get("listingId") || undefined,
     reportedUserId: formData.get("reportedUserId") || undefined,
@@ -152,4 +172,13 @@ export async function toggleSaved(listingId: string, save: boolean): Promise<{ o
   if (!result.ok) return { ok: false, error: result.error };
   revalidatePath("/tickets");
   return { ok: true, saved: result.saved };
+}
+
+/** "Yes, I still have it", from My listings. */
+export async function confirmStill(listingId: string): Promise<{ ok: boolean }> {
+  const viewer = await getViewer();
+  if (writeBlockReason(viewer) || !z.uuid().safeParse(listingId).success) return { ok: false };
+  const ok = await confirmListing(viewer!.id, listingId);
+  if (ok) { revalidatePath("/tickets"); revalidatePath(`/listings/${listingId}`); }
+  return { ok };
 }

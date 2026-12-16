@@ -15,6 +15,14 @@ const schema = z
     TEST_EMAILS: z.string().optional(),
     DEFAULT_COLLEGE_SLUG: z.string().optional(),
     DEV_AUTH_SECRET: z.string().optional(),
+    // Email alerts over SMTP (a separate Gmail account with an app password works and is free).
+    // Without SMTP_USER and SMTP_PASS nothing is sent and the alert switches stay hidden.
+    SMTP_HOST: z.string().default("smtp.gmail.com"),
+    SMTP_PORT: z.coerce.number().int().default(465),
+    SMTP_USER: z.string().optional(),
+    SMTP_PASS: z.string().optional(),
+    // Where reports, appeals, college requests and server errors are sent.
+    ADMIN_ALERT_EMAIL: z.string().optional(),
     // Lets a local `next start` use dev sign-in for Lighthouse/E2E runs. Refused on Vercel.
     RESTIX_LOCAL_PROD_TEST: z.string().optional(),
   })

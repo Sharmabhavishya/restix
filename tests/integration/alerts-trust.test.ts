@@ -1,0 +1,198 @@
+// Email alerts, college requests, entry rules, "still have it?", buyer track record and wanted prices
+// (migration 20261216090000). A tiny SMTP server in this process catches what would have been sent.
+import { createServer, type Server } from "node:net";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { db, makeEvent, makeListing, makeUser, outcome } from "./helpers";
+
+const { asUser, asSystem } = db;
+const inbox: { to: string; body: string }[] = [];
+let server: Server;
+
+beforeAll(async () => {
+  server = createServer((socket) => {
+    let to = ""; let data = ""; let reading = false;
+    socket.write("220 test\r\n");
+    socket.on("data", (chunk) => {
+      const text = chunk.toString();
+      if (reading) {
+        data += text;
+        if (data.endsWith("\r\n.\r\n")) { inbox.push({ to, body: data }); data = ""; reading = false; socket.write("250 ok\r\n"); }
+        return;
+      }
+      for (const cmd of text.split("\r\n").filter(Boolean)) {
+        if (/^EHLO/i.test(cmd)) socket.write("250-test\r\n250 AUTH PLAIN\r\n");
+        else if (/^AUTH/i.test(cmd)) socket.write("235 ok\r\n");
+        else if (/^RCPT TO:<(.+)>/i.test(cmd)) { to = /<(.+)>/.exec(cmd)![1]; socket.write("250 ok\r\n"); }
+        else if (/^DATA/i.test(cmd)) { reading = true; socket.write("354 go\r\n"); }
+        else if (/^QUIT/i.test(cmd)) { socket.write("221 bye\r\n"); socket.end(); }
+        else socket.write("250 ok\r\n");
+      }
+    });
+    socket.on("error", () => {});
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  process.env.SMTP_HOST = "127.0.0.1";
+  process.env.SMTP_PORT = String((server.address() as { port: number }).port);
+  process.env.SMTP_USER = "alerts@test.local";
+  process.env.SMTP_PASS = "not-a-real-password";
+  process.env.ADMIN_ALERT_EMAIL = "owner@test.local";
+});
+afterAll(() => { server.close(); });
+beforeEach(() => { inbox.length = 0; });
+
+const alertsOn = (id: string) => asUser(id, (tx) => tx`update restix.profile_private set email_alerts = true where user_id = ${id}`);
+const inquiries = () => import("@/server/inquiries");
+
+describe("email alerts", () => {
+  it("emails a seller about a request only when they switched alerts on, without contact details", async () => {
+    const { sendInquiry, respondToInquiry } = await inquiries();
+    const [seller, quiet, buyer] = [await makeUser(), await makeUser(), await makeUser()];
+    await alertsOn(seller.id); await alertsOn(buyer.id);
+    await asSystem((tx) => tx`update restix.profile_private set whatsapp_number = '+919876543210' where user_id in (${buyer.id}, ${seller.id})`);
+    const loud = await makeListing(seller.id); const silent = await makeListing(quiet.id);
+    const secret = "my secret message about the gate";
+    expect((await sendInquiry(buyer.id, { listingId: loud.listingId, quantity: 1, message: secret })).ok).toBe(true);
+    expect((await sendInquiry(buyer.id, { listingId: silent.listingId, quantity: 1, message: secret })).ok).toBe(true);
+    expect(inbox.map((m) => m.to)).toEqual([seller.email]);
+    expect(inbox[0].body).not.toContain("9876543210");
+    expect(inbox[0].body).not.toContain(buyer.email);
+    expect(inbox[0].body).not.toContain("secret");
+
+    inbox.length = 0;
+    const [{ id }] = await asUser(seller.id, (tx) => tx<{ id: string }[]>`select id from restix.inquiries where listing_id = ${loud.listingId}`);
+    expect((await respondToInquiry(seller.id, { inquiryId: id, decision: "accept", shareWhatsapp: true, note: null })).ok).toBe(true);
+    expect(inbox.map((m) => m.to)).toEqual([buyer.email]);
+    expect(inbox[0].body).not.toContain("9876543210");
+  });
+
+  it("tells people who want a ticket only when it is inside their top price, once a day", async () => {
+    const { alertWanted } = await import("@/server/alerts");
+    const { setWant, setWantDetails } = await import("@/server/wants");
+    const [seller, rich, poor] = [await makeUser(), await makeUser(), await makeUser()];
+    const first = await makeListing(seller.id); // ₹500
+    for (const [u, max] of [[rich, 60000], [poor, 40000]] as const) {
+      await alertsOn(u.id);
+      await setWant(u.id, first.eventId, true);
+      expect((await setWantDetails(u.id, first.eventId, { quantity: 2, maxPricePaise: max })).ok).toBe(true);
+    }
+    await alertWanted(first.listingId);
+    expect(inbox.map((m) => m.to)).toEqual([rich.email]);
+    const second = await makeListing(seller.id, { eventId: first.eventId, ticketTypeId: first.ticketTypeId });
+    await alertWanted(second.listingId);
+    expect(inbox).toHaveLength(1);
+  });
+
+  it("sends reports to the admin address", async () => {
+    const { submitReport } = await import("@/server/moderation");
+    const [seller, buyer] = [await makeUser(), await makeUser()];
+    const l = await makeListing(seller.id);
+    expect((await submitReport(buyer.id, { listingId: l.listingId, reason: "other", details: "private words here" })).ok).toBe(true);
+    expect(inbox.map((m) => m.to)).toEqual(["owner@test.local"]);
+    expect(inbox[0].body).not.toContain("private words");
+  });
+
+  it("draws the ticket into the email, and still sends the words when it can't", async () => {
+    const { drawArt } = await import("@/mail/art");
+    const { yesMail } = await import("@/mail/mails");
+    const { renderMail, ART_ID } = await import("@/mail/template");
+    const mail = yesMail({ event: { id: "x", name: "A <b>very</b> long name of a fest that goes on", category: "nope", photo: null, college: "SNU", startsAt: new Date() }, other: "Dev P", quantity: 1, type: "Day pass", pricePaise: 90000 });
+    const picture = await drawArt(mail.art);
+    expect(picture.subarray(0, 2).toString("hex")).toBe("ffd8"); // a JPEG
+    expect(picture.length).toBeLessThan(500_000);
+    const withIt = renderMail(mail, { base: "https://restix.test", off: "/account#alerts" });
+    expect(withIt.html).toContain(`cid:${ART_ID}`);
+    expect(withIt.html).not.toContain("<b>very</b>");
+    const without = renderMail(mail, { base: "https://restix.test", withArt: false });
+    expect(without.html).not.toContain("cid:");
+    for (const m of [withIt.text, without.html]) { expect(m).toContain("it's a yes."); expect(m).toContain("₹900"); }
+  });
+
+  it("sends the desk's mail to the sending account when no other address is set", async () => {
+    const { deskAddress } = await import("@/server/alerts");
+    expect(deskAddress({ SMTP_USER: "desk@test.local" })).toBe("desk@test.local");
+    expect(deskAddress({ SMTP_USER: "desk@test.local", ADMIN_ALERT_EMAIL: "owner@test.local" })).toBe("owner@test.local");
+  });
+
+  it("keeps the alert log and other people's switches out of reach", async () => {
+    const [a, b] = [await makeUser(), await makeUser()];
+    expect(await outcome(asUser(a.id, (tx) => tx`select 1 from restix.alert_log`))).toBe("42501");
+    const rows = await asUser(a.id, (tx) => tx`update restix.profile_private set email_alerts = true where user_id = ${b.id} returning user_id`);
+    expect(rows).toHaveLength(0);
+  });
+});
+
+describe("college requests", () => {
+  it("cleans what people paste and refuses nonsense", async () => {
+    const { collegeRequestInput } = await import("@/server/college-requests");
+    expect(collegeRequestInput.parse({ name: " VIT Vellore ", emailDomain: "me@VITstudent.ac.in" }).emailDomain).toBe("vitstudent.ac.in");
+    expect(collegeRequestInput.parse({ name: "VIT", emailDomain: "https://www.vit.ac.in/home" }).emailDomain).toBe("vit.ac.in");
+    expect(collegeRequestInput.safeParse({ name: "VIT", emailDomain: "not a domain" }).success).toBe(false);
+    expect(collegeRequestInput.safeParse({ name: "VIT", contactEmail: "nope" }).success).toBe(false);
+  });
+
+  it("stops one address after three, and only admins can read or answer them", async () => {
+    const { requestCollege, collegeRequests, decideCollegeRequest } = await import("@/server/college-requests");
+    const input = { name: `College ${Date.now()}`, emailDomain: "example.ac.in", contactEmail: "someone@example.com" };
+    for (let i = 0; i < 3; i++) expect((await requestCollege(input, "203.0.113.9")).ok).toBe(true);
+    expect((await requestCollege(input, "203.0.113.9")).ok).toBe(false);
+    expect(inbox[0].to).toBe("owner@test.local");
+    const [student, mod, admin] = [await makeUser(), await makeUser({ role: "moderator" }), await makeUser({ role: "admin" })];
+    expect(await collegeRequests(student.id)).toHaveLength(0);
+    expect(await collegeRequests(mod.id)).toHaveLength(0);
+    const mine = (await collegeRequests(admin.id)).filter((r) => r.name === input.name);
+    expect(mine).toHaveLength(3);
+    expect((await decideCollegeRequest(mod.id, mine[0].id, "added")).ok).toBe(false);
+    expect((await decideCollegeRequest(admin.id, mine[0].id, "added")).ok).toBe(true);
+    expect(await outcome(asUser(student.id, (tx) => tx`insert into restix.college_requests (name) values ('Sneaky College')`))).toBe("42501");
+    await asSystem((tx) => tx`select restix.purge_alerts()`);
+    expect((await collegeRequests(admin.id)).find((r) => r.id === mine[0].id)?.contactEmail).toBeNull();
+  });
+});
+
+describe("trust signals", () => {
+  it("lets only the seller confirm a live listing, with the database's own time", async () => {
+    const { confirmListing } = await import("@/server/listings");
+    const [seller, other] = [await makeUser(), await makeUser()];
+    const l = await makeListing(seller.id);
+    expect(await confirmListing(other.id, l.listingId)).toBe(false);
+    expect(await confirmListing(seller.id, l.listingId)).toBe(true);
+    expect(await outcome(asUser(seller.id, (tx) => tx`update restix.ticket_listings set confirmed_at = now() + interval '5 days' where id = ${l.listingId}`))).toBe("42501");
+    const sold = await makeListing(seller.id, { status: "sold" });
+    expect(await confirmListing(seller.id, sold.listingId)).toBe(false);
+  });
+
+  it("shows a buyer's handovers only to sellers they asked, and counts only what both confirmed", async () => {
+    const { buyerHandovers, sendInquiry } = await inquiries();
+    const [seller, buyer, stranger] = [await makeUser(), await makeUser(), await makeUser()];
+    const l = await makeListing(seller.id);
+    await sendInquiry(buyer.id, { listingId: l.listingId, quantity: 1, message: "Is this still available?" });
+    const confirm = (who: string, party: string) => asSystem((tx) => tx`
+      insert into restix.transaction_confirmations (inquiry_id, user_id, party, outcome)
+      select id, ${who}, ${party}, 'completed' from restix.inquiries where listing_id = ${l.listingId}`);
+    await confirm(buyer.id, "buyer");
+    expect((await buyerHandovers(seller.id, [buyer.id])).get(buyer.id)).toBe(0);
+    await confirm(seller.id, "seller");
+    expect((await buyerHandovers(seller.id, [buyer.id])).get(buyer.id)).toBe(1);
+    expect((await buyerHandovers(stranger.id, [buyer.id])).size).toBe(0);
+  });
+
+  it("gives sellers demand totals without names, and hides other people's rows", async () => {
+    const { eventDemand, setWant, setWantDetails } = await import("@/server/wants");
+    const ev = await makeEvent();
+    const [a, b, seller] = [await makeUser(), await makeUser(), await makeUser()];
+    await setWant(a.id, ev.eventId, true); await setWantDetails(a.id, ev.eventId, { quantity: 2, maxPricePaise: 50000 });
+    await setWant(b.id, ev.eventId, true);
+    expect(await eventDemand(seller.id, ev.eventId)).toEqual({ people: 2, tickets: 3, budgets: [50000] });
+    expect((await eventDemand(a.id, ev.eventId)).people).toBe(1);
+    expect(await asUser(seller.id, (tx) => tx`select 1 from restix.event_wants where event_id = ${ev.eventId}`)).toHaveLength(0);
+    expect(await asUser(b.id, (tx) => tx`update restix.event_wants set quantity = 9 where user_id = ${a.id} returning 1`)).toHaveLength(0);
+  });
+
+  it("lets moderators, not students, set who gets in", async () => {
+    const ev = await makeEvent();
+    const student = await makeUser(); const mod = await makeUser({ role: "moderator" });
+    const set = (id: string) => asUser(id, (tx) => tx`update restix.events set entry_rule = 'host_only' where id = ${ev.eventId} returning id`);
+    expect(await set(student.id)).toHaveLength(0);
+    expect(await set(mod.id)).toHaveLength(1);
+  });
+});

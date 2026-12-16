@@ -1,6 +1,6 @@
 // Bargaining and the WhatsApp hand-off, through the real screens.
 import { expect, test } from "@playwright/test";
-import { asFixture, chooseEvent, signIn, uniqueEmail } from "./helpers";
+import { asFixture, chooseEvent, next, putItUp, signIn, uniqueEmail } from "./helpers";
 
 test("offer, counter, deal, then WhatsApp with the message already written", async ({ browser, page }) => {
   // A new seller, with a WhatsApp number on file, lists a ticket that's open to offers.
@@ -15,10 +15,11 @@ test("offer, counter, deal, then WhatsApp with the message already written", asy
   await page.goto("/sell");
   await chooseEvent(page, "Spring Fest: Night 2");
   await page.getByRole("group", { name: "Which level?" }).getByText("Night pass", { exact: true }).click(); // the event has levels: pick one
+  await next(page);
   await page.getByLabel("Price", { exact: true }).fill("800");
   await page.getByText("Offers and deals", { exact: true }).click();
   await expect(page.getByLabel("Open to offers")).toBeChecked(); // bargaining is on by default
-  await page.getByRole("button", { name: "Publish listing" }).click();
+  await putItUp(page);
   await expect(page).toHaveURL(/\/listings\/[0-9a-f-]{36}\?saved=publish/);
   const listingUrl = page.url().split("?")[0];
 
@@ -32,7 +33,7 @@ test("offer, counter, deal, then WhatsApp with the message already written", asy
   // The buyer's number goes in now, but the seller only sees it after saying yes.
   const ownNumber = buyer.page.getByLabel("Your WhatsApp number");
   if (await ownNumber.count()) await ownNumber.fill("98111 22233");
-  await buyer.page.getByText("Add a note", { exact: true }).click();
+  await buyer.page.getByText("Your message", { exact: true }).click();
   await buyer.page.getByLabel(/Message to Kabir D/).fill("Hey! Would you take a bit less?");
   await buyer.page.getByText("Don't like the price? Make an offer").click();
   await buyer.page.getByLabel(/Your offer per ticket/).fill("900");
@@ -47,22 +48,22 @@ test("offer, counter, deal, then WhatsApp with the message already written", asy
   await page.goto("/inquiries?tab=received");
   const card = page.locator("article", { hasText: "Would you take a bit less?" });
   await expect(card.getByRole("link", { name: /^WhatsApp/ })).toHaveCount(0);
-  await expect(card.getByText("Bargaining")).toBeVisible();
-  await card.getByRole("button", { name: "Counter offer" }).click();
+  await expect(card.getByText("on the table")).toBeVisible();
+  await card.getByRole("button", { name: "Counter", exact: true }).click();
   await card.getByLabel(/Or counter with/).fill("720");
-  await card.getByRole("button", { name: "Counter" }).click();
-  await expect(card.getByText("waiting on Rohan to reply")).toBeVisible();
+  await card.getByRole("button", { name: "Counter ₹720" }).click();
+  await expect(card.getByText(/waiting on Rohan to reply/)).toBeVisible();
 
   // The buyer takes the counter.
   await buyer.page.goto("/inquiries?tab=sent");
   const mine = buyer.page.locator("article", { hasText: "Would you take a bit less?" });
   await mine.getByRole("button", { name: "Take ₹720" }).click();
-  await expect(mine.getByText(/Agreed at/)).toBeVisible();
+  await expect(mine.getByText(/Price agreed/)).toBeVisible();
 
   // The seller (number saved) says yes and shares WhatsApp in one tap; the button says so first.
   await page.reload();
   await card.getByRole("button", { name: "Share WhatsApp · confirm ₹720" }).click();
-  await expect(card.getByText("Contact shared")).toBeVisible();
+  await expect(card.getByText(/You said yes\. Contact shared/)).toBeVisible();
 
   // Now the seller gets the buyer's WhatsApp, with their opener written and signed by ResTix...
   const toBuyer = card.getByRole("link", { name: /^WhatsApp Rohan/ });

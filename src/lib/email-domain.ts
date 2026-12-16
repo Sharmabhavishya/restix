@@ -1,6 +1,12 @@
 // The single place that decides whether an email address belongs to an allowed
-// institutional domain. Exact domain match only: no substring or suffix matching, so
-// "snu.edu.in.evil.com", "evilsnu.edu.in" and "x.snu.edu.in" are all rejected.
+// institutional domain. Two kinds of allowlist entry:
+//   "snu.edu.in"     exact: only addresses @snu.edu.in.
+//   "*.iitm.ac.in"   a domain family: @iitm.ac.in and any address under it, such as
+//                    @smail.iitm.ac.in (only the institute can create its own subdomains).
+// Never substring matching: "snu.edu.in.evil.com" and "evilsnu.edu.in" are always rejected,
+// and "x.snu.edu.in" is rejected unless the entry is a family. A family needs at least three
+// labels ("*.ac.in" or "*.edu.in" would let in a whole country), and alumni addresses
+// ("alumni.iitm.ac.in", "x.alumni2.iitb.ac.in") are not part of it: ResTix is for students.
 
 const DOMAIN_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
@@ -10,10 +16,39 @@ export function parseDomainList(raw: string): string[] {
     .map((d) => d.trim().toLowerCase())
     .filter(Boolean);
   for (const d of domains) {
-    if (!DOMAIN_RE.test(d)) throw new Error(`Invalid email domain in allowlist: "${d}"`);
+    const base = d.startsWith("*.") ? d.slice(2) : d;
+    if (!DOMAIN_RE.test(base)) throw new Error(`Invalid email domain in allowlist: "${d}"`);
+    if (d !== base && base.split(".").length < 3) {
+      throw new Error(`Domain family "${d}" is too broad: give the institute's own domain, e.g. "*.iitk.ac.in"`);
+    }
   }
   if (domains.length === 0) throw new Error("The email domain allowlist is empty");
   return [...new Set(domains)];
+}
+
+/**
+ * Whether a domain (already lower-cased, from emailDomain) is on the allowlist, exactly or as part
+ * of a domain family. Alumni subdomains never match a family.
+ */
+export function isAllowedDomain(domain: string, allowedDomains: readonly string[]): boolean {
+  for (const entry of allowedDomains) {
+    if (!entry.startsWith("*.")) {
+      if (domain === entry) return true;
+      continue;
+    }
+    const base = entry.slice(2);
+    if (domain === base) return true;
+    if (domain.endsWith(`.${base}`)) {
+      const extra = domain.slice(0, -(base.length + 1)).split(".");
+      if (!extra.some((label) => label.startsWith("alumni"))) return true;
+    }
+  }
+  return false;
+}
+
+/** The single domain for Google's account-picker hint, or null when the allowlist has more than one. */
+export function singleExactDomain(allowedDomains: readonly string[]): string | null {
+  return allowedDomains.length === 1 && !allowedDomains[0].startsWith("*.") ? allowedDomains[0] : null;
 }
 
 /** Returns the lower-cased domain of a syntactically plausible address, or null. */
@@ -40,5 +75,5 @@ export function parseEmailList(raw: string | undefined): string[] {
 export function isAllowedEmail(email: string, allowedDomains: readonly string[], allowedEmails: readonly string[] = []): boolean {
   const domain = emailDomain(email);
   if (domain === null) return false;
-  return allowedDomains.includes(domain) || allowedEmails.includes(email.trim().toLowerCase());
+  return isAllowedDomain(domain, allowedDomains) || allowedEmails.includes(email.trim().toLowerCase());
 }

@@ -137,6 +137,15 @@ export const listingInput = z
         }
         return d;
       }),
+    // Only students from these colleges may buy (empty: anyone who can see the event). The server
+    // keeps only colleges the event is open to.
+    // Missing (the form had no choice to make): an edit leaves the filter as it is.
+    buyerScope: z.enum(["any", "only"]).optional(),
+    buyerCollegeIds: z.array(z.uuid("Choose colleges from the list.")).max(40).optional().default([]),
+  })
+  .refine((v) => v.buyerScope !== "only" || v.buyerCollegeIds.length > 0, {
+    path: ["buyerCollegeIds"],
+    message: "Pick at least one college, or let anyone who can see the event buy.",
   })
   .transform((v) => ({ ...v, handoverMethod: v.handoverMethod ?? defaultHandover(v.format) }))
   .refine((v) => handoversFor(v.format).includes(v.handoverMethod), {

@@ -1,16 +1,16 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { initialState } from "@/lib/action-state";
+import { useState } from "react";
+import { useFormAction } from "@/lib/use-form-action";
 import { deleteEventAction } from "../actions";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Notice } from "@/components/ui/bits";
-import { SubmitButton } from "@/components/ui/submit-button";
+import { HoldButton } from "@/components/ui/hold-button";
 import { buttonClass } from "@/components/ui/button";
 
 /** Admin-only danger zone: delete the event and everything listed under it, after typing its name. */
 export function DeleteEvent({ eventId, name, listings }: { eventId: string; name: string; listings: number }) {
-  const [state, action] = useActionState(deleteEventAction, initialState);
+  const { state, form } = useFormAction(deleteEventAction);
   const [open, setOpen] = useState(Boolean(state.error));
   const [typed, setTyped] = useState("");
   const matches = typed.trim().toLowerCase() === name.trim().toLowerCase();
@@ -25,7 +25,7 @@ export function DeleteEvent({ eventId, name, listings }: { eventId: string; name
       {!open ? (
         <button type="button" onClick={() => setOpen(true)} className={`${buttonClass("danger")} mt-4`}>Delete event…</button>
       ) : (
-        <form action={action} className="mt-5 flex flex-col gap-4">
+        <form {...form} className="mt-5 flex flex-col gap-4">
           <input type="hidden" name="eventId" value={eventId} />
           {state.error && <Notice tone="error">{state.error}</Notice>}
           <Field label={`Type "${name}" to confirm`} htmlFor="confirmName">
@@ -35,7 +35,7 @@ export function DeleteEvent({ eventId, name, listings }: { eventId: string; name
             <Textarea id="delete-reason" name="reason" rows={2} maxLength={1000} defaultValue={state.values?.reason ?? ""} />
           </Field>
           <div className="flex flex-wrap gap-2">
-            <SubmitButton variant="danger" disabled={!matches} pendingLabel="Deleting…">Delete permanently</SubmitButton>
+            <HoldButton disabled={!matches} pendingLabel="Deleting…">Hold to delete permanently</HoldButton>
             <button type="button" onClick={() => setOpen(false)} className={buttonClass("ghost")}>Cancel</button>
           </div>
         </form>

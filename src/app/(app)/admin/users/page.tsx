@@ -6,8 +6,9 @@ import { requireModerator } from "@/server/auth/viewer";
 import { ACCOUNTS_PER_PAGE, listAccounts, type AccountFilter } from "@/server/admin";
 import { formatLongDate } from "@/lib/format";
 import { ModForm, type ModOp } from "../mod-form";
+import { SearchExpand } from "@/components/ui/search-expand";
+import { Glide } from "@/components/ui/glide";
 import { EmptyState, PageTitle, Panel, Pill } from "@/components/ui/bits";
-import { Input } from "@/components/ui/field";
 import { buttonClass } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Students" };
@@ -53,7 +54,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
         sub={`${total.toLocaleString("en-IN")} ${total === 1 ? "account" : "accounts"}${q ? ` matching “${q}”` : ""}, newest first.`}
         actions={mod.role === "admin" ? EXPORT_LINK : undefined}
       />
-      <div role="tablist" aria-label="Filter accounts" className="mb-4 flex gap-1 border-b border-border">
+      <Glide pill="border-b-2 border-accent" role="tablist" aria-label="Filter accounts" className="mb-4 flex gap-1 border-b border-border">
         {SHOWS.map((s) => (
           <Link
             key={s.key}
@@ -65,12 +66,8 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
             {s.label}
           </Link>
         ))}
-      </div>
-      <form method="get" className="mb-5 flex max-w-xl gap-2">
-        {show !== "all" && <input type="hidden" name="show" value={show} />}
-        <Input name="q" type="search" defaultValue={q} placeholder="Name or email" aria-label="Search accounts" />
-        <button className={buttonClass("dark")}>Search</button>
-      </form>
+      </Glide>
+      <SearchExpand action="/admin/users" q={q} label="Search accounts" placeholder="Name or email" className="mb-5">{show !== "all" && <input type="hidden" name="show" value={show} />}</SearchExpand>
 
       {rows.length === 0 ? (
         <EmptyState title={q || show !== "all" ? "no matches" : "no accounts yet"} />
@@ -85,29 +82,33 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
               : u.role ? [] : [{ op: "role:moderator", label: "Make moderator" }];
             return (
               <li key={u.id}>
-                <Panel className="grid gap-4 p-5 md:grid-cols-[minmax(0,1fr)_auto]">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold">{u.displayName}</span>
-                      <Pill tone={u.status === "active" ? "positive" : "negative"}>{u.status}</Pill>
-                      {u.role && <Pill tone="accent">{u.role}</Pill>}
-                      {u.reportsAgainst > 0 && <Pill tone="warning">{u.reportsAgainst} {u.reportsAgainst === 1 ? "report" : "reports"}</Pill>}
+                <Panel className="grid items-center gap-x-6 gap-y-3 rounded-[18px]! p-4 sm:px-5 md:grid-cols-[minmax(0,1fr)_auto_auto]">
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <span aria-hidden className={`grid size-12 flex-none place-items-center rounded-full text-[18px] font-bold ${u.status === "active" ? "bg-accent-track text-accent-ink" : "bg-negative-soft text-negative-ink"}`}>{u.displayName.slice(0, 1).toUpperCase()}</span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[16px] font-semibold">{u.displayName}</span>
+                        {u.status !== "active" && <Pill tone="negative">{u.status}</Pill>}
+                        {u.role && <Pill tone="accent">{u.role}</Pill>}
+                        {u.reportsAgainst > 0 && <Pill tone="warning">{u.reportsAgainst} {u.reportsAgainst === 1 ? "report" : "reports"}</Pill>}
+                      </div>
+                      <p className="text-[13px] break-all text-muted">{u.email}{mod.role === "admin" && <span className="num"> · {u.whatsappNumber ?? "no WhatsApp"}</span>}</p>
+                      <p className="text-[13px] text-muted">Joined {formatLongDate(u.createdAt)}</p>
                     </div>
-                    <p className="mt-1 text-[13px] break-all text-muted">{u.email}</p>
-                    {mod.role === "admin" && <p className="num mt-0.5 text-[13px] text-muted">{u.whatsappNumber ?? "no WhatsApp number"}</p>}
-                    <p className="mt-2 text-[13px] text-muted">
-                      Joined {formatLongDate(u.createdAt)} · <span className="num">{u.listings}</span> {u.listings === 1 ? "listing" : "listings"}
-                      {u.liveListings > 0 && <> (<span className="num">{u.liveListings}</span> live)</>} · <span className="num">{u.requests}</span> {u.requests === 1 ? "request" : "requests"} sent
-                    </p>
                   </div>
+                  <dl className="flex gap-5 text-center max-md:pl-[3.9rem]">
+                    {([["live", u.liveListings], ["listed", u.listings], ["asked", u.requests]] as const).map(([label, n]) => (
+                      <div key={label} className="flex flex-col-reverse"><dt className="text-[12px] text-muted">{label}</dt><dd className={`num text-[18px] leading-tight font-bold ${n ? "" : "text-muted"}`}>{n}</dd></div>
+                    ))}
+                  </dl>
                   {u.id === mod.id ? (
-                    <p className="text-sm text-muted md:self-start">That&apos;s you.</p>
+                    <p className="text-sm text-muted max-md:pl-[3.9rem]">That&apos;s you</p>
                   ) : (
-                    <details className="group md:w-80">
+                    <details className="group max-md:pl-[3.9rem] md:open:col-span-3 md:open:border-t md:open:border-rule md:open:pt-3">
                       <summary className="tap cursor-pointer list-none text-[14px] font-medium text-accent-strong underline-offset-4 hover:underline [&::-webkit-details-marker]:hidden">
                         Actions
                       </summary>
-                      <div className="mt-3 flex flex-col gap-4">
+                      <div className="mt-3 grid gap-6 md:grid-cols-2">
                         {!u.role && <ModForm hidden={{ userId: u.id }} compact ops={ops} placeholder="Shown to the person" />}
                         {mod.role === "admin" && roleOps.length > 0 && <ModForm hidden={{ userId: u.id }} compact ops={roleOps} reasonLabel="Reason for the role change" />}
                         {u.role && mod.role !== "admin" && <p className="text-[13px] text-muted">Only the admin can change a team member.</p>}

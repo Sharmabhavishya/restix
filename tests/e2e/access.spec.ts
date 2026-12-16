@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { asFixture, chooseEvent, signIn, uniqueEmail } from "./helpers";
+import { asFixture, chooseEvent, hold, next, putItUp, signIn, uniqueEmail } from "./helpers";
 
 test.describe("who gets in", () => {
   test("rejects other domains and lookalikes, and keeps them out", async ({ page }) => {
@@ -47,13 +47,13 @@ test.describe("rules and states", () => {
   test("only events that allow resale show up, to browse or to sell", async ({ browser }) => {
     const { page, context } = await asFixture(browser, "Rohan M");
     await page.goto("/sell");
-    await page.getByRole("combobox", { name: "Event" }).click();
-    const options = await page.getByRole("option").allTextContents();
+    await page.getByRole("button", { name: /^Show all/ }).click({ timeout: 1500 }).catch(() => {});
+    const options = await page.getByRole("list", { name: "Events" }).getByRole("button").allTextContents();
     expect(options.some((o) => o.includes("Spring Fest: Night 2"))).toBe(true);
     expect(options.some((o) => o.includes("Interface Design Workshop"))).toBe(false); // prohibited
     expect(options.some((o) => o.includes("Senior Prom"))).toBe(false); // not confirmed yet
     await page.goto("/events");
-    await expect(page.getByText("Spring Fest: Night 2")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open Spring Fest: Night 2" })).toBeVisible();
     await expect(page.getByText("Interface Design Workshop")).toHaveCount(0);
     await expect(page.getByText("Senior Prom")).toHaveCount(0);
     // No resale-policy talk for students.
@@ -65,9 +65,10 @@ test.describe("rules and states", () => {
     const { page, context } = await asFixture(browser, "Rohan M");
     await page.goto("/sell");
     await chooseEvent(page, "Freshers' Party");
+    await next(page);
     await page.getByLabel("Price", { exact: true }).fill("650"); // above the ₹500 face value
-    await expect(page.getByText(/above face value/i)).toBeVisible(); // a nudge, not a block
-    await page.getByRole("button", { name: "Publish listing" }).click();
+    await expect(page.getByText(/well above face value/i)).toBeVisible(); // a nudge, not a block
+    await putItUp(page);
     await expect(page).toHaveURL(/\/listings\/[0-9a-f-]{36}\?saved=publish/);
     await context.close();
   });
@@ -75,15 +76,33 @@ test.describe("rules and states", () => {
   test("a student can add a missing event, and it stays hidden until an admin approves it", async ({ browser }) => {
     const name = `Rooftop jam ${Date.now().toString(36)}`;
     const student = await asFixture(browser, "Rohan M");
-    await student.page.goto("/sell");
-    await student.page.getByText("Can't find your event?").click();
-    await student.page.getByLabel("Event name").fill(name);
+    await student.page.goto("/events#suggest");
+    const form = student.page.locator("#suggest");
+    const next = form.getByRole("button", { name: "Next" });
+    // Enter moves on a step, it never sends: a name alone isn't an event.
+    await form.getByLabel("Event name").fill(name);
+    await form.getByLabel("Event name").press("Enter");
+    await expect(form.getByRole("heading", { name: "when is it?" })).toBeVisible();
+    await next.click();
+    await expect(form.getByText(/Pick the day and the time/)).toBeVisible();
     const soon = new Date(Date.now() + 6 * 86_400_000 + 5.5 * 3_600_000).toISOString().slice(0, 16);
-    await student.page.getByLabel("When it starts").fill(soon);
-    await student.page.getByRole("button", { name: "Send for approval" }).click();
-    await expect(student.page.getByText(/once it's approved it shows up for everyone/)).toBeVisible();
+    await form.getByLabel("When it starts").fill(soon);
+    await next.click();
+    await form.getByLabel("Where").fill("Main ground");
+    await next.click();
+    await form.getByText("Party", { exact: true }).click();
+    await next.click();
+    // Everyone except one college.
+    await form.getByText("Colleges I choose").click();
+    await form.getByRole("button", { name: "Select all" }).click();
+    await form.getByLabel("Search colleges").fill("goa");
+    await form.getByRole("button", { name: "BITS Goa" }).click();
+    await expect(form.getByText("Everyone except BITS Goa")).toBeVisible();
+    await next.click();
+    await form.getByRole("button", { name: "Send for approval" }).click();
+    await expect(student.page.getByText(/once it.s approved it shows up for the colleges you picked/)).toBeVisible();
     await student.page.goto("/events");
-    await expect(student.page.getByRole("link", { name: new RegExp(name) })).toHaveCount(0);
+    await expect(student.page.getByRole("button", { name: `Open ${name}` })).toHaveCount(0);
 
     const mod = await asFixture(browser, "Meera (moderator)");
     await mod.page.goto("/admin/events");
@@ -93,7 +112,7 @@ test.describe("rules and states", () => {
     await expect(mod.page.getByRole("heading", { name, level: 1 })).toBeVisible();
 
     await student.page.goto("/events");
-    await expect(student.page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
+    await expect(student.page.getByRole("button", { name: `Open ${name}` })).toBeVisible();
     await student.context.close();
     await mod.context.close();
   });
@@ -128,8 +147,7 @@ test.describe("rules and states", () => {
     await stale.goto(page.url());
     await page.getByRole("button", { name: "Pause" }).click();
     await expect(page.getByText(/Paused/).first()).toBeVisible();
-    await stale.getByRole("button", { name: "Mark sold" }).click();
-    await stale.getByRole("button", { name: "Yes, mark sold" }).click(); // marking sold asks first
+    await hold(stale, stale.getByRole("button", { name: "Mark sold" }));
     await expect(stale.getByText(/changed since you opened it/)).toBeVisible();
     await page.getByRole("button", { name: "Resume" }).click();
     await context.close();
@@ -143,9 +161,10 @@ test.describe("endpoints", () => {
     await expect(admin.page.getByText("rohan.m@snu.edu.in")).toBeVisible();
     await expect(admin.page.getByRole("link", { name: "Export to Excel" }).first()).toBeVisible();
     await admin.page.goto("/admin/events");
+    await admin.page.getByText("Test events", { exact: true }).click();
     await admin.page.getByRole("button", { name: "Add 6 test events" }).click();
     await expect(admin.page.getByText("Added 6 test events")).toBeVisible();
-    await admin.page.getByRole("button", { name: /^Remove all 6 test events/ }).click();
+    await hold(admin.page, admin.page.getByRole("button", { name: /^Hold to remove all 6 test events/ }));
     await expect(admin.page.getByText("Removed 6 test events.")).toBeVisible();
     await expect(admin.page.getByText("Spring Fest: Night 2").first()).toBeVisible(); // the sample data stays
     await admin.context.close();
@@ -207,9 +226,8 @@ test.describe("endpoints", () => {
     }
     // Interactivity proves hydration ran under the policy.
     await page.goto("/sell");
-    await page.getByRole("combobox", { name: "Event" }).click();
-    await page.getByRole("option").nth(1).click();
-    await expect(page.getByRole("status").or(page.getByRole("alert")).first()).toBeVisible();
+    await page.getByRole("list", { name: "Events" }).getByRole("button").first().click();
+    await expect(page.getByRole("heading", { name: "which ticket is it?" })).toBeVisible();
     expect(violations).toEqual([]);
     await context.close();
   });

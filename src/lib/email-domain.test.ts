@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emailDomain, isAllowedEmail, parseDomainList, parseEmailList } from "./email-domain";
+import { emailDomain, isAllowedDomain, isAllowedEmail, parseDomainList, parseEmailList, singleExactDomain } from "./email-domain";
 
 const allowed = ["snu.edu.in"];
 
@@ -61,5 +61,56 @@ describe("temporary testers", () => {
     for (const e of ["friend.two@gmail.com", "friend.one@gmail.com.evil.com", "xfriend.one@gmail.com", "friend.one@gmail.co"]) {
       expect(isAllowedEmail(e, allowed, testers)).toBe(false);
     }
+  });
+});
+
+describe("domain families (*.domain)", () => {
+  const families = parseDomainList("snu.edu.in,*.iitm.ac.in,*.kgpian.iitkgp.ac.in,*.goa.bits-pilani.ac.in");
+
+  it.each([
+    "student@iitm.ac.in",
+    "ab21b001@smail.iitm.ac.in",
+    "x@cse.dept.iitm.ac.in",
+    "x@kgpian.iitkgp.ac.in",
+    "f20230001@goa.bits-pilani.ac.in",
+    "asha.k@snu.edu.in",
+  ])("accepts %j", (email) => {
+    expect(isAllowedEmail(email, families)).toBe(true);
+  });
+
+  it.each([
+    "old@alumni.iitm.ac.in",
+    "old@x.alumni.iitm.ac.in",
+    "old@alumni2020.iitm.ac.in",
+    "x@iitm.ac.in.evil.com",
+    "x@eviliitm.ac.in",
+    "x@smail-iitm.ac.in",
+    "x@iitkgp.ac.in",
+    "x@bits-pilani.ac.in",
+    "x@wilp.bits-pilani.ac.in",
+    "x@hyderabad.bits-pilani.ac.in",
+    "x@sub.snu.edu.in",
+  ])("rejects %j", (email) => {
+    expect(isAllowedEmail(email, families)).toBe(false);
+  });
+
+  it("matches bare domains the same way", () => {
+    expect(isAllowedDomain("smail.iitm.ac.in", families)).toBe(true);
+    expect(isAllowedDomain("alumni.iitm.ac.in", families)).toBe(false);
+  });
+
+  it("refuses families too broad to be one institute", () => {
+    expect(() => parseDomainList("*.ac.in")).toThrow();
+    expect(() => parseDomainList("*.edu.in")).toThrow();
+    expect(() => parseDomainList("*.")).toThrow();
+    expect(() => parseDomainList("**.iitm.ac.in")).toThrow();
+    expect(() => parseDomainList("*.*.iitm.ac.in")).toThrow();
+    expect(parseDomainList("*.IITM.ac.in")).toEqual(["*.iitm.ac.in"]);
+  });
+
+  it("gives Google's account hint only for one exact domain", () => {
+    expect(singleExactDomain(["snu.edu.in"])).toBe("snu.edu.in");
+    expect(singleExactDomain(["*.iitm.ac.in"])).toBeNull();
+    expect(singleExactDomain(["snu.edu.in", "iitd.ac.in"])).toBeNull();
   });
 });

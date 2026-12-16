@@ -86,6 +86,7 @@ export default async function ReportPage({ params }: PageProps<"/admin/reports/[
                     hidden={{ listingId: listing.id, reportId: report.id, version: String(listing.version) }}
                     reasonLabel="Reason for the listing action"
                     placeholder="e.g. Hidden while we check the payment-first request"
+                    quick={["Hidden while we check this", "Looks fake or misleading", "Duplicate listing"]}
                     ops={
                       listing.status === "removed"
                         ? [{ op: "listing:restore", label: "Restore (as paused)" }]
@@ -133,6 +134,7 @@ export default async function ReportPage({ params }: PageProps<"/admin/reports/[
                   hidden={{ reportId: report.id }}
                   reasonLabel="Note"
                   placeholder="What you found and what you did"
+                  quick={["Checked, nothing wrong here", "Listing taken down", "Warned the seller", "Not enough to act on"]}
                   ops={[
                     ...(report.status === "open" ? [{ op: "report:in_review", label: "Start review" }] : []),
                     { op: "report:resolved", label: "Resolve", tone: "dark" as const },
@@ -163,6 +165,7 @@ export default async function ReportPage({ params }: PageProps<"/admin/reports/[
                     hidden={{ userId: user.id, reportId: report.id }}
                     reasonLabel="Reason for the account action"
                     placeholder="Shown to the person on their account page"
+                    quick={["Asked for money in advance", "Fake or misleading listing", "Harassed another student"]}
                     compact
                     ops={
                       user.status === "active"

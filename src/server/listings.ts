@@ -1,4 +1,5 @@
 import "server-only";
+import { deskMail } from "@/mail/mails";
 import { after } from "next/server";
 import {
   effectiveStatus, eventCloseTime, publishDecision, sellerCan,
@@ -6,10 +7,12 @@ import {
 } from "@/lib/listing-rules";
 import type { ListingInput } from "@/lib/validation";
 import { MIN_MARKET_SAMPLE } from "@/lib/deal";
+import type { EntryRule } from "@/lib/entry-rules";
 import { asSystem, asUser, pgCode, PG, type Tx } from "./db";
-import { available } from "./events";
+import { available, eventOptionsIn } from "./events";
 import { track } from "./analytics";
 import { allow } from "./rate-limit";
+import { alertAdmin, alertWanted } from "./alerts";
 
 export interface ListingCard {
   id: string;
@@ -40,6 +43,17 @@ export interface ListingCard {
   sellerId: string;
   sellerName: string;
   sellerVerified: boolean;
+  /** The seller's college short name, when it isn't the viewer's own college. */
+  sellerCollege?: string | null;
+  /** The college that runs the event, when it isn't the viewer's own. */
+  eventHostCollege?: string | null;
+  eventCategory?: string;
+  eventPhoto?: number | null;
+  eventVenue?: string | null;
+  /** When the seller last said "still have it". */
+  confirmedAt: Date | null;
+  entryRule: EntryRule;
+  entryNote: string | null;
   /** Median asking price of live listings for the same ticket type, and how many there are. */
   marketMedianPaise?: number | null;
   marketCount?: number | null;
@@ -61,6 +75,9 @@ export interface SellerStats {
 
 export interface ListingDetail extends ListingCard {
   ticketTypeId: string;
+  /** The listing college filter (only the seller and the event moderators get rows): empty = anyone who can see the event. */
+  buyerCollegeIds: string[];
+  buyerCollegeNames: string[];
   handoverNotes: string | null;
   sellerNotes: string | null;
   statusReason: string | null;
@@ -86,13 +103,22 @@ const CARD_COLUMNS = (tx: Tx) => tx`
   e.ends_at as event_ends_at, e.status as event_status, e.transfer_policy, e.is_fixture as event_is_fixture,
   t.name as ticket_type_name, t.face_value_paise, l.format, l.quantity, l.asking_price_paise, l.original_price_paise,
   l.price_negotiable, l.bulk_min_quantity, l.bulk_price_paise, case when l.price_dropped_at > now() - interval '7 days' then l.previous_price_paise end as previous_price_paise,
-  l.handover_method, l.meetup_area, l.status, l.expires_at, l.published_at, l.created_at,
-  l.seller_id, p.display_name as seller_name, (p.email_verified_at is not null) as seller_verified`;
+  l.confirmed_at, e.entry_rule, e.entry_note, l.handover_method, l.meetup_area, l.status, l.expires_at, l.published_at, l.created_at,
+  l.seller_id, p.display_name as seller_name, (p.email_verified_at is not null) as seller_verified,
+  case when p.college_id = restix.my_college_id() then null
+       else (select sc.short_name from restix.colleges sc where sc.id = p.college_id) end as seller_college,
+  case when e.college_id = restix.my_college_id() then null
+       else (select ec.short_name from restix.colleges ec where ec.id = e.college_id) end as event_host_college, e.venue as event_venue, e.category as event_category, e.photo as event_photo,
+  (select ec.version from restix.event_covers ec where ec.event_id = l.event_id) as event_cover_version`;
 
+// "t.event_id = l.event_id" is always true (check_listing_rules refuses a ticket type from another
+// event), but saying it lets the planner join ticket types through the event. Without it, a word
+// search (which reads e and t together) made it pair every event with every ticket type first:
+// about 4 s per search at launch volume.
 const CARD_FROM = (tx: Tx) => tx`
   restix.ticket_listings l
   join restix.events e on e.id = l.event_id
-  join restix.ticket_types t on t.id = l.ticket_type_id
+  join restix.ticket_types t on t.id = l.ticket_type_id and t.event_id = l.event_id
   join restix.profiles p on p.id = l.seller_id`;
 
 // The going rate for the same ticket type (lib/deal.ts turns it into a price tier), plus whether
@@ -103,6 +129,20 @@ const MARKET_JOIN = (tx: Tx) => tx`
     from restix.ticket_listings m
     where m.event_id = l.event_id and m.ticket_type_id = l.ticket_type_id and m.status = 'active' and m.expires_at > now()
   ) mk on true`;
+// The same going rate, computed once per event and ticket type in one grouped pass. For filtering
+// on deals across many rows: the lateral form above runs once per row, which at launch volume
+// (thousands of matching listings) cost seconds per search. MATERIALIZED makes Postgres compute it
+// exactly once per query; without it the planner (expecting one row) recomputed it per listing.
+// Use MARKET_GROUPED_CTE in the query's WITH and MARKET_GROUPED as the join.
+const MARKET_GROUPED_CTE = (tx: Tx) => tx`
+  market_all as materialized (
+    select m.event_id, m.ticket_type_id, percentile_cont(0.5) within group (order by m.asking_price_paise) as median, count(*)::int as n
+    from restix.ticket_listings m
+    where m.status = 'active' and m.expires_at > now()
+    group by m.event_id, m.ticket_type_id
+  )`;
+const MARKET_GROUPED = (tx: Tx) => tx`
+  left join market_all mk on mk.event_id = l.event_id and mk.ticket_type_id = l.ticket_type_id`;
 const MARKET_COLUMNS = (tx: Tx) => tx`
   mk.median as market_median_paise, mk.n as market_count,
   exists (select 1 from restix.saved_listings s where s.listing_id = l.id and s.user_id = auth.uid()) as saved`;
@@ -154,11 +194,13 @@ function validQty(n: number | undefined): n is number {
   return n !== undefined && Number.isInteger(n) && n >= 1 && n <= 10;
 }
 
-/** The WHERE clause for browsing: available, in the viewer's college, plus the chosen filters. */
+/**
+ * The WHERE clause for browsing: available, plus the chosen filters. Which listings the viewer may
+ * see (own college, events open to it, listing college filters) is the listings read policy.
+ */
 function filterSql(tx: Tx, f: SearchFilters, includeFormat = true) {
   return tx`
     ${available(tx)}
-    and e.college_id = restix.my_college_id()
     ${words(f.q ?? "").length ? tx`and (e.name || ' ' || t.name || ' ' || coalesce(e.venue, '')) ilike all (${words(f.q ?? "").map(likePattern)}::text[])` : tx``}
     ${f.event ? tx`and e.slug = ${f.event}` : tx``}
     ${f.category ? tx`and e.category = ${f.category}` : tx``}
@@ -176,36 +218,122 @@ function filterSql(tx: Tx, f: SearchFilters, includeFormat = true) {
 /** Available listings for the viewer's college, filtered and paged. RLS scopes the rows. */
 export async function searchListings(viewerId: string, f: SearchFilters): Promise<{ items: ListingCard[]; total: number; page: number; pages: number }> {
   await sweepAfterResponse();
-  const requested = Math.max(1, Math.min(f.page ?? 1, 500));
+  return asUser(viewerId, (tx) => searchIn(tx, f));
+}
+
+/** One event's listings on /tickets: they share a tile instead of filling the page with the same event. */
+export interface ListingStack {
+  eventId: string;
+  /** Every listing that matches, even beyond the ones loaded here. */
+  total: number;
+  tickets: number;
+  fromPaise: number;
+  /** In the order asked for (cheapest first by default inside an event), at most PER_STACK. */
+  items: ListingCard[];
+}
+export const STACKS_PER_PAGE = 12;
+export const PER_STACK = 9;
+
+/**
+ * The /tickets page in one transaction: the filter-card counts, a page of events with their
+ * listings and the event menu. The total is derived from the per-format counts (they use the same
+ * filters minus the format), which saves a second count over every visible listing.
+ */
+export async function browseListings(viewerId: string, f: SearchFilters): Promise<{
+  stacks: ListingStack[]; total: number; events: number; page: number; pages: number;
+  counts: Record<string, number>;
+  options: { id: string; slug: string; name: string }[];
+}> {
+  await sweepAfterResponse();
   return asUser(viewerId, async (tx) => {
-    const where = filterSql(tx, f);
-    const order = {
-      newest: tx`l.published_at desc nulls last, l.created_at desc`,
-      price_asc: tx`l.asking_price_paise asc, l.created_at desc`,
-      price_desc: tx`l.asking_price_paise desc, l.created_at desc`,
-      soonest: tx`e.starts_at asc, l.asking_price_paise asc`,
-    }[f.sort ?? "newest"];
-    // Counting only needs the going rate when filtering by it.
-    const [{ total }] = await tx<{ total: number }[]>`select count(*)::int as total from ${CARD_FROM(tx)} ${f.deals ? MARKET_JOIN(tx) : tx``} where ${where}`;
-    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-    const page = Math.min(requested, pages);
-    const items = await tx<ListingCard[]>`
-      select ${CARD_COLUMNS(tx)}, ${MARKET_COLUMNS(tx)} from ${CARD_FROM(tx)} ${MARKET_JOIN(tx)} where ${where}
-      order by ${order}, l.id
-      limit ${PAGE_SIZE} offset ${(page - 1) * PAGE_SIZE}`;
-    return { items, total, page, pages };
+    const counts = await formatCountsIn(tx, f);
+    const total = f.format ? (counts[f.format] ?? 0) : Object.values(counts).reduce((a, b) => a + b, 0);
+    const found = await stacksIn(tx, f);
+    const options = await eventOptionsIn(tx);
+    return { ...found, total, counts, options };
   });
+}
+
+/** A page of events in the order of their best listing under the chosen sort, each with its listings. */
+async function stacksIn(tx: Tx, f: SearchFilters): Promise<{ stacks: ListingStack[]; events: number; page: number; pages: number }> {
+  const where = filterSql(tx, f);
+  const order = ORDER(tx, f);
+  const market = f.deals ? tx`${MARKET_GROUPED_CTE(tx)},` : tx``;
+  const [{ events }] = await tx<{ events: number }[]>`
+    ${f.deals ? tx`with ${MARKET_GROUPED_CTE(tx)}` : tx``}
+    select count(distinct l.event_id)::int as events from ${CARD_FROM(tx)} ${f.deals ? MARKET_GROUPED(tx) : tx``} where ${where}`;
+  const pages = Math.max(1, Math.ceil(events / STACKS_PER_PAGE));
+  const page = Math.min(Math.max(1, Math.min(f.page ?? 1, 500)), pages);
+  const rows = await tx<(ListingCard & { stackTotal: number; stackTickets: number; stackFrom: number })[]>`
+    with ${market} matched as (
+      select l.id, l.event_id, l.quantity, l.asking_price_paise, row_number() over (order by ${order}, l.id) as pos
+      from ${CARD_FROM(tx)} ${f.deals ? MARKET_GROUPED(tx) : tx``} where ${where}
+    ), ev as (
+      select event_id, min(pos) as first, count(*)::int as n, sum(quantity)::int as tickets, min(asking_price_paise) as low
+      from matched group by event_id order by 2 limit ${STACKS_PER_PAGE} offset ${(page - 1) * STACKS_PER_PAGE}
+    ), pg as (
+      select m.id, ev.first, ev.n, ev.tickets, ev.low,
+             row_number() over (partition by m.event_id order by ${f.sort === "price_desc" ? tx`m.asking_price_paise desc` : tx`m.asking_price_paise asc`}, m.pos) as place
+      from matched m join ev on ev.event_id = m.event_id
+    )
+    select ${CARD_COLUMNS(tx)}, ${MARKET_COLUMNS(tx)}, pg.n as stack_total, pg.tickets as stack_tickets, pg.low as stack_from
+    from pg join (${CARD_FROM(tx)}) on l.id = pg.id ${MARKET_JOIN(tx)}
+    where pg.place <= ${PER_STACK}
+    order by pg.first, pg.place`;
+  const stacks: ListingStack[] = [];
+  for (const { stackTotal, stackTickets, stackFrom, ...card } of rows) {
+    let s = stacks.at(-1);
+    if (s?.eventId !== card.eventId) stacks.push((s = { eventId: card.eventId, total: stackTotal, tickets: stackTickets, fromPaise: stackFrom, items: [] }));
+    s!.items.push(card as ListingCard);
+  }
+  return { stacks, events, page, pages };
+}
+
+const ORDER = (tx: Tx, f: SearchFilters) => ({
+  newest: tx`l.published_at desc nulls last, l.created_at desc`,
+  price_asc: tx`l.asking_price_paise asc, l.created_at desc`,
+  price_desc: tx`l.asking_price_paise desc, l.created_at desc`,
+  soonest: tx`e.starts_at asc, l.asking_price_paise asc`,
+})[f.sort ?? "newest"];
+
+async function searchIn(tx: Tx, f: SearchFilters): Promise<{ items: ListingCard[]; total: number; page: number; pages: number }> {
+  const requested = Math.max(1, Math.min(f.page ?? 1, 500));
+  const where = filterSql(tx, f);
+  const order = ORDER(tx, f);
+  // Counting only needs the going rate when filtering by it.
+  const total = (await tx<{ total: number }[]>`
+    ${f.deals ? tx`with ${MARKET_GROUPED_CTE(tx)}` : tx``}
+    select count(*)::int as total from ${CARD_FROM(tx)} ${f.deals ? MARKET_GROUPED(tx) : tx``} where ${where}`)[0].total;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(requested, pages);
+  // Two steps: pick the page's rows (no going rate needed unless filtering on deals), then fill in
+  // the card columns and the going rate for those rows only.
+  const items = await tx<ListingCard[]>`
+    with ${f.deals ? tx`${MARKET_GROUPED_CTE(tx)},` : tx``} pg as (
+      select l.id, row_number() over (order by ${order}, l.id) as pos
+      from ${CARD_FROM(tx)} ${f.deals ? MARKET_GROUPED(tx) : tx``}
+      where ${where}
+      order by ${order}, l.id
+      limit ${PAGE_SIZE} offset ${(page - 1) * PAGE_SIZE}
+    )
+    select ${CARD_COLUMNS(tx)}, ${MARKET_COLUMNS(tx)}
+    from pg join (${CARD_FROM(tx)}) on l.id = pg.id ${MARKET_JOIN(tx)}
+    order by pg.pos`;
+  return { items, total, page, pages };
 }
 
 /** Available listings per format under the same filters (format excluded), for the filter cards. */
 export async function formatCounts(viewerId: string, f: SearchFilters): Promise<Record<string, number>> {
-  return asUser(viewerId, async (tx) => {
-    const rows = await tx<{ format: string; n: number }[]>`
-      select l.format, count(*)::int as n from ${CARD_FROM(tx)} ${f.deals ? MARKET_JOIN(tx) : tx``}
-      where ${filterSql(tx, f, false)}
-      group by l.format`;
-    return Object.fromEntries(rows.map((r) => [r.format, r.n]));
-  });
+  return asUser(viewerId, (tx) => formatCountsIn(tx, f));
+}
+
+async function formatCountsIn(tx: Tx, f: SearchFilters): Promise<Record<string, number>> {
+  const rows = await tx<{ format: string; n: number }[]>`
+    ${f.deals ? tx`with ${MARKET_GROUPED_CTE(tx)}` : tx``}
+    select l.format, count(*)::int as n from ${CARD_FROM(tx)} ${f.deals ? MARKET_GROUPED(tx) : tx``}
+    where ${filterSql(tx, f, false)}
+    group by l.format`;
+  return Object.fromEntries(rows.map((r) => [r.format, r.n]));
 }
 
 /** Most recently published available listings, for the signed-in home. */
@@ -218,9 +346,11 @@ export async function getListing(viewerId: string, id: string): Promise<ListingD
   return asUser(viewerId, async (tx) => {
     const [row] = await tx<ListingDetail[]>`
       select ${CARD_COLUMNS(tx)}, ${MARKET_COLUMNS(tx)},
-             (select version from restix.event_covers c where c.event_id = l.event_id) as event_cover_version,
              l.ticket_type_id, l.handover_notes, l.seller_notes, l.status_reason, l.reviewed_at,
-             l.version, l.updated_at, p.created_at as seller_member_since, e.venue as event_venue,
+             l.version, l.updated_at, p.created_at as seller_member_since,
+             coalesce((select array_agg(b.college_id) from restix.listing_buyer_colleges b where b.listing_id = l.id), '{}') as buyer_college_ids,
+             coalesce((select array_agg(bc.short_name order by bc.short_name) from restix.listing_buyer_colleges b
+                       join restix.colleges bc on bc.id = b.college_id where b.listing_id = l.id), '{}') as buyer_college_names,
              (select count(*)::int from restix.ticket_listings x join restix.events xe on xe.id = x.event_id
                where x.seller_id = l.seller_id and x.status = 'active' and x.expires_at > now()
                  and coalesce(xe.ends_at, xe.starts_at) > now()) as seller_active_listings
@@ -232,7 +362,8 @@ export async function getListing(viewerId: string, id: string): Promise<ListingD
 export async function myListings(viewerId: string): Promise<(ListingCard & { openInquiries: number; version: number })[]> {
   return asUser(viewerId, (tx) => tx<(ListingCard & { openInquiries: number; version: number })[]>`
     select ${CARD_COLUMNS(tx)}, ${MARKET_COLUMNS(tx)}, l.version,
-           (select count(*)::int from restix.inquiries i where i.listing_id = l.id and i.status = 'pending') as open_inquiries
+           (select count(*)::int from restix.inquiries i where i.listing_id = l.id and i.status = 'pending'
+              and e.starts_at >= now() - interval '24 hours') as open_inquiries
     from ${CARD_FROM(tx)} ${MARKET_JOIN(tx)} where l.seller_id = ${viewerId}
     order by l.updated_at desc`);
 }
@@ -247,21 +378,46 @@ export type WriteResult<T = { id: string }> =
 
 interface EventRow extends EventFacts { id: string; collegeId: string; name: string }
 
+// Which events: the events read policy (own college, or an event open to it). check_listing_rules
+// checks the same in the database.
 async function loadEventForListing(tx: Tx, eventId: string, ticketTypeId: string): Promise<{ event: EventRow; faceValuePaise: number | null } | null> {
   const [row] = await tx<(EventRow & { faceValuePaise: number | null })[]>`
     select e.id, e.college_id, e.name, e.status, e.transfer_policy, e.starts_at, e.ends_at, t.face_value_paise
     from restix.events e join restix.ticket_types t on t.event_id = e.id
-    where e.id = ${eventId} and t.id = ${ticketTypeId} and e.college_id = restix.my_college_id()`;
+    where e.id = ${eventId} and t.id = ${ticketTypeId}`;
   if (!row) return null;
   const { faceValuePaise, ...event } = row;
   return { event, faceValuePaise };
+}
+
+/** A listing write; without buyerScope an edit leaves the college filter as it is. */
+export type ListingWrite = Omit<ListingInput, "buyerScope" | "buyerCollegeIds"> & {
+  buyerScope?: ListingInput["buyerScope"];
+  buyerCollegeIds?: string[];
+};
+
+/**
+ * Saves a listing college filter. Keeps only colleges the event is open to; none, or every one of
+ * them, means "anyone who can see the event" and is stored as no rows. The database checks the
+ * same (listing_buyers_insert).
+ */
+async function setBuyerColleges(tx: Tx, listingId: string, eventId: string, wanted: string[]): Promise<void> {
+  const open = await tx<{ id: string }[]>`
+    select c.id from restix.colleges c where restix.college_sees_event(${eventId}, c.id)`;
+  const allowed = new Set(open.map((c) => c.id));
+  const keep = [...new Set(wanted)].filter((id) => allowed.has(id));
+  await tx`delete from restix.listing_buyer_colleges where listing_id = ${listingId}`;
+  if (keep.length === 0 || keep.length === allowed.size) return;
+  for (const collegeId of keep) {
+    await tx`insert into restix.listing_buyer_colleges (listing_id, college_id) values (${listingId}, ${collegeId})`;
+  }
 }
 
 function defaultExpiry(event: EventFacts): Date {
   return eventCloseTime(event);
 }
 
-export async function createListing(viewerId: string, input: ListingInput, intent: "draft" | "publish"): Promise<WriteResult> {
+export async function createListing(viewerId: string, input: ListingWrite, intent: "draft" | "publish"): Promise<WriteResult> {
   if (!(await allow("createListing", viewerId))) {
     return { ok: false, error: "You've created a lot of listings today. Try again tomorrow." };
   }
@@ -278,7 +434,7 @@ export async function createListing(viewerId: string, input: ListingInput, inten
           { status: "draft", expiresAt, askingPricePaise: input.askingPrice, originalPricePaise: input.originalPrice, faceValuePaise },
           event,
         );
-        if (!decision.ok) return { ok: false, error: decision.reason };
+        if (!decision.ok) return { ok: false, error: decision.reason, field: decision.field };
         status = decision.status;
         message = decision.ok && decision.status === "pending_review" ? decision.note : undefined;
       } else if (expiresAt > eventCloseTime(event)) {
@@ -294,11 +450,13 @@ export async function createListing(viewerId: string, input: ListingInput, inten
           ${input.handoverNotes}, ${input.sellerNotes}, ${status}, ${expiresAt},
           ${status === "active" ? new Date() : null})
         returning id`;
+      await setBuyerColleges(tx, row.id, event.id, input.buyerScope === "only" ? (input.buyerCollegeIds ?? []) : []);
       return { ok: true, id: row.id, message };
     });
     if (result.ok) {
       await track("listing_created", { userId: viewerId, listingId: result.id, eventId: input.eventId, props: { format: input.format, intent } });
       if (intent === "publish") await track("listing_published", { userId: viewerId, listingId: result.id, eventId: input.eventId, props: { review: !!result.message } });
+      if (intent === "publish") await announce(result.id, Boolean(result.message));
     }
     return result;
   } catch (err) {
@@ -306,7 +464,7 @@ export async function createListing(viewerId: string, input: ListingInput, inten
   }
 }
 
-export async function updateListing(viewerId: string, id: string, expectedVersion: number, input: ListingInput): Promise<WriteResult> {
+export async function updateListing(viewerId: string, id: string, expectedVersion: number, input: ListingWrite): Promise<WriteResult> {
   if (!(await allow("editListing", viewerId))) return { ok: false, error: "Too many edits in a short time. Wait a few minutes." };
   try {
     const result = await asUser(viewerId, async (tx): Promise<WriteResult> => {
@@ -338,7 +496,7 @@ export async function updateListing(viewerId: string, id: string, expectedVersio
           { status, expiresAt, askingPricePaise: input.askingPrice, originalPricePaise: input.originalPrice, faceValuePaise: loaded.faceValuePaise },
           loaded.event,
         );
-        if (!decision.ok) return { ok: false, error: decision.reason };
+        if (!decision.ok) return { ok: false, error: decision.reason, field: decision.field };
         // A live listing whose event now needs review goes back to review.
         if (decision.status === "pending_review" && status !== "paused") nextStatus = "pending_review";
       } else if (expiresAt > eventCloseTime(loaded.event)) {
@@ -355,6 +513,9 @@ export async function updateListing(viewerId: string, id: string, expectedVersio
         where id = ${id} and version = ${expectedVersion}
         returning id`;
       if (rows.length === 0) return { ok: false, error: STALE };
+      if (input.buyerScope !== undefined) {
+        await setBuyerColleges(tx, id, input.eventId, input.buyerScope === "only" ? (input.buyerCollegeIds ?? []) : []);
+      }
       return { ok: true, id };
     });
     if (result.ok) await track("listing_edited", { userId: viewerId, listingId: id });
@@ -362,6 +523,44 @@ export async function updateListing(viewerId: string, id: string, expectedVersio
   } catch (err) {
     return writeError(err);
   }
+}
+
+/**
+ * Only the price, from the seller's own list. Goes through the full edit, so every rule still applies. A
+ * multi-ticket deal that would no longer be cheaper than the new price is dropped with it.
+ */
+export async function changePrice(viewerId: string, id: string, version: number, askingPrice: number): Promise<WriteResult> {
+  const l = await getListing(viewerId, id);
+  if (!l || l.sellerId !== viewerId) return { ok: false, error: "Listing not found." };
+  const deal = l.bulkPricePaise !== null && l.bulkPricePaise < askingPrice;
+  return updateListing(viewerId, id, version, {
+    eventId: l.eventId, ticketTypeId: l.ticketTypeId, format: l.format, quantity: l.quantity, askingPrice, originalPrice: l.originalPricePaise,
+    priceNegotiable: l.priceNegotiable, handoverMethod: l.handoverMethod, bulkMinQuantity: deal ? l.bulkMinQuantity : null, bulkPrice: deal ? l.bulkPricePaise : null,
+    meetupArea: l.meetupArea, handoverNotes: l.handoverNotes, sellerNotes: l.sellerNotes, expiresAt: l.expiresAt,
+  });
+}
+
+/** What the viewer's finished sales came to: their own records, only for their own page. */
+export async function soldTotal(viewerId: string): Promise<{ tickets: number; paise: number }> {
+  const [row] = await asUser(viewerId, (tx) => tx<{ tickets: number; paise: string | number }[]>`
+    select coalesce(sum(i.quantity_requested), 0)::int as tickets, coalesce(sum(i.quantity_requested * coalesce(i.agreed_price_paise, l.asking_price_paise)), 0)::bigint as paise
+    from restix.inquiries i join restix.ticket_listings l on l.id = i.listing_id
+    join restix.transaction_confirmations c on c.inquiry_id = i.id and c.user_id = ${viewerId} and c.outcome = 'completed'
+    where i.seller_id = ${viewerId}`);
+  return { tickets: row?.tickets ?? 0, paise: Number(row?.paise ?? 0) };
+}
+
+/** A listing just went live (tell people who want one) or went to review (tell the moderators). */
+async function announce(id: string, review: boolean): Promise<void> {
+  if (!review) return alertWanted(id);
+  return alertAdmin("review", id, deskMail({ subject: "A listing needs checking", tag: "check this one", title: "a ticket is waiting.", facts: ["Not live yet", "Its event has a resale rule to check"], line: "The seller can't sell until someone looks at it.", button: "Check it", href: "/admin/reviews" }));
+}
+
+/** "Still have it?": the seller says yes, so buyers see it was confirmed. */
+export async function confirmListing(viewerId: string, id: string): Promise<boolean> {
+  if (!(await allow("editListing", viewerId))) return false;
+  const [row] = await asUser(viewerId, (tx) => tx<{ ok: boolean }[]>`select restix.confirm_listing(${id}) as ok`);
+  return Boolean(row?.ok);
 }
 
 const NEXT_STATUS: Partial<Record<SellerAction, ListingStatus>> = {
@@ -433,6 +632,7 @@ export async function sellerAction(viewerId: string, id: string, expectedVersion
     if (result.ok) {
       if (result.closed) await track("listing_closed", { userId: viewerId, listingId: action === "delete" ? null : id, props: { action } });
       if (result.published) await track("listing_published", { userId: viewerId, listingId: id });
+      if (action === "publish") await announce(id, Boolean(result.message));
     }
     return result.ok ? { ok: true, id: result.id, message: result.message } : result;
   } catch (err) {
@@ -455,7 +655,16 @@ function writeError(err: unknown): { ok: false; error: string } {
  * Keeps stored statuses tidy. Reads never depend on it (they compare expires_at with
  * now()), so it runs at most every five minutes, whenever someone searches.
  */
+// When this server instance last asked the database whether a sweep is due. The database bucket
+// still decides (once per 5 minutes across all instances); this only stops every search from
+// writing to that one shared row, which under load made concurrent searches queue on its lock.
+let lastSweepCheck = 0;
+const SWEEP_CHECK_MS = 60_000;
+
 async function maybeExpire(): Promise<void> {
+  const now = Date.now();
+  if (now - lastSweepCheck < SWEEP_CHECK_MS) return;
+  lastSweepCheck = now;
   try {
     await asSystem(async (tx) => {
       const [{ due }] = await tx<{ due: boolean }[]>`select restix.hit_rate_limit('system:expire-sweep', 1, 300) as due`;
@@ -503,6 +712,16 @@ export async function sellerStats(viewerId: string, sellerId: string): Promise<S
     select handovers, replies, median_reply_minutes from restix.seller_stats(${sellerId})`);
   const replies = row?.replies ?? 0;
   return { handovers: row?.handovers ?? 0, replies, medianReplyMinutes: replies >= 5 ? row?.medianReplyMinutes ?? null : null };
+}
+
+/** Everything one person has on sale that the viewer can see (RLS), soonest event first: their stall. */
+export async function stallOf(viewerId: string, sellerId: string): Promise<ListingCard[]> {
+  return asUser(viewerId, (tx) => tx<ListingCard[]>`
+    select ${CARD_COLUMNS(tx)}, ${MARKET_COLUMNS(tx)}
+    from ${CARD_FROM(tx)} ${MARKET_JOIN(tx)}
+    where l.seller_id = ${sellerId} and l.status = 'active' and l.expires_at > now()
+      and e.status in ('scheduled', 'postponed') and coalesce(e.ends_at, e.starts_at) > now()
+    order by e.starts_at, l.asking_price_paise limit 60`);
 }
 
 /** Other live listings for the same event, cheapest first, for "more from this event". */

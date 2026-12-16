@@ -1,8 +1,9 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { formatPaise } from "@/lib/money";
 import { formatTime, TIME_ZONE } from "@/lib/format";
-import { eventHue } from "@/lib/tint";
+import { eventPhoto } from "@/lib/event-photos";
 import { EVENT_CATEGORIES } from "@/server/event-admin";
 import { coverUrl } from "@/server/event-covers";
 
@@ -13,6 +14,8 @@ const weekday = new Intl.DateTimeFormat("en-IN", { timeZone: TIME_ZONE, weekday:
 export interface PosterEvent {
   id: string;
   name: string;
+  /** The college that runs it, when it isn't the viewer's own (events open to other colleges). */
+  hostCollege?: string | null;
   category: string;
   venue: string | null;
   startsAt: Date;
@@ -21,40 +24,42 @@ export interface PosterEvent {
   availableTickets: number;
   lowestPricePaise: number | null;
   coverVersion: number | null;
+  photo?: number | null;
   coverBlur: string | null;
   wantCount?: number;
 }
 
 /**
- * An event as a poster: its cover photo when a moderator uploaded one, otherwise a flat fill
- * in the event's own colour with the kind of event set huge across it. The date sits
+ * An event as a poster: its cover photo when a moderator uploaded one, otherwise a good
+ * photo for that kind of event (lib/event-photos.ts). The date sits
  * on a ticket stub; the live count and the lowest price sit at the bottom.
  */
 export function EventPoster({
   event: e,
   href,
   size = "card",
+  wide = false,
   children,
 }: {
   event: PosterEvent;
   href?: string;
   size?: "card" | "hero";
+  /** The only event in the list: fills the row instead of half of it. */
+  wide?: boolean;
   /** Extra content under the title (hero only), e.g. actions. */
   children?: ReactNode;
 }) {
-  const h = eventHue(e.id);
   const kind = EVENT_CATEGORIES[e.category as keyof typeof EVENT_CATEGORIES] ?? "Event";
   const hero = size === "hero";
-  // A photo cover, or one flat fill in the event's own hue (dark enough for white text).
   const art: CSSProperties = e.coverVersion
     ? { backgroundImage: e.coverBlur ? `url(${e.coverBlur})` : undefined, backgroundSize: "cover", backgroundPosition: "center" }
-    : { backgroundColor: `oklch(0.4 0.15 ${h})` };
+    : { backgroundColor: "#1a0a12" };
 
   const body = (
     <div
       style={art}
       className={`group/poster relative isolate flex flex-col justify-between overflow-hidden text-white ${
-        hero ? "min-h-[26rem] rounded-[28px] p-6 sm:min-h-[30rem] sm:p-9 lg:aspect-[21/9] lg:min-h-0" : "aspect-[16/11] rounded-[24px] p-5"
+        hero ? "min-h-[26rem] rounded-[28px] p-6 sm:min-h-[30rem] sm:p-9 lg:aspect-[21/9] lg:min-h-0" : `rounded-[24px] p-5 ${wide ? "aspect-[16/11] sm:aspect-[3/1] sm:p-7" : "aspect-[16/11]"}`
       }`}
     >
       {e.coverVersion ? (
@@ -67,19 +72,18 @@ export function EventPoster({
           className="absolute inset-0 -z-20 size-full object-cover transition-transform duration-1000 ease-[var(--ease-out-expo)] motion-safe:group-hover/poster:scale-[1.06]"
         />
       ) : (
-        // Decoration only: drawn as generated content so it is not text to screen readers or contrast checks.
-        <span
-          aria-hidden
-          data-kind={kind}
-          className={`pointer-events-none absolute -z-20 font-display before:content-[attr(data-kind)] leading-[0.8] font-extrabold tracking-[-0.05em] whitespace-nowrap text-white/15 uppercase transition-transform duration-1000 ease-[var(--ease-out-expo)] motion-safe:group-hover/poster:-translate-x-4 ${
-            hero ? "top-[6%] right-[-4%] text-[clamp(6rem,18vw,15rem)]" : "top-[16%] right-[-6%] text-[clamp(4.5rem,11vw,7.5rem)]"
-          } -rotate-6`}
+        <Image
+          src={eventPhoto(e.category, e.id, e.photo)}
+          alt=""
+          placeholder="blur"
+          priority={hero || wide}
+          sizes={hero || wide ? "(min-width: 1180px) 1120px, 100vw" : "(min-width: 640px) 50vw, 100vw"}
+          className="absolute inset-0 -z-20 size-full object-cover transition-transform duration-1000 ease-[var(--ease-out-expo)] motion-safe:group-hover/poster:scale-[1.06]"
         />
       )}
       {/* Legibility over a photo only: dark at the bottom where the words are, a touch at the top for the stub. */}
-      {e.coverVersion ? (
-        <span aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,rgb(0_0_0/0.78),rgb(0_0_0/0.2)_55%,rgb(0_0_0/0.05)_75%,rgb(0_0_0/0.25))]" />
-      ) : null}
+              <span aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,rgb(0_0_0/0.9),rgb(0_0_0/0.62)_38%,rgb(0_0_0/0.12)_72%,rgb(0_0_0/0.3))]" />
+
 
       <div className="flex items-start justify-between gap-3">
         <span className="poster-stub relative flex items-stretch overflow-hidden rounded-[14px] bg-white text-[#111827]">
@@ -99,13 +103,13 @@ export function EventPoster({
       </div>
 
       <div>
-        <p className="text-[13px] font-medium text-white/85">
-          {kind} · {formatTime(e.startsAt)}{e.venue ? ` · ${e.venue}` : ""}
+        <p className="text-[13px] font-semibold text-white [text-shadow:0_1px_8px_rgb(0_0_0/0.85)]">
+          {kind} · {formatTime(e.startsAt)}{e.venue ? ` · ${e.venue}` : ""}{e.hostCollege ? ` · ${e.hostCollege}` : ""}
         </p>
         {hero ? (
           <h1 className="mt-2 max-w-[18ch] font-display text-[clamp(2.4rem,6vw,4.75rem)] leading-[0.92] font-extrabold tracking-[-0.04em] text-balance [overflow-wrap:anywhere]">{e.name}</h1>
         ) : (
-          <h2 className="mt-1.5 line-clamp-2 font-display text-[1.6rem] leading-[1] font-extrabold tracking-[-0.03em] [overflow-wrap:anywhere]">{e.name}</h2>
+          <h2 className={`mt-1.5 line-clamp-2 font-display ${wide ? "text-[clamp(1.6rem,4.2vw,3.25rem)]" : "text-[1.6rem]"} leading-[1] font-extrabold tracking-[-0.03em] [overflow-wrap:anywhere]`}>{e.name}</h2>
         )}
         <div className={`flex flex-wrap items-center gap-2 ${hero ? "mt-5" : "mt-3"}`}>
           {e.availableTickets > 0 ? (
@@ -127,7 +131,7 @@ export function EventPoster({
   );
 
   return href ? (
-    <Link href={href} className="block rounded-[24px] transition-transform duration-300 ease-[var(--ease-out-expo)] focus-visible:outline-offset-4 motion-safe:hover:-translate-y-1 motion-safe:hover:-rotate-[0.6deg]">
+    <Link href={href} data-tilt="" className="block rounded-[24px] transition-transform duration-300 ease-[var(--ease-out-expo)] focus-visible:outline-offset-4 motion-safe:hover:-translate-y-1">
       {body}
     </Link>
   ) : (

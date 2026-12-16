@@ -5,6 +5,7 @@ import { track } from "./analytics";
 import { allow } from "./rate-limit";
 import { displayStatus, getListing } from "./listings";
 import { insertOffer, offerError } from "./offers";
+import { alertNewRequest, alertReply } from "./alerts";
 
 export type InquiryStatus = "pending" | "accepted" | "declined" | "withdrawn" | "closed";
 export type Outcome = "completed" | "not_completed" | "disputed";
@@ -30,6 +31,9 @@ export interface InquiryRow {
   respondedAt: Date | null;
   buyerSeenAt: Date | null;
   eventName: string;
+  eventCategory: string;
+  eventPhoto: number | null;
+  eventCoverVersion: number | null;
   eventStartsAt: Date;
   ticketTypeName: string;
   format: string;
@@ -60,7 +64,7 @@ export async function sendInquiry(
     return { ok: false, error: `The seller is offering ${listing.quantity} ticket${listing.quantity === 1 ? "" : "s"}.` };
   }
   try {
-    await asUser(viewerId, async (tx) => {
+    const inquiryId = await asUser(viewerId, async (tx) => {
       // A new number goes on the buyer's own private profile; the seller sees it only on accepting.
       if (input.whatsapp) await tx`update restix.profile_private set whatsapp_number = ${input.whatsapp} where user_id = ${viewerId}`;
       const [row] = await tx<{ id: string }[]>`
@@ -69,9 +73,11 @@ export async function sendInquiry(
         returning id`;
       // An opening offer goes in the same transaction: if it breaks a rule, nothing is sent.
       if (input.offerPaise) await insertOffer(tx, viewerId, row.id, input.offerPaise);
+      return row.id;
     });
     await track("inquiry_created", { userId: viewerId, listingId: listing.id, eventId: listing.eventId, props: { quantity: input.quantity, with_offer: Boolean(input.offerPaise) } });
     if (input.offerPaise) await track("offer_made", { userId: viewerId, listingId: listing.id, props: { amount_paise: input.offerPaise } });
+    await alertNewRequest(inquiryId);
     return { ok: true };
   } catch (err) {
     const why = offerError(err);
@@ -92,7 +98,8 @@ export async function inbox(viewerId: string): Promise<InquiryRow[]> {
            i.message, i.quantity_requested, i.status, i.seller_contact_shared, i.seller_whatsapp, i.buyer_whatsapp, i.agreed_price_paise,
            l.price_negotiable, i.created_at, i.responded_at,
            case when i.buyer_id = ${viewerId} and (i.buyer_seen_at is null or i.buyer_seen_at < i.responded_at) then null else coalesce(i.buyer_seen_at, i.created_at) end as buyer_seen_at,
-           e.name as event_name, e.starts_at as event_starts_at, t.name as ticket_type_name, l.format,
+           e.name as event_name, e.category as event_category, e.photo as event_photo, e.starts_at as event_starts_at,
+           (select version from restix.event_covers ec where ec.event_id = e.id) as event_cover_version, t.name as ticket_type_name, l.format,
            l.asking_price_paise, l.bulk_min_quantity, l.bulk_price_paise, l.quantity as listing_quantity,
            case when l.status = 'active' and (l.expires_at <= now() or coalesce(e.ends_at, e.starts_at) <= now()) then 'expired'
                 when l.status = 'active' and e.status = 'cancelled' then 'unavailable'
@@ -204,6 +211,7 @@ export async function respondToInquiry(
     if (result.ok && input.decision === "accept") {
       await track("inquiry_accepted", { userId: viewerId, listingId: result.listingId ?? null });
     }
+    if (result.ok) await alertReply(input.inquiryId, input.decision === "accept");
     return result.ok ? { ok: true } : result;
   } catch (err) {
     console.error("respond failed", err instanceof Error ? err.message : err);
@@ -329,4 +337,12 @@ export async function markRepliesSeen(viewerId: string): Promise<void> {
   } catch (err) {
     console.error("mark seen failed", err instanceof Error ? err.message : err);
   }
+}
+
+/** Handovers both sides confirmed, for people who asked the viewer for a ticket (restix.buyer_stats). */
+export async function buyerHandovers(viewerId: string, buyerIds: string[]): Promise<Map<string, number>> {
+  if (buyerIds.length === 0) return new Map();
+  const rows = await asUser(viewerId, (tx) => tx<{ buyerId: string; handovers: number }[]>`
+    select buyer_id, handovers from restix.buyer_stats(${[...new Set(buyerIds)]}::uuid[])`);
+  return new Map(rows.map((r) => [r.buyerId, r.handovers]));
 }

@@ -1,6 +1,6 @@
 import "server-only";
 import { cleanText, containsContactDetails } from "@/lib/validation";
-import { emailDomain, isAllowedEmail } from "@/lib/email-domain";
+import { emailDomain, isAllowedDomain, isAllowedEmail } from "@/lib/email-domain";
 import { asSystem } from "../db";
 import { env } from "../env";
 import { track } from "../analytics";
@@ -38,9 +38,17 @@ export async function completeSignIn(identity: ProviderIdentity): Promise<SignIn
   const email = identity.email.trim().toLowerCase();
 
   const result = await asSystem(async (tx) => {
-    // A tester's domain belongs to no college; they join the default one.
-    const [college] = allowedDomains.includes(domain)
-      ? await tx<{ collegeId: string }[]>`select college_id from restix.college_email_domains where domain = ${domain}`
+    // The college is the one whose domain matches exactly, or whose domain family the address is
+    // under (smail.iitm.ac.in -> iitm.ac.in); the longest match wins, so a campus domain such as
+    // goa.bits-pilani.ac.in beats a wider one. A tester's domain belongs to no college; they join
+    // the default one.
+    const [college] = isAllowedDomain(domain, allowedDomains)
+      ? await tx<{ collegeId: string }[]>`
+          select college_id from restix.college_email_domains
+          where domain = ${domain}
+             or (include_subdomains and right(${domain}, length(domain) + 1) = '.' || domain)
+          order by length(domain) desc
+          limit 1`
       : await tx<{ collegeId: string }[]>`select id as college_id from restix.colleges where slug = ${DEFAULT_COLLEGE_SLUG ?? ""}`;
     if (!college) return { ok: false as const, reason: "college_not_configured" as const };
 

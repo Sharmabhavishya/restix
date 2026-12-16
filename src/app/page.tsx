@@ -3,7 +3,12 @@ import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, BadgeCheck, Flag, Lock } from "lucide-react";
 import { getViewer } from "@/server/auth/viewer";
-import { publicUpcomingEvents } from "@/server/events";
+import { publicColleges, publicUpcomingEvents } from "@/server/events";
+import { isAllowedDomain } from "@/lib/email-domain";
+import { CollegeWall } from "@/components/college-wall";
+import { CollegeFinder } from "@/components/college-finder";
+import { MomentHost } from "@/components/moment";
+import { Tape } from "@/components/tape";
 import { env } from "@/server/env";
 import { formatPaise } from "@/lib/money";
 import { formatDate, formatTime, TIME_ZONE } from "@/lib/format";
@@ -18,6 +23,7 @@ import { CLIPS, MOMENT_PHOTO } from "@/components/landing-photos";
 import { LoopVideo } from "@/components/loop-video";
 import { TicketCard, type TicketData } from "@/components/ticket-card";
 import { NumberRoll } from "@/components/ui/number-roll";
+import { VelocityTilt } from "@/components/velocity-tilt";
 import { MotionRoot } from "@/components/motion-root";
 import { FormatShowcase } from "@/components/format-showcase";
 import { HowItWorks } from "@/components/how-it-works";
@@ -27,6 +33,11 @@ const TAPE = ["spare ticket? sorted", "your number stays private", "₹0 fees. n
 
 // One size for every section heading below the hero.
 const H2 = "font-display text-[clamp(2.25rem,4.6vw,3.75rem)] leading-[0.95] font-extrabold tracking-[-0.035em] text-balance";
+
+const BIG = "cta-shine h-16! rounded-[16px]! px-7! text-[17px]! sm:px-9! sm:text-[19px]!";
+
+// The second tape: why people end up here. Runs the other way, in our colour.
+const MOODS = ["exam moved? sell it", "friend bailed? sell theirs", "last-minute plan? check here", "wristband on, phone away", "got two? keep one", "see it, then pay for it", "someone's looking for yours"];
 
 export const metadata: Metadata = {
   title: { absolute: "ResTix: spare ticket? sorted." },
@@ -107,23 +118,27 @@ const example = (e: (typeof EXAMPLES)[number], i: number): TicketData => ({
 
 export default async function Landing({ searchParams }: PageProps<"/">) {
   const sp = await searchParams;
-  const [viewer, data] = await Promise.all([
+  const { allowedDomains } = env();
+  const [viewer, data, colleges] = await Promise.all([
     getViewer().catch(() => null),
-    publicUpcomingEvents(env().DEFAULT_COLLEGE_SLUG).catch(() => null),
+    publicUpcomingEvents().catch(() => null),
+    publicColleges((d) => isAllowedDomain(d, allowedDomains)).catch(() => []),
   ]);
   const signedIn = viewer && (viewer.access === "ok" || viewer.access === "restricted");
   const events = data?.events ?? [];
   const totalTickets = data?.totalTickets ?? 0;
   const cta = signedIn ? (
-    <ButtonLink href="/tickets" size="lg" variant="dark">Open ResTix <ArrowRight className="size-4" aria-hidden /></ButtonLink>
+    <ButtonLink href="/tickets" size="lg" variant="dark" className={BIG}>Open ResTix <ArrowRight className="size-4" aria-hidden /></ButtonLink>
   ) : (
-    <ButtonLink href="/sign-in" size="lg" variant="dark">Sign in with your college email</ButtonLink>
+    <ButtonLink href="/sign-in" size="lg" variant="dark" className={BIG}>Sign in with your college email <ArrowRight className="size-5" aria-hidden /></ButtonLink>
   );
 
   return (
     <div className="overflow-x-clip">
       <TrackView name="landing_viewed" />
       <MotionRoot />
+      <VelocityTilt />
+      <MomentHost />
       <PublicHeader />
       <main id="main">
 
@@ -145,16 +160,12 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
           <p className="mt-7 max-w-[40ch] text-lg leading-relaxed text-ink-soft">
             Sell the ticket you can&apos;t use, no group-chat spam. Your number stays hidden till you say yes.
           </p>
-          {/* Phones: one full-width main button, then two equal ones under it, so nothing hangs off to one side. */}
+          {/* One big thing to do, one small one. */}
           <div className="hero-cta mt-8 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
             {cta}
-            <div className="grid grid-cols-2 gap-2.5 sm:flex sm:gap-3">
-              <Link href="#how" className="inline-flex h-12 items-center justify-center rounded-[var(--radius-control)] border border-control bg-surface px-4 text-[15px] font-medium transition-[border-color,transform] hover:border-control-hover active:scale-[0.98]">
+            <div className="grid gap-2.5 sm:flex sm:gap-3">
+              <Link href="#how" className="inline-flex h-14 items-center justify-center rounded-[16px] border border-control bg-surface px-6 text-[16px] sm:h-16 font-medium transition-[border-color,transform] hover:border-control-hover active:scale-[0.98]">
                 How it works
-              </Link>
-              {/* Signed out, this goes through sign-in first and lands on the request form. */}
-              <Link href="/events#suggest" className="inline-flex h-12 items-center justify-center rounded-[var(--radius-control)] border border-control bg-surface px-4 text-[15px] font-medium text-accent-strong transition-[border-color,transform] hover:border-control-hover active:scale-[0.98]">
-                Add an event
               </Link>
             </div>
           </div>
@@ -174,10 +185,10 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
                   <span aria-hidden className="live-dot size-2 rounded-full bg-positive" />
                   On the exchange right now
                 </h2>
-                <p className="text-right leading-none">
+                {totalTickets > 0 && <p className="text-right leading-none">
                   <span className="num block font-display text-[28px] font-extrabold tracking-[-0.03em]"><NumberRoll rollIn text={String(totalTickets)} /></span>
                   <span className="text-[11px] text-muted">{totalTickets === 1 ? "ticket" : "tickets"} live</span>
-                </p>
+                </p>}
               </div>
               {events.length === 0 ? (
                 <p className="mt-6 mb-2 text-sm text-muted">
@@ -204,14 +215,14 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
                             <span className="line-clamp-2 text-[14px] leading-snug font-semibold">{e.name}</span>
                             <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-[var(--band-ink)]">
                               {e.isFixture && <span className="flex-none rounded-full bg-notice-soft px-1.5 text-[10.5px] font-medium text-notice-ink">sample</span>}
-                              <span className="truncate"><span className="sr-only">{formatDate(e.startsAt)}, </span>{formatTime(e.startsAt)}{e.venue ? ` · ${e.venue}` : ""}</span>
+                              <span className="truncate"><span className="sr-only">{formatDate(e.startsAt)}, </span>{formatTime(e.startsAt)} · {e.collegeShortName}{e.venue ? ` · ${e.venue}` : ""}</span>
                             </span>
                           </span>
                           <span className="relative flex w-[5.6rem] flex-none flex-col items-end justify-center bg-[var(--band-strong)] px-3 py-2 text-right before:absolute before:top-2 before:bottom-2 before:left-0 before:border-l-2 before:border-dotted before:border-[color-mix(in_oklab,var(--band-ink)_35%,transparent)]">
                             {e.availableTickets > 0 ? (
                               <>
                                 <span className="text-[10.5px] text-[var(--band-ink)]">from</span>
-                                <span className="num text-[16px] leading-tight font-bold whitespace-nowrap"><NumberRoll rollIn text={formatPaise(e.lowestPricePaise!)} /></span>
+                                <span className="num text-[16px] leading-tight font-bold whitespace-nowrap"><NumberRoll text={formatPaise(e.lowestPricePaise!)} /></span>
                                 <span className="text-[10.5px] text-[var(--band-ink)]">{e.availableTickets} up</span>
                               </>
                             ) : (
@@ -230,32 +241,36 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
         </div>
       </section>
 
-      {/* Tape strip: the house rules as a band of sticker tape, always running. */}
-      <div aria-hidden className="-mx-4 -rotate-2 bg-primary py-4 text-on-primary sm:py-5">
-        <div className="tape-track flex w-max bg-primary">
-          {[0, 1].map((copy) => (
-            <div key={copy} className="flex items-center">
-              {TAPE.map((t) => (
-                <span key={t} className="flex items-center font-display text-[clamp(1.25rem,2.6vw,2rem)] font-bold tracking-[-0.02em] whitespace-nowrap">
-                  <span className="px-6 sm:px-8">{t}</span>
-                  <span className="size-3 rounded-full border-[3px] border-accent" />
-                </span>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
+      {/* The house rules as a band of tape, leaning up like a slash, always running. */}
+      <Tape lines={TAPE} lean="up" className="-mb-[2.4vw]" />
 
       {/* How it works first: the clearest argument is watching it happen. */}
-      <section id="how" aria-labelledby="how-heading" className="bg-[#0e0e10] py-16 text-white md:py-28">
+      <section id="how" aria-labelledby="how-heading" className="scroll-mt-4 bg-[#0e0e10] pt-16 pb-20 text-white md:pt-28 md:pb-28">
         <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
           <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
             <h2 id="how-heading" data-reveal className={H2}>how it works</h2>
-            <p data-reveal style={{ "--i": 1 } as React.CSSProperties} className="max-w-[34ch] text-[17px] text-white/70">Four moves, about a minute. No middleman, no fees.</p>
+            <p data-reveal style={{ "--i": 1 } as React.CSSProperties} className="text-[17px] text-white/70">Four moves, about a minute. No middleman, no fees.</p>
           </div>
           <HowItWorks />
         </div>
       </section>
+
+      {/* The second tape closes the dark section and leads into the colleges. */}
+      <Tape lines={MOODS} lean="down" tone="accent" className="-mt-[2.8vw] mb-[0.5vw]" />
+
+      {/* Where it works: the line on the left, the colleges drifting past on the right. */}
+      {colleges.length > 1 && (
+        <section aria-labelledby="colleges-heading" className="mx-auto grid max-w-[1200px] grid-cols-[minmax(0,1fr)] gap-10 px-4 pt-12 pb-16 sm:px-6 md:pt-16 md:pb-24 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-16">
+          <div>
+            <h2 id="colleges-heading" data-reveal className={H2}>{colleges.length} colleges. is yours in?</h2>
+            <p data-reveal style={{ "--i": 1 } as React.CSSProperties} className="mt-5 max-w-[40ch] text-lg leading-relaxed text-ink-soft">
+              Sign in with your college email and you see your own campus&apos;s events, plus the fests that open up to other colleges.
+            </p>
+            <div className="mt-7"><CollegeFinder mode="quick" colleges={colleges.map((c) => ({ slug: c.slug, name: c.name, shortName: c.shortName, domains: c.domains.map((d) => d.domain) }))} /></div>
+          </div>
+          <CollegeWall colleges={colleges} />
+        </section>
+      )}
 
       {/* Every kind of ticket carries its own mark. */}
       <section aria-labelledby="kinds-heading" className="relative overflow-hidden bg-accent-soft py-16 md:py-28">
@@ -282,7 +297,7 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
       {/* Safe by default: four promises as one quiet list, icon beside each title. */}
       <section aria-labelledby="safe-heading" className="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 md:py-28">
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-          <h2 id="safe-heading" data-reveal className={H2}>no randoms. no screenshots.</h2>
+          <h2 id="safe-heading" data-reveal className={H2}>no randoms. no leaked numbers.</h2>
           <p data-reveal style={{ "--i": 1 } as React.CSSProperties} className="max-w-[34ch] text-[17px] text-ink-soft">What keeps it safe, without you having to think about it.</p>
         </div>
         <ul className="mt-10 grid gap-x-8 gap-y-6 sm:grid-cols-2 md:mt-12 lg:grid-cols-4">
@@ -310,7 +325,7 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
           alt={MOMENT_PHOTO.alt}
           placeholder="blur"
           sizes="100vw"
-          className="absolute inset-0 -z-10 hidden size-full object-cover md:block"
+          className="photo-settle absolute inset-0 -z-10 hidden size-full object-cover md:block"
           style={{ objectPosition: MOMENT_PHOTO.focus }}
         />
         <Image
@@ -318,7 +333,7 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
           alt=""
           placeholder="blur"
           sizes="100vw"
-          className="absolute inset-0 -z-10 size-full object-cover md:hidden"
+          className="photo-settle absolute inset-0 -z-10 size-full object-cover md:hidden"
           style={{ objectPosition: MOMENT_PHOTO.focus }}
         />
         <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-black/80 via-black/35 to-black/5" />
@@ -330,8 +345,8 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
             Plans change, exams move, friends bail. Their spare is your whole night.
           </p>
           <div data-reveal style={{ "--i": 2 } as React.CSSProperties} className="mt-7">
-            <ButtonLink href={signedIn ? "/tickets" : "/sign-in"} size="lg" variant="buy">
-              Find tickets <ArrowRight className="size-4" aria-hidden />
+            <ButtonLink href={signedIn ? "/tickets" : "/sign-in"} size="lg" variant="dark" className={BIG}>
+              Find tickets <ArrowRight className="size-5" aria-hidden />
             </ButtonLink>
           </div>
         </div>
@@ -344,7 +359,7 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
         </div>
         <div className="border-b border-border">
           {FAQ.map((f, i) => (
-            <details key={f.q} open={i === 0} data-reveal style={{ "--i": i } as React.CSSProperties} className="faq-item group border-t border-border">
+            <details key={f.q} open={i === 0} data-reveal className="faq-item group border-t border-border">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-5 [&::-webkit-details-marker]:hidden">
                 <span className="font-display text-[clamp(1.15rem,2.2vw,1.5rem)] leading-tight font-extrabold tracking-[-0.025em] text-ink">{f.q}</span>
                 <span aria-hidden className="faq-plus grid size-10 flex-none place-items-center rounded-full border border-border text-xl leading-none text-ink group-hover:bg-raised">
@@ -363,7 +378,7 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
           <span aria-hidden className="absolute -top-16 -right-10 size-56 rounded-full border-[18px] border-white/10" />
           <span aria-hidden className="absolute -bottom-20 -left-12 size-64 rounded-full border-[18px] border-white/10" />
           <h2 id="closing-heading" className="relative mx-auto max-w-[12ch] font-display text-[clamp(2.5rem,6vw,5rem)] leading-[0.92] font-extrabold tracking-[-0.04em]">
-            your night. your tickets.
+            your night.<br />your tickets.
           </h2>
           {totalTickets > 0 && (
             <p className="relative mt-4 text-[17px] text-white">

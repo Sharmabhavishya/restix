@@ -1,17 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
-import { initialState } from "@/lib/action-state";
+import { useFormAction } from "@/lib/use-form-action";
 import { appeal, deleteMyAccount } from "./actions";
 import { Field, Input, Textarea, describedBy } from "@/components/ui/field";
 import { Notice } from "@/components/ui/bits";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { HoldButton } from "@/components/ui/hold-button";
 
 export function AppealForm() {
-  const [state, action] = useActionState(appeal, initialState);
+  const { state, form } = useFormAction(appeal);
   if (state.ok) return <Notice tone="success">{state.message}</Notice>;
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       {state.error && <Notice tone="error">{state.error}</Notice>}
       <Field label="What should a moderator know?" htmlFor="appeal-message" error={state.fieldErrors?.message} hint="Be specific. A different moderator reviews appeals where possible.">
         <Textarea id="appeal-message" name="message" rows={4} maxLength={2000} defaultValue={state.values?.message ?? ""} {...describedBy("appeal-message", state.fieldErrors?.message, true)} />
@@ -24,15 +24,16 @@ export function AppealForm() {
 }
 
 export function DeleteForm() {
-  const [state, action] = useActionState(deleteMyAccount, initialState);
+  const { state, form } = useFormAction(deleteMyAccount);
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} className="flex flex-col gap-4">
       {state.error && <Notice tone="error">{state.error}</Notice>}
       <Field label='Type "delete my account" to confirm' htmlFor="confirm" error={state.fieldErrors?.confirm}>
         <Input id="confirm" name="confirm" autoComplete="off" {...describedBy("confirm", state.fieldErrors?.confirm)} />
       </Field>
       <div>
-        <SubmitButton variant="danger" pendingLabel="Deleting…">Delete my account</SubmitButton>
+        <HoldButton pendingLabel="Deleting…">Delete my account</HoldButton>
+        <p className="mt-2 text-[13px] text-muted">Press and hold. It can&apos;t be undone.</p>
       </div>
     </form>
   );

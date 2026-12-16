@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CONTACT_EMAIL } from "@/lib/contact";
 import { TicketDot } from "./logo";
 
 const LETTERS = ["r", "e", "s", "t"];
@@ -22,6 +23,7 @@ export function SiteFooter({ year }: { year: number }) {
             <Link href="/safety" className="tap hover:text-white">Safety</Link>
             <Link href="/privacy" className="tap hover:text-white">Privacy</Link>
             <Link href="/terms" className="tap hover:text-white">Terms</Link>
+            <a href={`mailto:${CONTACT_EMAIL}`} className="tap hover:text-white">Email us</a>
             <Link href="/sign-in" className="tap hover:text-white">Sign in</Link>
           </nav>
         </div>

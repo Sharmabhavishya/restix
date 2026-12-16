@@ -1,10 +1,13 @@
 import "server-only";
+import { REPORT_REASONS } from "@/lib/report-reasons";
+import { deskMail } from "@/mail/mails";
 import type { ListingStatus } from "@/lib/listing-rules";
 import type { ReportReason } from "@/lib/validation";
 import { asUser, pgCode, PG, type Tx } from "./db";
 import { track } from "./analytics";
 import { allow } from "./rate-limit";
 import { getListing } from "./listings";
+import { alertAdmin } from "./alerts";
 
 type Result = { ok: true; message?: string; id?: string } | { ok: false; error: string };
 
@@ -46,6 +49,7 @@ export async function submitReport(
         returning id`;
     });
     if (!row) return { ok: false, error: "That account can't be reported." };
+    await alertAdmin("report", row.id, deskMail({ subject: `Report: ${REPORT_REASONS[input.reason]}`, tag: "new report", title: "someone needs you.", facts: [REPORT_REASONS[input.reason], input.listingId ? "About a listing" : "About a person"], line: "The details are only in ResTix, so nothing private sits in an inbox.", button: "Review it", href: `/admin/reports/${row.id}` }));
     await track("report_submitted", { userId: viewerId, listingId: input.listingId ?? null, props: { reason: input.reason } });
     return { ok: true, id: row.id, message: "Thanks. A moderator will review this. Reports are private: the seller isn't told who reported them." };
   } catch (err) {
@@ -374,9 +378,10 @@ export async function submitAppeal(viewerId: string, input: { message: string; l
       select (p.status <> 'active') or exists (select 1 from restix.ticket_listings l where l.seller_id = p.id and l.status in ('removed', 'rejected')) as can_appeal
       from restix.profiles p where p.id = ${viewerId}`);
     if (!canAppeal) return { ok: false, error: "There's nothing to appeal right now. If a moderator restricts your account or takes a listing down, you can appeal here." };
-    await asUser(viewerId, (tx) => tx`
+    const [row] = await asUser(viewerId, (tx) => tx<{ id: string }[]>`
       insert into restix.appeals (user_id, moderation_action_id, listing_id, message)
-      values (${viewerId}, restix.my_latest_moderation_action(), ${input.listingId ?? null}, ${input.message})`);
+      values (${viewerId}, restix.my_latest_moderation_action(), ${input.listingId ?? null}, ${input.message}) returning id`);
+    await alertAdmin("appeal", row.id, deskMail({ subject: "New appeal on ResTix", tag: "new appeal", title: "they say we got it wrong.", facts: ["Someone is appealing a decision", "A different moderator should look"], line: "Read their side, then keep the decision or reverse it.", button: "Read it", href: "/admin/appeals" }));
     return { ok: true, message: "Appeal sent. A different moderator will look at it where possible." };
   } catch (err) {
     if (pgCode(err) === PG.uniqueViolation) return { ok: false, error: "You already have an open appeal." };
@@ -441,7 +446,7 @@ export async function findUsers(modId: string, q: string) {
     from restix.profiles p
     left join restix.profile_private pp on pp.user_id = p.id
     left join restix.admin_roles r on r.user_id = p.id
-    where p.college_id = restix.my_college_id() and ${q ? tx`(p.display_name ilike ${pattern} or pp.email ilike ${pattern})` : tx`(p.status <> 'active' or exists (select 1 from restix.reports x where x.reported_user_id = p.id))`}
+    where (p.college_id = (select restix.my_college_id()) or (select restix.is_platform())) and ${q ? tx`(p.display_name ilike ${pattern} or pp.email ilike ${pattern})` : tx`(p.status <> 'active' or exists (select 1 from restix.reports x where x.reported_user_id = p.id))`}
     order by p.created_at desc limit 50`);
 }
 

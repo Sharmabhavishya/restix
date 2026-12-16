@@ -1,3 +1,5 @@
+import { Handoff } from "@/components/handoff";
+
 /**
  * Shown the instant someone moves between pages, while the server prepares the next one. It also
  * lets Next prefetch every page up to this point, so navigation feels immediate. Shaped like the
@@ -6,7 +8,7 @@
  */
 export default function Loading() {
   return (
-    <div aria-busy="true" aria-live="polite" className="mx-auto w-full max-w-[860px]">
+    <Handoff skeleton><div aria-busy="true" aria-live="polite" className="w-full">
       <span className="sr-only">Loading…</span>
       <div className="mb-8 flex items-end justify-between gap-6">
         <div className="flex flex-col gap-3">
@@ -19,9 +21,9 @@ export default function Loading() {
       <div className="mb-8 flex gap-2 overflow-hidden">
         {[24, 20, 28, 22].map((w, i) => <span key={i} className="skeleton h-11 flex-none rounded-full sm:h-9" style={{ width: `${w * 4}px` }} />)}
       </div>
-      <div className="grid gap-5 md:grid-cols-2">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} aria-hidden className="skeleton relative h-[210px] rounded-[20px]" style={{ animationDelay: `${i * 120}ms` }}>
+      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <div key={i} aria-hidden className="skeleton relative h-[300px] rounded-[20px]" style={{ animationDelay: `${i * 120}ms` }}>
             {/* Date block and title lines, then the tear line above the stub. */}
             <span className="absolute top-5 left-5 size-14 rounded-[12px] bg-surface/60" />
             <span className="absolute top-6 right-6 left-24 h-4 rounded-full bg-surface/60" />
@@ -31,6 +33,6 @@ export default function Loading() {
           </div>
         ))}
       </div>
-    </div>
+    </div></Handoff>
   );
 }

@@ -1,21 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowDownWideNarrow, ChevronDown, Flame, Heart, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowUpDown, ChevronDown, Flame, Heart, SlidersHorizontal } from "lucide-react";
 import { closestName } from "@/lib/did-you-mean";
 import { requireBrowser } from "@/server/auth/viewer";
-import { formatCounts, PAGE_SIZE, SORTS, searchListings, displayStatus } from "@/server/listings";
-import { eventOptions } from "@/server/events";
+import { browseListings, SORTS, STACKS_PER_PAGE } from "@/server/listings";
 import { activeFilterCount, parseFilters, withParams, type RawParams } from "@/lib/search-params";
 import { FORMAT_LABEL, FORMATS } from "@/lib/listing-rules";
 import { paiseToInput } from "@/lib/money";
 import { firstName, toLocalInput } from "@/lib/format";
 import { EVENT_CATEGORIES } from "@/server/event-admin";
-import { TicketCard } from "@/components/ticket-card";
 import { EmptyState, PageTitle } from "@/components/ui/bits";
 import { ButtonLink, buttonClass } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select } from "@/components/ui/field";
 import { TrackView } from "@/components/track";
-import { SaveButton } from "@/components/save-button";
+import { DayFilter } from "@/components/day-filter";
+import { StackGrid } from "@/components/stack-grid";
+import { toPileTicket } from "@/server/pile";
+import { Handoff } from "@/components/handoff";
+import { Menu } from "@/components/ui/menu";
+import { SearchExpand } from "@/components/ui/search-expand";
 
 export const metadata: Metadata = { title: "Find tickets" };
 
@@ -27,25 +30,22 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
   const sp = (await searchParams) as RawParams;
   const viewer = await requireBrowser(`/tickets${withParams(sp, {})}`);
   const f = parseFilters(sp);
-  const [result, counts, events] = await Promise.all([
-    searchListings(viewer.id, f),
-    formatCounts(viewer.id, f),
-    eventOptions(viewer.id),
-  ]);
+  // One transaction for the page (it used to be three).
+  // Tickets for one event share a tile, so the page shows events, not the same event six times.
+  const { counts, options: events, ...result } = await browseListings(viewer.id, f);
   const totalAll = Object.values(counts).reduce((a, b) => a + b, 0);
   const filters = activeFilterCount(f);
   // Filters that live in the folded panel, so it opens when one is in use.
-  // "Cheapest first" has its own chip, so only the other sorts count here.
-  const deep = [f.event, f.category, f.minPaise, f.maxPaise, f.from, f.to, f.offers].filter((v) => v !== undefined).length + (f.sort !== "newest" && f.sort !== "price_asc" ? 1 : 0);
+  const deep = [f.event, f.category, f.minPaise, f.maxPaise, f.from, f.to, f.offers].filter((v) => v !== undefined).length;
   // Nothing found for typed words: offer the closest event name (typos like "sprng fest").
   const suggestion = result.total === 0 && f.q ? closestName(f.q, events.map((e) => e.name)) : null;
-  const firstShown = result.total === 0 ? 0 : (result.page - 1) * PAGE_SIZE + 1;
-  const lastShown = Math.min(result.page * PAGE_SIZE, result.total);
+  const firstShown = result.total === 0 ? 0 : (result.page - 1) * STACKS_PER_PAGE + 1;
+  const lastShown = Math.min(result.page * STACKS_PER_PAGE, result.events);
   const dateInput = (d?: Date, inclusive = false) => (d ? toLocalInput(inclusive ? new Date(d.getTime() - 86_400_000) : d).slice(0, 10) : "");
   const kinds = FORMATS.filter((x) => counts[x] || f.format === x);
 
   return (
-    <div className="mx-auto w-full max-w-[860px]">
+    <Handoff><div className="w-full">
       <PageTitle
         title="Find tickets"
         sub={
@@ -67,21 +67,11 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
       )}
 
       {/* Search first: it's what most people reach for. */}
-      <form method="get" action="/tickets" role="search" className="relative mb-4">
-        {Object.entries({ format: f.format, deals: f.deals && "1", saved: f.saved && "1", n: f.minQty && String(f.minQty), event: f.event, category: f.category, sort: f.sort !== "newest" ? f.sort : undefined }).map(([k, v]) =>
+      <SearchExpand action="/tickets" q={f.q} label="Search tickets" placeholder="Search events, tickets or venues" rest="wide" className="mb-4">
+        {Object.entries({ format: f.format, deals: f.deals && "1", saved: f.saved && "1", n: f.minQty && String(f.minQty), event: f.event, category: f.category, sort: f.sort !== "newest" ? f.sort : undefined, ...Object.fromEntries(["min", "max", "from", "to", "offers"].map((k) => [k, typeof sp[k] === "string" ? sp[k] : undefined])) }).map(([k, v]) =>
           v ? <input key={k} type="hidden" name={k} value={v} /> : null,
         )}
-        <label htmlFor="q" className="sr-only">Search tickets</label>
-        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted" />
-        <input
-          id="q"
-          name="q"
-          type="search"
-          defaultValue={f.q ?? ""}
-          placeholder="Search events, tickets or venues"
-          className="h-13 w-full rounded-full border border-border bg-surface pr-5 pl-12 text-[16px] shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-[border-color,box-shadow] placeholder:text-placeholder hover:border-control-hover focus:border-accent focus:ring-4 focus:ring-accent-track focus:outline-none"
-        />
-      </form>
+      </SearchExpand>
 
       {/* One row of quick filters; it scrolls sideways on phones instead of wrapping. */}
       <nav aria-label="Quick filters" className="-mx-4 flex gap-2 overflow-x-auto px-4 pt-1 pb-3 sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
@@ -90,9 +80,6 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
         </Chip>
         <Chip href={`/tickets${withParams(sp, { saved: f.saved ? undefined : "1", page: undefined })}`} on={Boolean(f.saved)}>
           <Heart className={`size-3.5 ${f.saved ? "fill-current" : ""}`} aria-hidden /> Saved
-        </Chip>
-        <Chip href={`/tickets${withParams(sp, { sort: f.sort === "price_asc" ? undefined : "price_asc", page: undefined })}`} on={f.sort === "price_asc"}>
-          <ArrowDownWideNarrow className="size-3.5" aria-hidden /> Cheapest first
         </Chip>
         {/* Going as a group: only listings with enough tickets for everyone. */}
         {[2, 3, 4].map((n) => (
@@ -132,18 +119,21 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
       </details>
 
       <section aria-labelledby="results-heading">
-        <div className="mb-5 flex items-baseline justify-between gap-4">
+        <div className="mb-5 flex items-center justify-between gap-4">
           <h2 id="results-heading" className="text-[15px] text-muted">
-            {result.total === 0 ? "No matches" : <><span className="font-semibold text-ink">{result.total.toLocaleString("en-IN")}</span> {result.total === 1 ? "listing" : "listings"}{result.pages > 1 ? ` · showing ${firstShown}–${lastShown}` : ""}</>}
+            {result.total === 0 ? "No matches" : <><span className="font-semibold text-ink">{result.total.toLocaleString("en-IN")}</span> {result.total === 1 ? "listing" : "listings"} for <span className="font-semibold text-ink">{result.events.toLocaleString("en-IN")}</span> {result.events === 1 ? "event" : "events"}{result.pages > 1 ? ` · showing ${firstShown}–${lastShown}` : ""}</>}
           </h2>
+          <span className="flex flex-none items-center gap-4">
           {filters > 0 && (
             <Link href="/tickets" className="text-sm text-muted underline hover:text-ink">
               Clear all
             </Link>
           )}
+            {result.total > 0 && <Menu label="Sort" icon={<ArrowUpDown className="size-3.5" aria-hidden />} items={Object.entries(SORTS).map(([key, label]) => ({ label, on: f.sort === key, href: `/tickets${withParams(sp, { sort: key === "newest" ? undefined : key, page: undefined })}` }))} />}
+          </span>
         </div>
 
-        {result.items.length === 0 ? (
+        {result.stacks.length === 0 ? (
           f.saved && filters === 1 ? (
             <EmptyState title="nothing saved yet" action={<ButtonLink href="/tickets" variant="secondary">Browse tickets</ButtonLink>}>
               Tap the heart on any listing to keep it here. Only you can see what you save.
@@ -167,18 +157,14 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
             </EmptyState>
           )
         ) : (
-          <ul className="rise-list grid gap-5 md:grid-cols-2">
-            {result.items.map((l) => (
-              <li key={l.id}>
-                <TicketCard
-                  listing={l}
-                  status={displayStatus(l)}
-                  href={`/listings/${l.id}`}
-                  save={l.sellerId === viewer.id ? undefined : <SaveButton listingId={l.id} saved={Boolean(l.saved)} />}
-                />
-              </li>
-            ))}
-          </ul>
+          <StackGrid
+            key={withParams(sp, {})}
+            searchKey={withParams(sp, {})}
+            piles={result.stacks.map((s) => ({
+              eventId: s.eventId, eventSlug: s.items[0].eventSlug, college: s.items[0].eventHostCollege ?? viewer.collegeShortName, venue: s.items[0].eventVenue ?? null,
+              total: s.total, tickets: s.tickets, fromPaise: s.fromPaise, items: s.items.map((l) => toPileTicket(l, viewer.id)),
+            }))}
+          />
         )}
 
         {result.pages > 1 && (
@@ -200,7 +186,7 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
           Only verified students, only events that allow resale. Green prices are under face value or the going rate.
         </p>
       </section>
-    </div>
+    </div></Handoff>
   );
 }
 
@@ -236,6 +222,7 @@ function FilterForm({
       {f.deals && <input type="hidden" name="deals" value="1" />}
       {f.saved && <input type="hidden" name="saved" value="1" />}
       {f.minQty && <input type="hidden" name="n" value={f.minQty} />}
+      {f.sort !== "newest" && <input type="hidden" name="sort" value={f.sort} />}
       <Field label="Event" htmlFor="f-event">
         <Select id="f-event" name="event" defaultValue={f.event ?? ""}>
           <option value="">All events</option>
@@ -257,18 +244,7 @@ function FilterForm({
         <Input aria-label="Minimum price in rupees" name="min" inputMode="numeric" placeholder="Min" defaultValue={f.minPaise !== undefined ? paiseToInput(f.minPaise) : ""} />
         <Input aria-label="Maximum price in rupees" name="max" inputMode="numeric" placeholder="Max" defaultValue={f.maxPaise !== undefined ? paiseToInput(f.maxPaise) : ""} />
       </fieldset>
-      <fieldset className="grid grid-cols-2 gap-3">
-        <legend className="mb-2 text-sm font-medium">Event date</legend>
-        <Input aria-label="From date" name="from" type="date" defaultValue={dateInput(f.from)} />
-        <Input aria-label="To date" name="to" type="date" defaultValue={dateInput(f.to, true)} />
-      </fieldset>
-      <Field label="Sort by" htmlFor="f-sort">
-        <Select id="f-sort" name="sort" defaultValue={f.sort}>
-          {Object.entries(SORTS).map(([v, l]) => (
-            <option key={v} value={v}>{l}</option>
-          ))}
-        </Select>
-      </Field>
+      <DayFilter from={dateInput(f.from)} to={dateInput(f.to, true)} today={toLocalInput(new Date()).slice(0, 10)} />
       <div className="flex items-end pb-2">
         <Checkbox id="f-offers" name="offers" value="1" defaultChecked={f.offers} label="Open to offers" hint="Sellers happy to bargain." />
       </div>

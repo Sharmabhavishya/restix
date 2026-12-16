@@ -1,15 +1,13 @@
 import type { Metadata } from "next";
+import { Handoff } from "@/components/handoff";
 import { requireBrowser } from "@/server/auth/viewer";
-import { listUpcomingEvents } from "@/server/events";
+import { listUpcomingEvents, otherColleges } from "@/server/events";
 import { mySuggestions } from "@/server/event-admin";
 import { SuggestForm } from "./suggest-form";
+import { EventBoard } from "./event-board";
 import Link from "next/link";
 import { EmptyState, Notice, PageTitle, Panel, Pill } from "@/components/ui/bits";
-import { EventPoster } from "@/components/event-poster";
-import { MotionRoot } from "@/components/motion-root";
-import { ButtonLink, buttonClass } from "@/components/ui/button";
-import { Input } from "@/components/ui/field";
-import { matchesSearch } from "@/lib/event-search";
+import { ButtonLink } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Events" };
 
@@ -18,19 +16,22 @@ export default async function EventsPage({ searchParams }: PageProps<"/events">)
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 80) : "";
   const viewer = await requireBrowser("/events");
-  const [all, suggestions] = await Promise.all([listUpcomingEvents(viewer.id), mySuggestions(viewer.id)]);
+  const [all, suggestions, colleges] = await Promise.all([listUpcomingEvents(viewer.id), mySuggestions(viewer.id), otherColleges(viewer.id)]);
   // Cancelled events sink to the end (still dated in order), so the list opens on something alive.
-  const events = all.filter((e) => matchesSearch(e, q)).sort((a, b) => Number(a.status === "cancelled") - Number(b.status === "cancelled"));
+  const events = [...all].sort((a, b) => Number(a.status === "cancelled") - Number(b.status === "cancelled"));
   // Events you said you wanted tickets for that now have some: the alert, in the app.
   const nowUp = all.filter((e) => e.iWant && e.availableTickets > 0);
 
   return (
-    <>
-      <MotionRoot />
+    <Handoff><div>
       <PageTitle
         title="Events"
-        sub="what's coming up, and what's already listed."
-        actions={viewer.role ? <ButtonLink href="/admin/events/new" variant="dark">Add event</ButtonLink> : <ButtonLink href="#suggest" variant="secondary">Add an event</ButtonLink>}
+        sub={`${all.length} ${all.length === 1 ? "night" : "nights"} coming up. Tap one to see its tickets.`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {viewer.role ? <ButtonLink href="/admin/events/new" variant="dark">Add event</ButtonLink> : <ButtonLink href="#suggest" variant="secondary">Add an event</ButtonLink>}
+          </div>
+        }
       />
       {nowUp.length > 0 && !q && (
         <Notice tone="success" title="Tickets are up for events you wanted" className="mb-5">
@@ -42,53 +43,46 @@ export default async function EventsPage({ searchParams }: PageProps<"/events">)
           ))}
         </Notice>
       )}
-      {(all.length >= 6 || q) && (
-        <form method="get" role="search" className="mb-5 flex max-w-xl gap-2">
-          <Input name="q" type="search" defaultValue={q} placeholder="Search events or venues" aria-label="Search events" />
-          <button className={buttonClass("dark")}>Search</button>
-        </form>
-      )}
-      {events.length === 0 ? (
-        q ? <EmptyState title="no events match">Nothing matches “{q}”. Missing one? Add it below.</EmptyState>
-        : <EmptyState title="no upcoming events yet">Moderators add events as they&apos;re announced. Check back soon.</EmptyState>
+      {all.length === 0 ? (
+        <EmptyState title="no upcoming events yet">Moderators add events as they&apos;re announced. Check back soon.</EmptyState>
       ) : (
-        <ul className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:grid-cols-2">
-          {events.map((e, i) => (
-            <li key={e.id} data-reveal style={{ "--i": i % 4 } as React.CSSProperties}>
-              <EventPoster event={e} href={`/events/${e.slug}`} />
-            </li>
-          ))}
-        </ul>
+        <EventBoard
+          start={q}
+          events={events.map((e) => ({
+            id: e.id, slug: e.slug, name: e.name, category: e.category, college: e.hostCollege ?? viewer.collegeShortName, venue: e.venue, startsAt: e.startsAt, status: e.status, isFixture: e.isFixture,
+            tickets: e.availableTickets, listings: e.availableListings, fromPaise: e.lowestPricePaise, photo: e.photo ?? null, cover: e.coverVersion, wants: e.wantCount ?? 0, iWant: Boolean(e.iWant),
+          }))}
+        />
       )}
-      <section id="suggest" aria-labelledby="suggest-heading" className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div>
-          <h2 id="suggest-heading" className="font-display text-2xl font-bold tracking-[-0.02em]">event missing?</h2>
-          <p className="mt-1 max-w-md text-[15px] text-muted">
-            Add it. An admin checks it&apos;s real, then it shows up here for everyone.
-          </p>
-          {suggestions.length > 0 && (
-            <ul className="mt-5 flex flex-col gap-2 text-sm">
-              {suggestions.map((s) => (
-                <li key={s.id} className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{s.name}</span>
-                  <Pill tone={s.status === "added" ? "positive" : s.status === "declined" ? "neutral" : "warning"}>
-                    {s.status === "open" ? "Waiting for approval" : s.status === "added" ? "Approved" : "Declined"}
-                  </Pill>
-                  {s.moderatorNote && <span className="text-muted">{s.moderatorNote}</span>}
-                </li>
-              ))}
-            </ul>
-          )}
+      <section id="suggest" aria-labelledby="suggest-heading" className="mt-14 scroll-mt-16">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
+          <div>
+            <h2 id="suggest-heading" className="font-display text-[clamp(2rem,5vw,3rem)] leading-[0.95] font-extrabold tracking-[-0.04em]">event missing?</h2>
+            <p className="mt-2 max-w-md text-[16px] text-muted">Add it in a minute. An admin checks it&apos;s real, then it goes up.</p>
+          </div>
         </div>
-        <Panel className="p-5">
+        {suggestions.length > 0 && (
+          <ul aria-label="Events you asked for" className="mb-5 flex flex-wrap gap-2">
+            {suggestions.map((s) => (
+              <li key={s.id} className="flex items-center gap-2.5 rounded-full border border-border bg-surface py-1.5 pr-1.5 pl-4 text-[14px]">
+                <span className="max-w-[14rem] truncate font-semibold" title={s.moderatorNote ?? undefined}>{s.name}</span>
+                <Pill tone={s.status === "added" ? "positive" : s.status === "declined" ? "neutral" : "warning"}>
+                  {s.status === "open" ? "Waiting" : s.status === "added" ? "It's up" : "Declined"}
+                </Pill>
+                {s.moderatorNote && s.status !== "added" && <span className="pr-2 text-muted">{s.moderatorNote}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        <Panel className="rounded-[26px]! p-4 sm:p-7">
           {viewer.role ? (
             <div className="flex flex-col items-start gap-3">
-              <p className="text-sm text-muted">You&apos;re an admin, so you can put events up straight away.</p>
+              <p className="text-[15px] text-muted">You&apos;re an admin, so you can put events up straight away.</p>
               <ButtonLink href="/admin/events/new" variant="dark">Add an event</ButtonLink>
             </div>
-          ) : viewer.access === "ok" ? <SuggestForm /> : <p className="text-sm text-muted">Your account can&apos;t add events right now.</p>}
+          ) : viewer.access === "ok" ? <SuggestForm ownCollege={viewer.collegeShortName} colleges={colleges} /> : <p className="text-sm text-muted">Your account can&apos;t add events right now.</p>}
         </Panel>
       </section>
-    </>
+    </div></Handoff>
   );
 }

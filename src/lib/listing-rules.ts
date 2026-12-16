@@ -48,28 +48,28 @@ export function isAvailable(listing: Pick<ListingFacts, "status" | "expiresAt">,
 
 export type PublishDecision =
   | { ok: true; status: "active" | "pending_review"; note?: string }
-  | { ok: false; reason: string };
+  | { ok: false; reason: string; field?: "expiresAt" | "originalPrice" | "askingPrice" };
 
 /** Decides whether a listing can go live, needs moderator review, or is blocked — and why. */
 export function publishDecision(listing: ListingFacts, event: EventFacts, now = new Date()): PublishDecision {
   if (event.status === "cancelled") return { ok: false, reason: "This event has been cancelled, so tickets can't be listed." };
   if (event.status === "completed" || eventCloseTime(event) <= now) return { ok: false, reason: "This event is over." };
-  if (listing.expiresAt <= now) return { ok: false, reason: "The listing's end date is already in the past." };
+  if (listing.expiresAt <= now) return { ok: false, reason: "The listing's end date is already in the past.", field: "expiresAt" };
   if (listing.expiresAt > eventCloseTime(event)) {
-    return { ok: false, reason: "A listing can't stay open after the event ends." };
+    return { ok: false, reason: "A listing can't stay open after the event ends.", field: "expiresAt" };
   }
   switch (event.transferPolicy) {
     case "prohibited":
       return { ok: false, reason: "The organisers don't allow tickets for this event to be resold or transferred." };
     case "face_value_only":
       if (listing.originalPricePaise === null) {
-        return { ok: false, reason: "This event only allows resale at face value. Add the original price you paid." };
+        return { ok: false, reason: "This event only allows resale at face value. Add the original price you paid.", field: "originalPrice" };
       }
       if (listing.askingPricePaise > listing.originalPricePaise) {
-        return { ok: false, reason: "This event only allows resale at or below face value. Lower your asking price." };
+        return { ok: false, reason: "This event only allows resale at or below face value. Lower your asking price.", field: "askingPrice" };
       }
       if (listing.faceValuePaise != null && listing.askingPricePaise > listing.faceValuePaise) {
-        return { ok: false, reason: "This event only allows resale at or below the ticket's face value. Lower your asking price." };
+        return { ok: false, reason: "This event only allows resale at or below the ticket's face value. Lower your asking price.", field: "askingPrice" };
       }
       // With no face value on record, the seller's own "original price" is the only cap, so a person checks it.
       if (listing.faceValuePaise == null) {

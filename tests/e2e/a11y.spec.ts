@@ -14,6 +14,50 @@ async function scan(page: Page, path: string) {
   expect(summary, `${path}\n${summary.join("\n")}`).toEqual([]);
 }
 
+/** The share of a page that is near white. Dark mode should have buttons and photos there, not slabs. */
+async function brightShare(page: Page): Promise<number> {
+  const shot = (await page.screenshot({ fullPage: true })).toString("base64");
+  return page.evaluate(async (b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const img = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const c = new OffscreenCanvas(96, Math.max(1, Math.round((img.height / img.width) * 96)));
+    const g = c.getContext("2d")!;
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if ((d[i] + d[i + 1] + d[i + 2]) / 3 > 205) n++;
+    return n / (d.length / 4);
+  }, shot);
+}
+
+test("dark mode has no white slabs", async ({ page, browser }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const path of ["/", "/sign-in", "/safety"]) {
+    await page.goto(path);
+    // The homepage's first tape is white on purpose (the owner's choice), so it gets a little more room.
+    expect(await brightShare(page), path).toBeLessThan(path === "/" ? 0.05 : 0.04);
+  }
+  const { page: student, context } = await asFixture(browser, "Asha K");
+  await student.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  for (const path of ["/tickets", "/events", "/sell", "/inquiries", "/account"]) {
+    await student.goto(path);
+    expect(await brightShare(student), path).toBeLessThan(0.04);
+  }
+  await context.close();
+});
+
+test("asking for a college keeps the whole name, not the first letters that missed", async ({ page }) => {
+  await page.goto("/sign-in");
+  await page.getByLabel("Search for your college").pressSequentially("Manipal Institute", { delay: 25 });
+  await expect(page.getByLabel("College name")).toHaveValue("Manipal Institute");
+  await page.getByLabel("College name").fill("Manipal Academy");
+  await page.getByLabel("Search for your college").pressSequentially("s");
+  await expect(page.getByLabel("College name")).toHaveValue("Manipal Academy");
+});
+
+test.describe("light mode", () => {
+test.use({ colorScheme: "light" });
+
 test("public pages", async ({ page }) => {
   for (const path of ["/", "/sign-in", "/safety", "/privacy", "/terms", "/nope-404"]) await scan(page, path);
 });
@@ -37,6 +81,7 @@ test("moderator pages", async ({ browser }) => {
   }
   await context.close();
 });
+});
 
 test.describe("dark mode", () => {
   test.use({ colorScheme: "dark" });
@@ -51,7 +96,7 @@ test.describe("dark mode", () => {
     const { page: buyer, context: buyerContext } = await asFixture(browser, "Rohan M");
     await buyer.emulateMedia({ colorScheme: "dark" });
     await buyer.goto("/tickets");
-    const href = await buyer.locator("a.tk-link").first().getAttribute("href");
+    const href = await buyer.locator('a[href^="/listings/"]').first().getAttribute("href");
     await scan(buyer, href!);
     await buyerContext.close();
   });

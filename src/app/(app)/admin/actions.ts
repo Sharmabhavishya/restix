@@ -2,9 +2,11 @@
 
 import { processCover, removeCover, setCover, type Cover } from "@/server/event-covers";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { decideCollegeRequest } from "@/server/college-requests";
+import { sendTestAlert } from "@/server/alerts";
 import { fieldErrors, formValues, type ActionState } from "@/lib/action-state";
 import { cleanText } from "@/lib/validation";
 import { getViewer, type Viewer } from "@/server/auth/viewer";
@@ -12,7 +14,8 @@ import {
   decideAppeal, moderateListing, moderateUser, setRole, updateReport,
   type ListingModAction, type UserModAction,
 } from "@/server/moderation";
-import { eventInput, saveEvent, linkSuggestion, slugTaken } from "@/server/event-admin";
+import { eventInput, hostColleges, saveEvent, linkSuggestion, slugTaken } from "@/server/event-admin";
+import { PUBLIC_EVENTS_TAG } from "@/server/events";
 import { createTestEvents, deleteEvent, removeTestEvents } from "@/server/admin";
 
 const uuid = z.uuid();
@@ -77,6 +80,26 @@ export async function moderate(_prev: ActionState, formData: FormData): Promise<
   return { ok: true, message: result.message ?? "Done. Logged in the audit trail." };
 }
 
+/** Marks a college request added or declined. Admins only. */
+export async function decideCollege(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const mod = await moderator();
+  if (mod?.role !== "admin") return { error: "Admins only." };
+  const id = String(formData.get("id") ?? "");
+  const status = formData.get("status");
+  if (!uuid.safeParse(id).success || (status !== "added" && status !== "declined")) return { error: "Invalid request." };
+  const result = await decideCollegeRequest(mod.id, id, status);
+  if (!result.ok) return { error: result.error };
+  revalidatePath("/admin", "layout");
+  return { ok: true };
+}
+
+/** Sends one alert email to the admin address, to check that email works. */
+export async function testAlert(): Promise<{ ok: boolean; error?: string }> {
+  const mod = await moderator();
+  if (mod?.role !== "admin") return { ok: false, error: "Admins only." };
+  return sendTestAlert();
+}
+
 /** Is this web address already used by another event? Asked while a moderator types it. */
 export async function checkSlugAction(slug: string, eventId: string | null): Promise<{ taken: boolean } | null> {
   const mod = await moderator();
@@ -100,6 +123,11 @@ export async function saveEventAction(_prev: ActionState, formData: FormData): P
     ticketFormat: formData.get("ticketFormat") ?? undefined,
     policySource: formData.get("policySource") ?? undefined,
     ticketTypes: formData.get("ticketTypes") ?? undefined,
+    photo: formData.get("photo") ?? undefined,
+    entryRule: formData.get("entryRule") ?? undefined,
+    entryNote: formData.get("entryNote") ?? undefined,
+    audience: formData.get("audience") ?? undefined,
+    audienceCollegeIds: formData.get("audience") === "selected" ? formData.getAll("audienceCollege").map(String) : [],
     reason: formData.get("reason") ?? "",
   });
   if (!parsed.success) return { error: "Fix the highlighted fields.", fieldErrors: fieldErrors(parsed.error), values: formValues(formData) };
@@ -113,7 +141,14 @@ export async function saveEventAction(_prev: ActionState, formData: FormData): P
     if (!processed.ok) return { error: processed.error, fieldErrors: { cover: processed.error }, values: formValues(formData) };
     cover = processed.cover;
   }
-  const result = await saveEvent(mod.id, mod.collegeId, parsed.data, eventId);
+  // A platform admin can run an event for any college; anyone else only for their own.
+  const asked = String(formData.get("hostId") ?? "");
+  const hostId = asked && asked !== mod.collegeId && (await hostColleges(mod.id)).some((c) => c.id === asked) ? asked : mod.collegeId;
+  // A new event in the past is a slip of the date wheel. Editing an old one stays possible.
+  if (!eventId && parsed.data.startsAt.getTime() < Date.now() - 12 * 3_600_000) {
+    return { error: "Fix the highlighted fields.", fieldErrors: { startsAt: "That's already happened. Pick an upcoming day." }, values: formValues(formData) };
+  }
+  const result = await saveEvent(mod.id, hostId, parsed.data, eventId);
   if (!result.ok) return { error: result.error, values: formValues(formData) };
   if (cover) {
     const saved = await setCover(mod.id, result.id, cover);
@@ -122,7 +157,8 @@ export async function saveEventAction(_prev: ActionState, formData: FormData): P
     await removeCover(mod.id, result.id);
   }
   const requestId = formData.get("requestId");
-  if (typeof requestId === "string" && uuid.safeParse(requestId).success) await linkSuggestion(mod.id, requestId, result.id);
+  if (typeof requestId === "string" && uuid.safeParse(requestId).success) await linkSuggestion(mod.id, requestId, result.id, formData.get("removeCover") !== "on");
+  updateTag(PUBLIC_EVENTS_TAG); // public landing and share pages show the change at once
   revalidatePath("/", "layout");
   redirect(`/admin/events?saved=${encodeURIComponent(parsed.data.name)}`);
 }
@@ -136,6 +172,7 @@ export async function deleteEventAction(_prev: ActionState, formData: FormData):
   if (!reason) return { ...NEED_REASON, values: formValues(formData) };
   const result = await deleteEvent(mod.id, { eventId, confirmName: String(formData.get("confirmName") ?? ""), reason });
   if (!result.ok) return { error: result.error, values: formValues(formData) };
+  updateTag(PUBLIC_EVENTS_TAG); // public landing and share pages show the change at once
   revalidatePath("/", "layout");
   redirect("/admin/events?deleted=1");
 }
@@ -147,6 +184,7 @@ export async function testEventsAction(_prev: ActionState, formData: FormData): 
   if (!["add", "remove"].includes(op)) return { error: "Unknown action." };
   const result = op === "add" ? await createTestEvents(mod.id) : await removeTestEvents(mod.id);
   if (!result.ok) return { error: result.error };
+  updateTag(PUBLIC_EVENTS_TAG); // public landing and share pages show the change at once
   revalidatePath("/", "layout");
   return { ok: true, message: result.message };
 }

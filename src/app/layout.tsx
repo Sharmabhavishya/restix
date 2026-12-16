@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, DM_Sans } from "next/font/google";
 import "./globals.css";
+import "./motion.css"; // after globals: it refines some of the same parts
 
 const dmSans = DM_Sans({
   variable: "--font-dm-sans",
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
   title: { default: "ResTix: the student ticket exchange", template: "%s · ResTix" },
   description:
-    "Spare a ticket or need one? ResTix lets verified students trade tickets for fests, gigs and events. Your number stays private until you accept a buyer.",
+    "Spare a ticket or need one? ResTix lets students with a college email trade tickets for fests, gigs and events. Your number stays private until you accept a buyer.",
   applicationName: "ResTix",
   // Private by default; public pages opt back in to indexing.
   robots: { index: false, follow: false },

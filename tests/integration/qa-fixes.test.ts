@@ -66,9 +66,10 @@ describe("outcomes", () => {
 describe("event requests, appeals and paging", () => {
   it("keeps phone numbers, links and handles out of an event request", async () => {
     const { suggestionInput } = await import("@/server/event-admin");
-    expect(suggestionInput.safeParse({ name: "Spring Fest", details: "Organised by the cultural committee" }).success).toBe(true);
+    const basics = { startsAt: "2099-01-01T19:00", venue: "Main ground", category: "fest" };
+    expect(suggestionInput.safeParse({ ...basics, name: "Spring Fest", details: "Organised by the cultural committee" }).success).toBe(true);
     for (const bad of [{ details: "call 9876543210 for tickets" }, { details: "insta @scammer" }, { venue: "https://evil.example/x" }, { name: "Fest dm me" }]) {
-      expect(suggestionInput.safeParse({ name: "Spring Fest", ...bad }).success, JSON.stringify(bad)).toBe(false);
+      expect(suggestionInput.safeParse({ ...basics, name: "Spring Fest", ...bad }).success, JSON.stringify(bad)).toBe(false);
     }
   });
 

@@ -19,8 +19,8 @@ export function Pill({ tone = "neutral", children, className = "" }: { tone?: To
   );
 }
 
-export function Panel({ children, className = "", as: As = "section" }: { children: ReactNode; className?: string; as?: "section" | "div" | "article" }) {
-  return <As className={`rounded-[var(--radius-card)] border border-border bg-surface ${className}`}>{children}</As>;
+export function Panel({ children, className = "", as: As = "section", id }: { children: ReactNode; className?: string; as?: "section" | "div" | "article"; id?: string }) {
+  return <As id={id} className={`rounded-[var(--radius-card)] border border-border bg-surface ${className}`}>{children}</As>;
 }
 
 export function PanelHeader({ title, action, sub }: { title: ReactNode; action?: ReactNode; sub?: ReactNode }) {

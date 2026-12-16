@@ -26,7 +26,7 @@ export default function PrivacyPage() {
     <ProsePage
       title="Privacy Policy"
       intro="We collect only what we need to run the exchange. We don't sell your data, and we don't use advertising or third-party tracking."
-      updated="28 October 2026"
+      updated="16 December 2026"
     >
       <Contents items={SECTIONS} />
 
@@ -72,9 +72,19 @@ export default function PrivacyPage() {
             <td>To connect buyers and sellers and record what they agree</td>
           </tr>
           <tr>
-            <td>Saved listings and the events you mark &quot;I want a ticket&quot;</td>
+            <td>Saved listings and the events you mark &quot;I want a ticket&quot;, with how many you want and your top price if you give them</td>
             <td>You</td>
-            <td>To keep your watchlist and to show sellers how many people are looking</td>
+            <td>To keep your watchlist and to show sellers totals: how many people are looking and what they would pay, never who</td>
+          </tr>
+          <tr>
+            <td>Whether you want email alerts, and a record of the alerts we sent (what kind and when, not the text)</td>
+            <td>You, with the switch on your account page or beside a request</td>
+            <td>To email you about requests, replies, offers and tickets you want. Off until you turn it on.</td>
+          </tr>
+          <tr>
+            <td>College requests: the college&apos;s name, its email ending and, if you give it, your email address</td>
+            <td>Anyone, on the sign-in or home page, without an account</td>
+            <td>To add the college and to tell you when it is added</td>
           </tr>
           <tr>
             <td>Event suggestions</td>
@@ -84,7 +94,7 @@ export default function PrivacyPage() {
           <tr>
             <td>Outcomes: whether a handover happened, didn&apos;t happen or was disputed</td>
             <td>You and the other person, after contact</td>
-            <td>For a seller&apos;s track record and for overall totals</td>
+            <td>For a person&apos;s track record and for overall totals. A buyer&apos;s number of completed handovers is shown to sellers they send a request to.</td>
           </tr>
           <tr>
             <td>Reports, appeals and moderation records</td>
@@ -112,7 +122,9 @@ export default function PrivacyPage() {
       <ul>
         <li>
           <strong>Other signed-in students at your college</strong> see your name on your listings, your live listings, when you
-          joined, how quickly you usually reply to requests, and how many handovers both sides confirmed as completed.
+          joined, how quickly you usually reply to requests, and how many handovers both sides confirmed as completed. If you list
+          a ticket for an event that is open to other colleges, students from those colleges who can see the listing also see
+          this, and your college&apos;s name. You can limit a listing to chosen colleges.
         </li>
         <li>
           <strong>A seller you send a request to</strong> sees your name, your message, the quantity you asked for and any offer you
@@ -161,6 +173,10 @@ export default function PrivacyPage() {
         </li>
         <li>with Google, when you choose to sign in with your Google account;</li>
         <li>
+          with the email provider that delivers our alerts (Google, through Gmail), if you turned alerts on: your address, and the
+          event, price and first name in the alert. Alerts never contain a phone number or the text of a message;
+        </li>
+        <li>
           when the law requires it, or when it is reasonably necessary to protect someone&apos;s safety or to stop fraud or abuse.
         </li>
       </ul>
@@ -194,6 +210,8 @@ export default function PrivacyPage() {
         <li>Account information, listings and requests: for as long as your account exists.</li>
         <li>Usage events: 18 months, then deleted automatically.</li>
         <li>Rate-limit counters: deleted automatically after two days.</li>
+        <li>The record of alerts sent: 60 days.</li>
+        <li>An email address left with a college request: deleted once the request is answered, or after 180 days.</li>
         <li>Backups: deleted information can remain in backups for up to about 30 days.</li>
         <li>
           Reports and the moderation audit log: kept after an account is deleted, with your account unlinked, so that past safety
