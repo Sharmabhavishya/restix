@@ -308,3 +308,5 @@ The owner liked the ideas of the motion pass but found the result tacky. What ch
 - See them without sending: `npm run mail:test -- preview some/folder`. Send one of each: `npm run mail:test -- <address>`.
 - `brand/restix-google-profile.png` is the account picture: the logo's ticket in white on raspberry, inside the circle
   Google cuts. The wordmark can't be read at inbox size, so it isn't used there.
+- The sign-in email (`signInMail`) goes out after each Google sign-in, to everyone: it is a safety notice, so it has no off
+  link and says why it came. At most one a minute and five a day per person.

@@ -162,7 +162,7 @@ export interface AuditEntry {
   metadata: Record<string, unknown>;
 }
 
-async function auditLog(tx: Tx, scope: { listingId?: string | null; userId?: string | null; reportId?: string | null; limit?: number }) {
+export async function auditLog(tx: Tx, scope: { listingId?: string | null; userId?: string | null; reportId?: string | null; limit?: number }) {
   const scoped = scope.listingId || scope.userId || scope.reportId;
   return tx<AuditEntry[]>`
     select m.id, m.action, m.reason, a.display_name as actor_name, m.created_at, m.listing_id, m.user_id, m.report_id,
@@ -213,6 +213,12 @@ function statusReason(reason: string): string {
   return reason.length > 500 ? `${reason.slice(0, 499)}…` : reason;
 }
 
+/** Runs the whole site (admin_roles.platform). Nobody is above them, so the "ask another moderator" rules don't apply. */
+export async function isPlatform(tx: Tx): Promise<boolean> {
+  const [row] = await tx<{ yes: boolean }[]>`select restix.is_platform() as yes`;
+  return row.yes;
+}
+
 export async function guarded(modId: string, fn: (tx: Tx) => Promise<Result>): Promise<Result> {
   if (!(await allow("moderation", modId))) return { ok: false, error: "Too many moderation actions in a short time." };
   try {
@@ -239,7 +245,7 @@ export async function moderateListing(modId: string, input: { listingId: string;
     if (input.version !== undefined && input.version !== l.version) {
       return { ok: false, error: "The seller changed this listing after you opened it. Reload and check it again." };
     }
-    if (l.sellerId === modId) return { ok: false, error: "This is your own listing. Ask another moderator." };
+    if (l.sellerId === modId && !(await isPlatform(tx))) return { ok: false, error: "This is your own listing. Ask another moderator." };
     let next: ListingStatus;
     let auditAction: string;
     switch (input.action) {
@@ -285,7 +291,7 @@ export async function moderateUser(modId: string, input: { userId: string; actio
     const [u] = await tx<{ status: string; role: string | null }[]>`
       select p.status, r.role from restix.profiles p left join restix.admin_roles r on r.user_id = p.id where p.id = ${input.userId}`;
     if (!u) return { ok: false, error: "Account not found." };
-    if (u.role) return { ok: false, error: "Moderators and admins can't restrict each other here. An admin must remove the role first." };
+    if (u.role && !(await isPlatform(tx))) return { ok: false, error: "Moderators and admins can't restrict each other here. An admin must remove the role first." };
     const next = input.action === "restrict" ? "restricted" : input.action === "suspend" ? "suspended" : "active";
     if (u.status === next) return { ok: false, error: `The account is already ${next}.` };
     await tx`update restix.profiles set status = ${next}, status_reason = ${input.action === "reinstate" ? null : statusReason(input.reason)}
@@ -348,7 +354,7 @@ export async function updateReport(modId: string, input: { reportId: string; sta
     const [r] = await tx<{ status: ReportStatus; listingId: string | null; reportedUserId: string | null }[]>`
       select status, listing_id, reported_user_id from restix.reports where id = ${input.reportId} for update`;
     if (!r) return { ok: false, error: "Report not found." };
-    if (r.reportedUserId === modId) return { ok: false, error: "This report is about you. Ask another moderator." };
+    if (r.reportedUserId === modId && !(await isPlatform(tx))) return { ok: false, error: "This report is about you. Ask another moderator." };
     if (r.status === "resolved" || r.status === "dismissed") return { ok: false, error: "This report is already closed." };
     const closing = input.status !== "in_review";
     await tx`update restix.reports set status = ${input.status},
@@ -459,9 +465,11 @@ export async function setRole(adminId: string, input: { userId: string; role: "m
   return guarded(adminId, async (tx) => {
     const [me] = await tx<{ role: string }[]>`select role from restix.admin_roles where user_id = ${adminId}`;
     if (me?.role !== "admin") return { ok: false, error: "Only admins can change roles." };
-    const [target] = await tx<{ status: string; role: string | null }[]>`
-      select p.status, r.role from restix.profiles p left join restix.admin_roles r on r.user_id = p.id where p.id = ${input.userId}`;
+    if (input.role === "admin" && !(await isPlatform(tx))) return { ok: false, error: "Only the person who runs ResTix can make someone an admin." };
+    const [target] = await tx<{ status: string; role: string | null; platform: boolean | null }[]>`
+      select p.status, r.role, r.platform from restix.profiles p left join restix.admin_roles r on r.user_id = p.id where p.id = ${input.userId}`;
     if (!target) return { ok: false, error: "Account not found." };
+    if (target.platform) return { ok: false, error: "This person runs ResTix. Their role can only be changed from the command line." };
     if (input.role && target.status !== "active") return { ok: false, error: "Only active accounts can be given a role." };
     await tx`delete from restix.admin_roles where user_id = ${input.userId}`;
     if (input.role) {

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { safeNext } from "@/lib/safe-redirect";
+import { alertSignIn } from "@/server/alerts";
 import { completeSignIn } from "@/server/auth/complete-sign-in";
 import { supabaseServer } from "@/server/auth/supabase";
 import { env, supabaseAuthConfigured } from "@/server/env";
@@ -50,5 +51,7 @@ export async function GET(request: NextRequest) {
     await supabase.auth.signOut();
     return to(`/sign-in?error=${result.reason}`);
   }
+  // Only here, after a real Google sign-in: the local dev sign-in uses made-up addresses.
+  await alertSignIn(user.id, result.isNew);
   return to(result.onboarded ? next : `/welcome?next=${encodeURIComponent(next)}`);
 }

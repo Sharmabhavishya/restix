@@ -58,7 +58,8 @@ export async function completeSignIn(identity: ProviderIdentity): Promise<SignIn
       await tx`insert into restix.profiles (id, college_id, display_name, email_verified_at)
                values (${identity.id}, ${college.collegeId}, ${defaultDisplayName(identity)}, now())
                on conflict (id) do nothing`;
-      await tx`insert into restix.profile_private (user_id, email) values (${identity.id}, ${email})
+      // Email alerts start on: the welcome email and the privacy page say so, and one tap in Account stops them.
+      await tx`insert into restix.profile_private (user_id, email, email_alerts) values (${identity.id}, ${email}, true)
                on conflict (user_id) do nothing`;
       return { ok: true as const, isNew: true, newlyVerified: true, onboarded: false };
     }

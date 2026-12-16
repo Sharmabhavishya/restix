@@ -1,5 +1,5 @@
 import "server-only";
-import { asSystem, asUser } from "./db";
+import { asSystem, asUser, type Tx } from "./db";
 import { allow } from "./rate-limit";
 
 type Result = { ok: true; message?: string } | { ok: false; error: string };
@@ -31,6 +31,21 @@ export async function setEmailAlerts(viewerId: string, on: boolean): Promise<{ o
   if (!(await allow("profile", viewerId))) return { ok: false, error: "Too many changes in a short time. Try again later." };
   await asUser(viewerId, (tx) => tx`update restix.profile_private set email_alerts = ${on} where user_id = ${viewerId}`);
   return { ok: true };
+}
+
+/** Removes the account's rows and, where allowed, its sign-in. The caller has checked that it may go. */
+export async function eraseAccount(tx: Tx, userId: string): Promise<void> {
+  await tx`delete from restix.profiles where id = ${userId}`;
+  // Removes the sign-in identity too where the database role is allowed to (local dev, and
+  // Supabase projects where `postgres` may write auth.users). Otherwise only the identity
+  // record remains in Supabase Auth; see docs/DEPLOYMENT.md for the admin clean-up step.
+  // postgres.js savepoint (a raw SAVEPOINT + catch doesn't recover with this driver: the error still
+  // aborts the transaction, as a probe showed on 11 Dec 2026).
+  try {
+    await tx.savepoint(async (sp) => { await sp`delete from auth.users where id = ${userId}`; });
+  } catch {
+    // Not allowed here: the identity record stays in Supabase Auth (see docs/DEPLOYMENT.md).
+  }
 }
 
 /**
@@ -78,17 +93,7 @@ export async function deleteAccount(viewerId: string): Promise<Result> {
   }
   try {
     await asSystem(async (tx) => {
-      await tx`delete from restix.profiles where id = ${viewerId}`;
-      // Removes the sign-in identity too where the database role is allowed to (local dev, and
-      // Supabase projects where `postgres` may write auth.users). Otherwise only the identity
-      // record remains in Supabase Auth; see docs/DEPLOYMENT.md for the admin clean-up step.
-      // postgres.js savepoint (a raw SAVEPOINT + catch doesn't recover with this driver: the error still
-      // aborts the transaction, as a probe showed on 11 Dec 2026).
-      try {
-        await tx.savepoint(async (sp) => { await sp`delete from auth.users where id = ${viewerId}`; });
-      } catch {
-        // Not allowed here: the identity record stays in Supabase Auth (see docs/DEPLOYMENT.md).
-      }
+      await eraseAccount(tx, viewerId);
     });
     return { ok: true };
   } catch (err) {

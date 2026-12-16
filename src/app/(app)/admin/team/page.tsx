@@ -27,7 +27,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/admin/team"
 
   return (
     <>
-      <PageTitle title="Team" sub="The people who run ResTix with you. You're the only admin; everyone you add here is a moderator." />
+      <PageTitle title="Team" sub="The people who run ResTix with you. Moderators look after their own college." />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)]">
         <div className="flex flex-col gap-6">
@@ -84,7 +84,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/admin/team"
           <ul className="mt-2 flex flex-col gap-1.5 text-[14px] text-ink-soft">
             {CAN.map((c) => <li key={c}>· {c}</li>)}
           </ul>
-          <h2 className="mt-5 text-[15px] font-semibold">Only you can</h2>
+          <h2 className="mt-5 text-[15px] font-semibold">Only admins can</h2>
           <ul className="mt-2 flex flex-col gap-1.5 text-[14px] text-ink-soft">
             {ADMIN_ONLY.map((c) => <li key={c}>· {c}</li>)}
           </ul>

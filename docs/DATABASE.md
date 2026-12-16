@@ -281,7 +281,7 @@ student went from 90 ms to 8 ms; same rows returned.
 | `events.entry_rule`, `entry_note` | who gets in at the gate, as confirmed by a moderator | anyone who sees the event reads; the college's moderators write |
 | `ticket_listings.confirmed_at` | when the seller last said "still have it" | set only by `confirm_listing()` (own, live listing, database time) |
 | `event_wants.quantity`, `max_price_paise` | how many and up to what price | own row only; totals through `event_demand()` |
-| `profile_private.email_alerts` | email alerts on or off, off by default | own row |
+| `profile_private.email_alerts` | email alerts on or off; the sign-in code turns it on for new accounts, the column itself defaults to off | own row |
 | `alert_log` | one row per alert sent (kind and thing, not the text); stops repeats, caps the day, 60 days | server only, no grants |
 | `college_requests` | "add my college" from people without an account | inserted by the server; admins read and answer |
 
@@ -299,3 +299,11 @@ student went from 90 ms to 8 ms; same rows returned.
 
 `restix.is_platform()` extends `moderates()` and `administers()`, and the read policies of `events` and
 `ticket_listings`. An event never changes host college after it is created.
+
+## Owner powers (20261216180000_owner_powers.sql)
+
+- `admin_roles_guard_platform`, `profiles_guard_platform`: a platform admin's role and status can't be changed by any
+  signed-in user, also not by a college admin at the same college. Only `npm run admin:grant` can.
+- `account_activity(user)`: last sign-in and whether they finished joining, only for accounts the caller may moderate.
+- `moderation_actions.action` also allows `delete_user` (`deleteStudent` in `src/server/admin.ts`, platform admin only).
+- The release step (`scripts/owner.ts`) makes the only admin a platform admin, once. With several admins it changes nothing.

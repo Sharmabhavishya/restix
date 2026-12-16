@@ -5,10 +5,11 @@ import { Download } from "lucide-react";
 import { requireModerator } from "@/server/auth/viewer";
 import { ACCOUNTS_PER_PAGE, listAccounts, type AccountFilter } from "@/server/admin";
 import { formatLongDate } from "@/lib/format";
-import { ModForm, type ModOp } from "../mod-form";
+import { ModForm } from "../mod-form";
+import { roleOps, statusOps } from "./ops";
 import { SearchExpand } from "@/components/ui/search-expand";
 import { Glide } from "@/components/ui/glide";
-import { EmptyState, PageTitle, Panel, Pill } from "@/components/ui/bits";
+import { EmptyState, Notice, PageTitle, Panel, Pill } from "@/components/ui/bits";
 import { buttonClass } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Students" };
@@ -51,9 +52,10 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
     <>
       <PageTitle
         title="Students"
-        sub={`${total.toLocaleString("en-IN")} ${total === 1 ? "account" : "accounts"}${q ? ` matching “${q}”` : ""}, newest first.`}
+        sub={`${total.toLocaleString("en-IN")} ${total === 1 ? "account" : "accounts"}${q ? ` matching “${q}”` : ""} ${mod.platform ? "from every college" : `from ${mod.collegeShortName}`}, newest first. Tap a name to see everything they did.`}
         actions={mod.role === "admin" ? EXPORT_LINK : undefined}
       />
+      {sp.deleted === "1" && <Notice tone="success" className="mb-5">The account is gone. The reason is in the audit log.</Notice>}
       <Glide pill="border-b-2 border-accent" role="tablist" aria-label="Filter accounts" className="mb-4 flex gap-1 border-b border-border">
         {SHOWS.map((s) => (
           <Link
@@ -74,12 +76,8 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
       ) : (
         <ul className="flex flex-col gap-3">
           {rows.map((u) => {
-            const ops: ModOp[] = u.status === "active"
-              ? [{ op: "user:restrict", label: "Restrict" }, { op: "user:suspend", label: "Suspend", tone: "danger" }]
-              : [{ op: "user:reinstate", label: "Reinstate" }];
-            const roleOps: ModOp[] = u.role === "moderator"
-              ? [{ op: "role:none", label: "Remove moderator", tone: "danger" }]
-              : u.role ? [] : [{ op: "role:moderator", label: "Make moderator" }];
+            const ops = statusOps(u, mod);
+            const roles = roleOps(u, mod);
             return (
               <li key={u.id}>
                 <Panel className="grid items-center gap-x-6 gap-y-3 rounded-[18px]! p-4 sm:px-5 md:grid-cols-[minmax(0,1fr)_auto_auto]">
@@ -87,13 +85,13 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
                     <span aria-hidden className={`grid size-12 flex-none place-items-center rounded-full text-[18px] font-bold ${u.status === "active" ? "bg-accent-track text-accent-ink" : "bg-negative-soft text-negative-ink"}`}>{u.displayName.slice(0, 1).toUpperCase()}</span>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[16px] font-semibold">{u.displayName}</span>
+                        <Link href={`/admin/users/${u.id}`} className="tap text-[16px] font-semibold underline-offset-4 hover:underline">{u.displayName}</Link>
                         {u.status !== "active" && <Pill tone="negative">{u.status}</Pill>}
-                        {u.role && <Pill tone="accent">{u.role}</Pill>}
+                        {u.role && <Pill tone="accent">{u.platform ? "runs ResTix" : u.role}</Pill>}
                         {u.reportsAgainst > 0 && <Pill tone="warning">{u.reportsAgainst} {u.reportsAgainst === 1 ? "report" : "reports"}</Pill>}
                       </div>
                       <p className="text-[13px] break-all text-muted">{u.email}{mod.role === "admin" && <span className="num"> · {u.whatsappNumber ?? "no WhatsApp"}</span>}</p>
-                      <p className="text-[13px] text-muted">Joined {formatLongDate(u.createdAt)}</p>
+                      <p className="text-[13px] text-muted">{u.college} · joined {formatLongDate(u.createdAt)}</p>
                     </div>
                   </div>
                   <dl className="flex gap-5 text-center max-md:pl-[3.9rem]">
@@ -109,9 +107,9 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
                         Actions
                       </summary>
                       <div className="mt-3 grid gap-6 md:grid-cols-2">
-                        {!u.role && <ModForm hidden={{ userId: u.id }} compact ops={ops} placeholder="Shown to the person" />}
-                        {mod.role === "admin" && roleOps.length > 0 && <ModForm hidden={{ userId: u.id }} compact ops={roleOps} reasonLabel="Reason for the role change" />}
-                        {u.role && mod.role !== "admin" && <p className="text-[13px] text-muted">Only the admin can change a team member.</p>}
+                        {ops.length > 0 && <ModForm hidden={{ userId: u.id }} compact ops={ops} placeholder="Shown to the person" />}
+                        {roles.length > 0 && <ModForm hidden={{ userId: u.id }} compact ops={roles} reasonLabel="Reason for the role change" />}
+                        {!ops.length && !roles.length && <p className="text-[13px] text-muted">{u.platform ? "This person runs ResTix." : "Only the person who runs ResTix can change a team member."}</p>}
                       </div>
                     </details>
                   )}

@@ -29,7 +29,7 @@ export default async function ReportPage({ params }: PageProps<"/admin/reports/[
   const { report, listing, user, related, history } = data;
   const snap = report.targetSnapshot as Record<string, string | number | null | undefined>;
   const closed = report.status === "resolved" || report.status === "dismissed";
-  const isOwn = report.reportedUserId === mod.id;
+  const isOwn = report.reportedUserId === mod.id && !mod.platform;
 
   return (
     <>

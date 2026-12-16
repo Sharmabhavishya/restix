@@ -15,6 +15,7 @@ import { countdown, daysUntil, formatTime, TIME_ZONE } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { playTap } from "@/lib/sound";
 import { bandStyle } from "@/lib/tint";
+import { isStalePage } from "@/lib/stale-page";
 import { eventTickets } from "./actions";
 
 export interface BoardEvent {
@@ -31,7 +32,8 @@ const cache = new Map<string, Promise<Loaded | null>>();
 const load = (slug: string) => {
   let p = cache.get(slug);
   if (!p) {
-    p = eventTickets(slug).catch(() => null);
+    // Nothing typed can be lost here, so an outdated tab simply loads itself again.
+    p = eventTickets(slug).catch((e) => { if (isStalePage(e)) window.location.reload(); return null; });
     cache.set(slug, p);
     void p.then((r) => { if (!r) cache.delete(slug); });
     window.setTimeout(() => cache.delete(slug), 60_000); // prices move: look again after a minute

@@ -82,6 +82,25 @@ describe("email alerts", () => {
     expect(inbox).toHaveLength(1);
   });
 
+  it("emails everyone about their own sign-in, at most five a day, with no address in it", async () => {
+    const { alertSignIn } = await import("@/server/alerts");
+    const [u, banned] = [await makeUser(), await makeUser()]; // neither switched alerts on
+    await asSystem((tx) => tx`update restix.profiles set status = 'suspended' where id = ${banned.id}`);
+    await alertSignIn(u.id, true);
+    await alertSignIn(u.id, false); // same minute: one email is enough
+    await alertSignIn(banned.id, false);
+    expect(inbox.map((m) => m.to)).toEqual([u.email]);
+    expect(inbox[0].body).toContain("Subject: Welcome to ResTix");
+    expect(inbox[0].body).not.toContain("Turn these emails off");
+    expect(inbox[0].body.split("\r\n\r\n").slice(1).join()).not.toContain(u.email);
+
+    inbox.length = 0;
+    await asSystem((tx) => tx`insert into restix.alert_log (user_id, kind, ref, status) select ${u.id}, 'sign_in', 'old' || n, 'sent' from generate_series(1, 4) n`);
+    await asSystem((tx) => tx`update restix.alert_log set ref = 'old0' where user_id = ${u.id} and ref not like 'old%'`);
+    await alertSignIn(u.id, false);
+    expect(inbox).toEqual([]);
+  });
+
   it("sends reports to the admin address", async () => {
     const { submitReport } = await import("@/server/moderation");
     const [seller, buyer] = [await makeUser(), await makeUser()];

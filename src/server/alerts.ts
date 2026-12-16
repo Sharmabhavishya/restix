@@ -1,14 +1,15 @@
 import "server-only";
 import { after } from "next/server";
 import { drawArt } from "@/mail/art";
-import { deskMail, offerMail, passedMail, requestMail, stillMail, wantedMail, yesMail, type MailDeal, type MailEvent } from "@/mail/mails";
+import { deskMail, offerMail, passedMail, requestMail, signInMail, stillMail, wantedMail, welcomeMail, yesMail, type MailDeal, type MailEvent } from "@/mail/mails";
 import { renderMail, type Mail } from "@/mail/template";
 import { asSystem, type Tx } from "./db";
 import { env } from "./env";
 import { mailOn, sendMail } from "./mail";
 import { allow } from "./rate-limit";
 
-// Email alerts. Students get them only if they switched them on; the people running ResTix get the
+// Email alerts. Students get them while their switch is on: it starts on for new accounts (except the
+// welcome and sign-in emails, which everyone gets); the people running ResTix get the
 // things that need a decision. Sending happens after the response, never blocks it and never fails
 // an action.
 //
@@ -20,6 +21,9 @@ import { allow } from "./rate-limit";
 
 /** Gmail stops at 500 a day for a personal account; stay under it and keep room for the admin. */
 const DAILY_CAP = 400;
+/** Sign-in emails stop earlier, so a busy day can't use up the room for requests and replies. */
+const SIGN_IN_CAP = 250;
+const SIGN_INS_EACH = 5;
 
 /** Runs once the response is out; outside a request (tests, scripts) it runs straight away. */
 async function later(fn: () => Promise<void>): Promise<void> {
@@ -47,11 +51,11 @@ function art(mail: Mail): Promise<Buffer | null> {
 export const deskAddress = (e: { ADMIN_ALERT_EMAIL?: string; SMTP_USER?: string } = env()) => e.ADMIN_ALERT_EMAIL || e.SMTP_USER;
 
 /** Claims the alert (once per person, kind and ref, under the daily cap), sends it, records how it went. */
-async function deliver(to: string, userId: string | null, kind: string, ref: string, mail: Mail): Promise<boolean> {
+async function deliver(to: string, userId: string | null, kind: string, ref: string, mail: Mail, cap = userId ? DAILY_CAP : DAILY_CAP + 60): Promise<boolean> {
   const id = await asSystem(async (tx) => {
     const [{ n }] = await tx<{ n: number }[]>`
       select count(*)::int as n from restix.alert_log where created_at > now() - interval '24 hours'`;
-    if (n >= (userId ? DAILY_CAP : DAILY_CAP + 60)) return null;
+    if (n >= cap) return null;
     const [row] = await tx<{ id: string }[]>`
       insert into restix.alert_log (user_id, kind, ref) values (${userId}, ${kind}, ${ref}) on conflict do nothing returning id`;
     return row?.id ?? null;
@@ -74,6 +78,19 @@ async function toStudent(userId: string, kind: string, ref: string, mail: Mail):
     select pp.email from restix.profile_private pp join restix.profiles p on p.id = pp.user_id
     where pp.user_id = ${userId} and pp.email_alerts and p.status = 'active' and p.email_verified_at is not null`);
   if (who) await deliver(who.email, userId, kind, ref, mail);
+}
+
+/** Tells a person that someone just signed in to their account: at most one a minute and five a day each. */
+export async function alertSignIn(userId: string, isNew: boolean): Promise<void> {
+  if (!mailOn()) return;
+  const at = new Date();
+  await later(async () => {
+    const [who] = await asSystem((tx) => tx<{ email: string }[]>`
+      select pp.email from restix.profile_private pp join restix.profiles p on p.id = pp.user_id
+      where pp.user_id = ${userId} and p.status = 'active' and p.email_verified_at is not null
+        and (select count(*) from restix.alert_log a where a.user_id = p.id and a.kind = 'sign_in' and a.created_at > now() - interval '24 hours') < ${SIGN_INS_EACH}`);
+    if (who) await deliver(who.email, userId, "sign_in", at.toISOString().slice(0, 16), isNew ? welcomeMail(at) : signInMail(at), isNew ? DAILY_CAP : SIGN_IN_CAP);
+  });
 }
 
 /** To the people running ResTix. */

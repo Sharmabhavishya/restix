@@ -61,6 +61,32 @@ export const stillMail = (e: MailEvent): Mail => ({
   button: "Tell buyers", href: "/selling?tab=live",
 });
 
+const NOT_YOU = "If this wasn't you, change your Google password and reply to this email.";
+/** The first sign-in. Says what ResTix is, and that alerts are on. */
+export const welcomeMail = (at: Date): Mail => ({
+  subject: "Welcome to ResTix. You're in.",
+  preview: "Spare ticket? Sell it. Missed out? Find one.",
+  art: { tag: "welcome", title: "you're in.", facts: ["Your account is ready", `${formatDateTime(at)}, India time`, "With your Google account"] },
+  lines: [
+    "Spare fest ticket? Put it up. Missed out? Find one from another student.",
+    "You pay each other directly, never through ResTix. So look at the ticket first, then pay.",
+    "We'll email you when someone asks for your ticket or answers you. You can switch that off in Account.",
+    NOT_YOU,
+  ],
+  button: "Find your first ticket", href: "/tickets",
+  why: "You get this once, because you just joined.",
+});
+
+/** Every later sign-in. Goes to everyone, switch or not: it is how a person notices a sign-in that wasn't theirs. */
+export const signInMail = (at: Date): Mail => ({
+  subject: "You signed in to ResTix",
+  preview: "Was this you? Then you're all set.",
+  art: { tag: "signed in", title: "you're back.", facts: ["New sign-in", `${formatDateTime(at)}, India time`, "With your Google account"] },
+  lines: ["Was this you? Then you're all set.", NOT_YOU],
+  button: "See what's up", href: "/tickets",
+  why: "You get this each time you sign in, to keep your account safe.",
+});
+
 /** For the people running ResTix: something needs a decision. Says what kind, never the details. */
 export const deskMail = (o: { subject: string; tag: string; title: string; facts: string[]; big?: string; bigNote?: string; line: string; button: string; href: string; event?: MailEvent }): Mail => ({
   subject: o.subject, preview: o.line,

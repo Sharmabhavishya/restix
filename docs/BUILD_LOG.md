@@ -638,3 +638,22 @@ original phone files.
 - The desk's mail (reports, appeals, event and college requests, listing checks, the morning summary, site errors) goes
   to the sending account unless `ADMIN_ALERT_EMAIL` says otherwise.
 - `restix.co@gmail.com` is the public contact (`src/lib/contact.ts`): footers and Account.
+
+## Sign-in email (16 December 2026, night)
+
+- After each Google sign-in the person gets an email: a welcome the first time, then "you signed in". It stops at 250
+  emails a day in all, so the rest of the 400 stays free for requests and replies. The local dev sign-in sends none.
+- Privacy page updated. `npm run mail:test -- <address> welcome` (or `signin`) sends one.
+
+## Owner powers, missing students, emails (16 December 2026, late night)
+
+- **Students looked missing.** The Students page shows a college admin only their own college, and the owner's live role
+  was set before other colleges could join. The release step now makes the only admin the platform admin (every college).
+- New page per student, `/admin/users/<id>`: tickets, requests and deals, reports, decisions, and every action. It never
+  shows the words of a message. The platform admin can also make college admins, act on team members, their own tickets
+  and reports about themselves, and delete accounts (name typed back, reason logged).
+- **Emails.** Alerts were off until each person found the switch, so almost nobody got one. They now start on for new
+  accounts; older accounts keep their choice. The first sign-in sends a real welcome email, later ones a short notice.
+- **Old tabs after a release.** Their buttons failed with "Failed to find Server Action". An event now reloads the page
+  by itself, and forms say to reload.
+- The release log says whether the mail server accepts the sign-in, without sending anything.

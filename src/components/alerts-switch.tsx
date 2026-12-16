@@ -2,10 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { setAlerts } from "@/app/(app)/account/actions";
+import { isStalePage, STALE_PAGE } from "@/lib/stale-page";
 import { playTap } from "@/lib/sound";
 import { Switch } from "./ui/switch";
 
-/** "Email me": off until the person turns it on, anywhere it's offered. */
+/** "Email me": on for new accounts, and one tap turns it off, anywhere it's offered. */
 export function AlertsSwitch({ on: initial, title = "Email alerts", sub = "Requests, replies and offers, sent to your college email" }: { on: boolean; title?: string; sub?: string }) {
   const [on, setOn] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -13,7 +14,7 @@ export function AlertsSwitch({ on: initial, title = "Email alerts", sub = "Reque
   const change = (next: boolean) => {
     setOn(next); setError(null); playTap();
     start(async () => {
-      const r = await setAlerts(next).catch(() => ({ ok: false as const, error: "That didn't save. Try again." }));
+      const r = await setAlerts(next).catch((e) => ({ ok: false as const, error: isStalePage(e) ? STALE_PAGE : "That didn't save. Try again." }));
       if (!r.ok) { setOn(!next); setError(r.error ?? "That didn't save."); }
     });
   };

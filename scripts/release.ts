@@ -3,7 +3,22 @@
 // fails, so does the deployment, and the version that was live stays live. Previews and other builds skip this.
 import postgres from "postgres";
 import { migrate } from "./migrate";
+import nodemailer from "nodemailer";
+import { makeOwner } from "./owner";
 import { addRealEvents } from "./real-events";
+
+/** Signs in to the mail server without sending, so the build log says whether emails can go out. Never fails a release. */
+async function checkMail(): Promise<string> {
+  const { SMTP_USER: user, SMTP_PASS: pass, SMTP_HOST: host = "smtp.gmail.com", SMTP_PORT = "465" } = process.env;
+  if (!user || !pass) return "off (SMTP_USER or SMTP_PASS is missing)";
+  const port = Number(SMTP_PORT);
+  try {
+    await nodemailer.createTransport({ host, port, secure: port === 465, requireTLS: port !== 465, auth: { user, pass: pass.replace(/\s+/g, "") }, connectionTimeout: 8_000 }).verify();
+    return "the mail server accepted the sign-in";
+  } catch (e) {
+    return `NOT working (${(e as { code?: string }).code ?? "unknown"})`;
+  }
+}
 
 async function main() {
   if (process.env.VERCEL_ENV !== "production") { console.log("release: not a production build, database left alone"); return; }
@@ -12,7 +27,11 @@ async function main() {
   await migrate(url);
   console.log("release: migrations up to date");
   const sql = postgres(url, { max: 1, prepare: false, onnotice: () => {} });
-  try { console.log(`release: events added: ${(await addRealEvents(sql)).join(", ") || "none"}`); } finally { await sql.end(); }
+  try {
+    console.log(`release: events added: ${(await addRealEvents(sql)).join(", ") || "none"}`);
+    console.log(`release: platform admin: ${await makeOwner(sql)}`);
+  } finally { await sql.end(); }
+  console.log(`release: emails: ${await checkMail()}`);
 }
 // The driver's errors can carry the query; never the address or the password.
 main().catch((e: Error) => { console.error("release failed:", e.message); process.exit(1); });

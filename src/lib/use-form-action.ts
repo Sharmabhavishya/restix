@@ -3,6 +3,7 @@
 import { useActionState, useRef, type KeyboardEvent, type SyntheticEvent } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { formValues, initialState, type ActionState } from "./action-state";
+import { isStalePage, STALE_PAGE } from "./stale-page";
 import { useFormFeedback } from "./use-form-feedback";
 
 export const SEND_FAILED = "That didn't send. Check your connection and try again. Nothing you typed is lost.";
@@ -32,7 +33,7 @@ export function useFormAction(server: FormAction, { enter = "next" }: { enter?: 
     } catch (e) {
       unstable_rethrow(e); // a redirect after success arrives as a throw, and has to get through
       failed.current = true;
-      return { error: SEND_FAILED, values: formValues(data) };
+      return { error: isStalePage(e) ? STALE_PAGE : SEND_FAILED, values: formValues(data) };
     }
   }, initialState);
   const { ref, rev } = useFormFeedback(state);

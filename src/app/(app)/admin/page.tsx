@@ -60,7 +60,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin"
     <>
       <PageTitle
         title="Dashboard"
-        sub={`hey ${mod.displayName.split(/\s+/)[0]}. here's your campus.`}
+        sub={`hey ${mod.displayName.split(/\s+/)[0]}. here's ${mod.platform ? "every campus" : "your campus"}.`}
         actions={admin ? (
           // A plain link: the file downloads, and the download is logged.
           <a href="/api/admin/export" className="inline-flex h-10 items-center gap-2 rounded-[var(--radius-control)] bg-primary px-4 text-sm font-medium text-on-primary hover:opacity-90">
@@ -175,7 +175,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin"
             {d.newest.map((u) => (
               <li key={u.id} className="flex items-baseline justify-between gap-3 py-2.5 first:pt-0">
                 <span className="min-w-0">
-                  <span className="block truncate font-medium">{u.displayName}</span>
+                  <Link href={`/admin/users/${u.id}`} className="block truncate font-medium underline-offset-4 hover:underline">{u.displayName}</Link>
                   <span className="block truncate text-[12px] text-muted">{u.email}</span>
                 </span>
                 <span className="flex-none text-[12px] text-muted">{relativeTime(u.createdAt)}</span>

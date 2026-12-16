@@ -6,7 +6,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import nodemailer from "nodemailer";
 import { drawArt } from "../src/mail/art";
-import { deskMail, offerMail, passedMail, requestMail, stillMail, wantedMail, yesMail, type MailEvent } from "../src/mail/mails";
+import { deskMail, offerMail, passedMail, requestMail, signInMail, stillMail, wantedMail, welcomeMail, yesMail, type MailEvent } from "../src/mail/mails";
 import { ART_ID, renderMail, type Mail } from "../src/mail/template";
 
 const at = (days: number) => new Date(Math.floor(Date.now() / 86_400_000) * 86_400_000 + days * 86_400_000 + 13.5 * 3_600_000);
@@ -14,6 +14,8 @@ const ev = (name: string, category: string, photo: number, college: string, days
 const waves = ev("Waves", "fest", 1, "BITS Goa", 8), mood = ev("Mood Indigo", "fest", 3, "IIT Bombay", 10), bands = ev("Battle of the Bands", "concert", 1, "SNU", 12), indie = ev("Indie Night: Campus Bands", "concert", 2, "SNU", 1);
 const deal = (event: MailEvent, other: string, quantity = 1, type = "Day pass", pricePaise = 90000) => ({ event, other, quantity, type, pricePaise });
 const MAILS: Record<string, Mail> = {
+  welcome: welcomeMail(new Date()),
+  signin: signInMail(new Date()),
   request: requestMail(deal(bands, "Kavya S", 1, "General", 70000), null),
   bargain: requestMail(deal(waves, "Aarav N", 2), 77000),
   yes: yesMail(deal(mood, "Dev P", 1, "Pro night", 135000)),

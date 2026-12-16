@@ -10,6 +10,8 @@ export interface Mail {
   lines: string[];
   button: string;
   href: string;
+  /** For the few emails no switch turns off: why they came, in place of the "turn off" link. */
+  why?: string;
 }
 
 export const ART_ID = "restix-ticket";
@@ -21,10 +23,10 @@ const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial
 export function renderMail(m: Mail, o: { base: string; off?: string; withArt?: boolean }): { subject: string; text: string; html: string } {
   const link = `${o.base}${m.href}`;
   const words = [m.art.title, ...m.art.facts, [m.art.big, m.art.bigNote].filter(Boolean).join(" ")].filter(Boolean);
-  const off = o.off ? `${o.base}${o.off}` : null;
+  const off = o.off && !m.why ? `${o.base}${o.off}` : null;
   return {
     subject: oneLine(m.subject),
-    text: [...words, "", ...m.lines, "", `${m.button}: ${link}`, "", "ResTix. spare ticket? sorted.", off ? `Turn these emails off: ${off}` : ""].join("\n").trim(),
+    text: [...words, "", ...m.lines, "", `${m.button}: ${link}`, "", "ResTix. spare ticket? sorted.", m.why ?? (off ? `Turn these emails off: ${off}` : "")].join("\n").trim(),
     html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(oneLine(m.subject))}</title>
 <style>
 :root{color-scheme:light dark}
@@ -41,7 +43,7 @@ a{text-decoration:none}
     : `<a href="${esc(link)}"><img src="cid:${ART_ID}" width="560" alt="${esc(words.join(". "))}" style="display:block;width:100%;height:auto;border:0;border-radius:26px;font-family:${FONT};font-size:20px;line-height:1.4;font-weight:700;color:#b8336a"></a>`}</td></tr>
 <tr><td class="ink" style="padding:24px 10px 4px;font-family:${FONT};font-size:17px;line-height:1.55;color:#17181c">${m.lines.map((l, i) => `<p style="margin:${i ? "10px" : "0"} 0 0">${esc(l)}</p>`).join("")}</td></tr>
 <tr><td style="padding:20px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#b8336a" style="background:#b8336a;border-radius:18px"><a href="${esc(link)}" style="display:block;padding:19px 20px;font-family:${FONT};font-size:18px;line-height:1.2;font-weight:700;color:#ffffff;border-radius:18px">${esc(m.button)}</a></td></tr></table></td></tr>
-<tr><td class="soft" align="center" style="padding:26px 16px 0;font-family:${FONT};font-size:13px;line-height:1.7;color:#6d717b">${off ? `Questions? Just reply, a person reads it.<br><a class="soft" href="${esc(off)}" style="color:#6d717b;text-decoration:underline">Turn these emails off</a>` : "Sent to the people who run ResTix."}</td></tr>
+<tr><td class="soft" align="center" style="padding:26px 16px 0;font-family:${FONT};font-size:13px;line-height:1.7;color:#6d717b">${m.why ? `Questions? Just reply, a person reads it.<br>${esc(m.why)}` : off ? `Questions? Just reply, a person reads it.<br><a class="soft" href="${esc(off)}" style="color:#6d717b;text-decoration:underline">Turn these emails off</a>` : "Sent to the people who run ResTix."}</td></tr>
 </table></td></tr></table></body></html>`,
   };
 }

@@ -1,6 +1,10 @@
 import "server-only";
-import { asUser, type Tx } from "./db";
-import { audit, guarded } from "./moderation";
+import { asSystem, asUser, type Tx } from "./db";
+import { audit, auditLog, guarded, type AuditEntry, type ReportStatus } from "./moderation";
+import { eraseAccount } from "./profile";
+import { allow } from "./rate-limit";
+import type { ListingStatus } from "@/lib/listing-rules";
+import type { ReportReason } from "@/lib/validation";
 import type { TicketFormat } from "@/lib/listing-rules";
 
 // Admin-level tools: the dashboard, the team list, deleting events and exporting accounts.
@@ -111,7 +115,7 @@ export async function deleteEvent(adminId: string, input: { eventId: string; con
 
 export interface ExportRow {
   displayName: string; email: string | null; whatsappNumber: string | null; status: string; role: string | null;
-  createdAt: Date; listings: number; liveListings: number; requests: number; reportsAgainst: number;
+  createdAt: Date; listings: number; liveListings: number; requests: number; reportsAgainst: number; college: string;
 }
 
 /** Every account with its contact details, for an admin's spreadsheet. Logged as an export. */
@@ -120,6 +124,7 @@ export async function exportAccounts(adminId: string): Promise<ExportRow[] | nul
     if (!(await isAdmin(tx, adminId))) return null;
     const rows = await tx<ExportRow[]>`
       select p.display_name, pp.email, pp.whatsapp_number, p.status, r.role, p.created_at,
+             (select c.short_name from restix.colleges c where c.id = p.college_id) as college,
              (select count(*)::int from restix.ticket_listings l where l.seller_id = p.id) as listings,
              (select count(*)::int from restix.ticket_listings l where l.seller_id = p.id and l.status = 'active' and l.expires_at > now()) as live_listings,
              (select count(*)::int from restix.inquiries i where i.buyer_id = p.id) as requests,
@@ -144,6 +149,7 @@ export const ACCOUNTS_PER_PAGE = 25;
 export interface Account {
   id: string; displayName: string; email: string | null; whatsappNumber: string | null; status: string; role: string | null;
   createdAt: Date; listings: number; liveListings: number; requests: number; reportsAgainst: number;
+  college: string; platform: boolean;
 }
 
 /** Everyone on ResTix (in the moderator's college), newest first, with what they've done. */
@@ -158,6 +164,7 @@ export async function listAccounts(modId: string, opts: { q: string; show: Accou
       ${opts.show === "flagged" ? tx`and (p.status <> 'active' or exists (select 1 from restix.reports x where x.reported_user_id = p.id))` : tx``}`;
     const rows = await tx<Account[]>`
       select p.id, p.display_name, pp.email, ${seeNumbers ? tx`pp.whatsapp_number` : tx`null::text`} as whatsapp_number, p.status, r.role, p.created_at,
+             coalesce(r.platform, false) as platform, (select c.short_name from restix.colleges c where c.id = p.college_id) as college,
              (select count(*)::int from restix.ticket_listings l where l.seller_id = p.id) as listings,
              (select count(*)::int from restix.ticket_listings l where l.seller_id = p.id and l.status = 'active' and l.expires_at > now()) as live_listings,
              (select count(*)::int from restix.inquiries i where i.buyer_id = p.id) as requests,
@@ -176,6 +183,81 @@ export async function listAccounts(modId: string, opts: { q: string; show: Accou
       ${where}`;
     return { rows, total };
   });
+}
+
+export interface PersonListing { id: string; event: string; type: string; quantity: number; askingPricePaise: number; status: ListingStatus; createdAt: Date }
+export interface PersonDeal { id: string; side: "buying" | "selling"; otherId: string; other: string; event: string; listingId: string; quantity: number; status: string; pricePaise: number; createdAt: Date; handedOver: boolean }
+export interface PersonReport { id: string; by: boolean; reason: ReportReason; status: ReportStatus; createdAt: Date }
+export interface Person {
+  id: string; displayName: string; email: string | null; whatsappNumber: string | null; college: string; status: string; statusReason: string | null;
+  role: "moderator" | "admin" | null; platform: boolean; createdAt: Date; lastSeenAt: Date | null; finishedJoining: boolean; emailAlerts: boolean | null;
+  listings: PersonListing[]; deals: PersonDeal[]; reports: PersonReport[]; history: AuditEntry[];
+}
+
+/**
+ * One account and what it did: tickets, deals, reports and decisions, newest first. Never the words of a
+ * message. Null outside the moderator's college, unless they run the whole site.
+ */
+export async function person(modId: string, id: string): Promise<Person | null> {
+  return asUser(modId, async (tx) => {
+    const seeNumbers = await isAdmin(tx, modId);
+    const [who] = await tx<Omit<Person, "listings" | "deals" | "reports" | "history">[]>`
+      select p.id, p.display_name, pp.email, ${seeNumbers ? tx`pp.whatsapp_number` : tx`null::text`} as whatsapp_number, c.name as college, p.status,
+             restix.profile_status_reason(p.id) as status_reason, r.role, coalesce(r.platform, false) as platform, p.created_at, a.last_seen_at,
+             a.onboarded_at is not null as finished_joining, pp.email_alerts
+      from restix.profiles p join restix.colleges c on c.id = p.college_id
+      left join restix.account_activity(p.id) a on true
+      left join restix.profile_private pp on pp.user_id = p.id
+      left join restix.admin_roles r on r.user_id = p.id
+      where p.id = ${id} and (p.college_id = (select restix.my_college_id()) or (select restix.is_platform()))`;
+    if (!who) return null;
+    const listings = await tx<PersonListing[]>`
+      select l.id, e.name as event, t.name as type, l.quantity, l.asking_price_paise, l.status, l.created_at
+      from restix.ticket_listings l join restix.events e on e.id = l.event_id join restix.ticket_types t on t.id = l.ticket_type_id
+      where l.seller_id = ${id} order by l.created_at desc limit 50`;
+    const deals = await tx<PersonDeal[]>`
+      select i.id, case when i.buyer_id = ${id} then 'buying' else 'selling' end as side, o.id as other_id, o.display_name as other, e.name as event,
+             l.id as listing_id, i.quantity_requested as quantity, i.status, coalesce(i.agreed_price_paise, l.asking_price_paise) as price_paise, i.created_at,
+             exists (select 1 from restix.transaction_confirmations c where c.inquiry_id = i.id and c.outcome = 'completed') as handed_over
+      from restix.inquiries i join restix.ticket_listings l on l.id = i.listing_id join restix.events e on e.id = l.event_id
+      join restix.profiles o on o.id = case when i.buyer_id = ${id} then i.seller_id else i.buyer_id end
+      where i.buyer_id = ${id} or i.seller_id = ${id} order by i.created_at desc limit 50`;
+    const reports = await tx<PersonReport[]>`
+      select id, reporter_id is not distinct from ${id}::uuid as by, reason, status, created_at from restix.reports
+      where reported_user_id = ${id} or reporter_id = ${id} order by created_at desc limit 50`;
+    return { ...who, listings, deals, reports, history: await auditLog(tx, { userId: id }) };
+  });
+}
+
+/**
+ * Deletes someone's account and everything in it, now. Only for the person who runs the whole site, who types the
+ * name back. Unlike deleting your own account, an open report or a recent deal doesn't stop it.
+ *
+ * asSystem, because no signed-in role may delete profiles: the caller's role is checked first in the same
+ * transaction, and the audit entry commits together with the deletion (it keeps the reason, not the name).
+ */
+export async function deleteStudent(ownerId: string, input: { userId: string; confirmName: string; reason: string }): Promise<Result> {
+  if (input.userId === ownerId) return { ok: false, error: "That's your own account. Delete it from your Account page." };
+  if (!(await allow("moderation", ownerId))) return { ok: false, error: "Too many moderation actions in a short time." };
+  try {
+    return await asSystem(async (tx): Promise<Result> => {
+      const [me] = await tx`select 1 from restix.admin_roles r join restix.profiles p on p.id = r.user_id
+        where r.user_id = ${ownerId} and r.role = 'admin' and r.platform and p.status = 'active'`;
+      if (!me) return { ok: false, error: "Only the person who runs ResTix can delete accounts." };
+      const [target] = await tx<{ displayName: string; collegeId: string; platform: boolean }[]>`
+        select p.display_name, p.college_id, coalesce(r.platform, false) as platform
+        from restix.profiles p left join restix.admin_roles r on r.user_id = p.id where p.id = ${input.userId} for update of p`;
+      if (!target) return { ok: false, error: "That account no longer exists." };
+      if (target.platform) return { ok: false, error: "This person runs ResTix too. Their role has to go first, from the command line." };
+      if (input.confirmName.trim().toLowerCase() !== target.displayName.trim().toLowerCase()) return { ok: false, error: "Type the person's name exactly to confirm." };
+      await audit(tx, ownerId, { action: "delete_user", reason: input.reason, userId: input.userId });
+      await eraseAccount(tx, input.userId);
+      return { ok: true };
+    });
+  } catch (err) {
+    console.error("deleting a student failed", err instanceof Error ? err.message : err);
+    return { ok: false, error: "That didn't work because of a server error. Nothing was deleted." };
+  }
 }
 
 // ---------------------------------------------------------------------------

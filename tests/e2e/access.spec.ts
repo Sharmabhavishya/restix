@@ -180,7 +180,7 @@ test.describe("endpoints", () => {
     expect(res.status()).toBe(200);
     expect(res.headers()["content-disposition"]).toMatch(/attachment; filename="restix-accounts-\d{4}-\d{2}-\d{2}\.csv"/);
     const csv = await res.text();
-    expect(csv).toContain('"Name","Email","WhatsApp"');
+    expect(csv).toContain('"Name","College","Email","WhatsApp"');
     expect(csv).toContain("rohan.m@snu.edu.in");
     await admin.context.close();
   });

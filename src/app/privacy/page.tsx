@@ -79,7 +79,11 @@ export default function PrivacyPage() {
           <tr>
             <td>Whether you want email alerts, and a record of the alerts we sent (what kind and when, not the text)</td>
             <td>You, with the switch on your account page or beside a request</td>
-            <td>To email you about requests, replies, offers and tickets you want. Off until you turn it on.</td>
+            <td>
+              To email you about requests, replies, offers and tickets you want. On when you join, until you turn it off; accounts made before 16
+              December 2026 have it off until they turn it on. Separately, we email you
+              a welcome and each time you sign in, so you would notice a sign-in that wasn&apos;t you.
+            </td>
           </tr>
           <tr>
             <td>College requests: the college&apos;s name, its email ending and, if you give it, your email address</td>
@@ -138,8 +142,8 @@ export default function PrivacyPage() {
           <strong>No other student sees your email address.</strong>
         </li>
         <li>
-          <strong>The ResTix team</strong> (our admin and moderators) can see account details such as names and email addresses to run
-          the service and keep it safe. Only the admin can see WhatsApp numbers on accounts and export account details for our
+          <strong>The ResTix team</strong> (our admin and moderators) can see account details such as names and email addresses, and what an
+          account did (its listings, requests, agreed prices and reports), to run the service and keep it safe. Only the admin can see WhatsApp numbers on accounts and export account details for our
           records. Every export is logged, and exported details are never sold or used for advertising.
         </li>
         <li>
@@ -173,8 +177,8 @@ export default function PrivacyPage() {
         </li>
         <li>with Google, when you choose to sign in with your Google account;</li>
         <li>
-          with the email provider that delivers our alerts (Google, through Gmail), if you turned alerts on: your address, and the
-          event, price and first name in the alert. Alerts never contain a phone number or the text of a message;
+          with the email provider that delivers our emails (Google, through Gmail): your address and the time for the sign-in email,
+          and, while alerts are on, the event, price and first name in the alert. Emails never contain a phone number or the text of a message;
         </li>
         <li>
           when the law requires it, or when it is reasonably necessary to protect someone&apos;s safety or to stop fraud or abuse.
