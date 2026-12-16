@@ -26,6 +26,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/events">)
     <Handoff><div>
       <PageTitle
         title="Events"
+        wideActions
         sub={`${all.length} ${all.length === 1 ? "night" : "nights"} coming up. Tap one to see its tickets.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">

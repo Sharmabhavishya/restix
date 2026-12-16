@@ -37,7 +37,7 @@ export function ProfileForm({
       {state.error && <Notice tone="error">{state.error}</Notice>}
       {state.ok && state.message && <Notice tone="success">{state.message}</Notice>}
 
-      {!numberOnly && <div className="flex flex-col gap-1">
+      {!numberOnly && !onboarding && <div className="flex flex-col gap-1">
         <p className="text-sm font-medium">Name</p>
         <p className="text-[17px] font-semibold">{displayName}</p>
         <p className="text-[13px] text-muted">From your college Google account, so everyone knows who they&apos;re dealing with. Shown on your listings and messages; your email never is.</p>
@@ -48,7 +48,7 @@ export function ProfileForm({
         htmlFor="whatsapp"
         optional
         error={fe.whatsapp}
-        hint={numberOnly ? undefined : "Private. Only shared with a buyer if you choose to when you accept their request."}
+        hint={numberOnly ? undefined : onboarding ? "Hidden until you say yes to someone. You can add it later." : "Private. Only shared with a buyer if you choose to when you accept their request."}
       >
         <PhoneInput id="whatsapp" name="whatsapp" defaultValue={v?.whatsapp ?? (whatsapp?.startsWith("+91") ? whatsapp.slice(3) : whatsapp) ?? ""} {...describedBy("whatsapp", fe.whatsapp, !numberOnly)} />
       </Field>
@@ -67,13 +67,13 @@ export function ProfileForm({
           />
           {rulesError && <p id="rules-error" className="text-[13px] font-medium text-negative" role="alert">{rulesError}</p>}
           <p className="text-[13px] text-muted">
-            Read the <Link href="/safety" className="underline">safety guide</Link> and <Link href="/terms" className="underline">terms</Link>.
+            People see your name, {displayName}, never your email. Read the <Link href="/safety" className="underline">safety guide</Link> and <Link href="/terms" className="underline">terms</Link>.
           </p>
         </div>
       )}
 
       <div>
-        <SubmitButton pendingLabel={onboarding ? "Setting up…" : "Saving…"}>{onboarding ? "Let's go" : numberOnly ? "Save number" : "Save changes"}</SubmitButton>
+        <SubmitButton size={onboarding ? "lg" : "md"} className={onboarding ? "w-full" : ""} pendingLabel={onboarding ? "Setting up…" : "Saving…"}>{onboarding ? "Let's go" : numberOnly ? "Save number" : "Save changes"}</SubmitButton>
       </div>
     </form>
   );

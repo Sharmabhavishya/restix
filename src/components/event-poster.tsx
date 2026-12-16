@@ -39,6 +39,7 @@ export function EventPoster({
   href,
   size = "card",
   wide = false,
+  bare = false,
   children,
 }: {
   event: PosterEvent;
@@ -46,6 +47,8 @@ export function EventPoster({
   size?: "card" | "hero";
   /** The only event in the list: fills the row instead of half of it. */
   wide?: boolean;
+  /** Leaves the row under the name empty, for a button laid over the poster (a link can't hold one). */
+  bare?: boolean;
   /** Extra content under the title (hero only), e.g. actions. */
   children?: ReactNode;
 }) {
@@ -112,14 +115,14 @@ export function EventPoster({
           <h2 className={`mt-1.5 line-clamp-2 font-display ${wide ? "text-[clamp(1.6rem,4.2vw,3.25rem)]" : "text-[1.6rem]"} leading-[1] font-extrabold tracking-[-0.03em] [overflow-wrap:anywhere]`}>{e.name}</h2>
         )}
         <div className={`flex flex-wrap items-center gap-2 ${hero ? "mt-5" : "mt-3"}`}>
-          {e.availableTickets > 0 ? (
+          {bare ? <span aria-hidden className="h-11" /> : e.availableTickets > 0 ? (
             <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-buy px-3.5 text-[13px] font-semibold text-white">
               {e.availableTickets} {e.availableTickets === 1 ? "ticket" : "tickets"} · from {formatPaise(e.lowestPricePaise!)}
             </span>
           ) : (
             <span className="inline-flex h-8 items-center rounded-full bg-black/25 px-3.5 text-[13px] font-medium">No tickets listed yet</span>
           )}
-          {!hero && (e.wantCount ?? 0) > 0 && (
+          {!hero && !bare && (e.wantCount ?? 0) > 0 && (
             <span className="inline-flex h-8 items-center rounded-full bg-sticker px-3 text-[13px] font-semibold text-sticker-ink">
               {e.wantCount} looking
             </span>

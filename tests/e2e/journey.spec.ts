@@ -49,7 +49,7 @@ test("list a wristband, get contacted, sell, report, moderate, measure", async (
   const sellerEmail = uniqueEmail("e2e.seller");
   await signIn(page, sellerEmail, "Tara S");
   await expect(page).toHaveURL(/\/welcome/);
-  await expect(page.getByText("Tara S", { exact: true })).toBeVisible(); // name comes from the account
+  await expect(page.getByText(/your name, Tara S, never your email/)).toBeVisible(); // name comes from the account
   await page.getByLabel(/I'll only list tickets I own/).check();
   await page.getByRole("button", { name: "Let's go" }).click();
   await expect(page).toHaveURL(/\/tickets/);

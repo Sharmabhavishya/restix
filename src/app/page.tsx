@@ -182,8 +182,7 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
               </span>
               <div className="flex items-end justify-between gap-4">
                 <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-                  <span aria-hidden className="live-dot size-2 rounded-full bg-positive" />
-                  On the exchange right now
+                  {totalTickets > 0 ? <><span aria-hidden className="live-dot size-2 rounded-full bg-positive" /> On the exchange right now</> : "Coming up"}
                 </h2>
                 {totalTickets > 0 && <p className="text-right leading-none">
                   <span className="num block font-display text-[28px] font-extrabold tracking-[-0.03em]"><NumberRoll rollIn text={String(totalTickets)} /></span>
@@ -226,7 +225,7 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
                                 <span className="text-[10.5px] text-[var(--band-ink)]">{e.availableTickets} up</span>
                               </>
                             ) : (
-                              <span className="text-[12px] text-[var(--band-ink)]">none yet</span>
+                              <span className="text-[12px] text-[var(--band-ink)]">{totalTickets > 0 ? "none yet" : "be first"}</span>
                             )}
                           </span>
                         </Link>

@@ -45,3 +45,32 @@ test("phone: nothing runs off the screen, and the app menu folds into a sheet", 
   await expect(page).toHaveURL(/\/events/);
   await expect(menu).toBeHidden();
 });
+
+test("phone: joining fits one screen, and the five main pages are one tap away", async ({ page }) => {
+  await page.goto("/sign-in");
+  await page.getByLabel("Any email").fill(`thumb.${Date.now().toString(36)}@snu.edu.in`);
+  await page.getByRole("button", { name: "Sign in locally" }).click();
+  await expect(page).toHaveURL(/\/welcome/);
+  await expect(page.getByRole("button", { name: "Let's go" })).toBeInViewport({ ratio: 1 });
+  await page.getByLabel(/I'll only list tickets I own/).check();
+  await page.getByRole("button", { name: "Let's go" }).click();
+  await expect(page).toHaveURL(/\/tickets/);
+
+  // The first ticket is on the screen without scrolling, and not under the bar.
+  const bar = page.getByRole("navigation", { name: "Quick tabs" });
+  await expect(page.locator("[data-front]").first()).toBeInViewport({ ratio: 0.8 });
+  for (const [name, url] of [["Events", /\/events/], ["Inquiries", /\/inquiries/], ["Account", /\/account/], ["Tickets", /\/tickets/]] as const) {
+    await bar.getByRole("link", { name }).click();
+    await expect(page).toHaveURL(url);
+    await expect(bar.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+  }
+  // The end of a page can be scrolled clear of the bar.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const [end, top] = await Promise.all([page.locator("main > *").last().evaluate((e) => e.getBoundingClientRect().bottom), bar.evaluate((e) => e.getBoundingClientRect().top)]);
+  expect(end).toBeLessThanOrEqual(top);
+
+  // Selling has its own button at the bottom, so the bar steps aside.
+  await bar.getByRole("link", { name: "Sell" }).click();
+  await expect(page).toHaveURL(/\/sell/);
+  await expect(bar).toBeHidden();
+});

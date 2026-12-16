@@ -122,7 +122,7 @@ export function MobileBar({ groups, footer, scope }: { groups: NavGroup[]; foote
 
   return (
     <div className="md:hidden">
-      <div className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-border bg-ground px-4">
+      <div className="flex h-12 items-center justify-between border-b border-border bg-ground px-4">
         <Link href="/tickets" className="tap -mx-2 px-2 pt-1">
           <Wordmark className="text-[22px]" />
         </Link>
@@ -159,5 +159,46 @@ export function MobileBar({ groups, footer, scope }: { groups: NavGroup[]; foote
         </div>
       )}
     </div>
+  );
+}
+
+const TABS = [
+  { href: "/tickets", label: "Tickets", icon: "search" },
+  { href: "/events", label: "Events", icon: "calendar" },
+  { href: "/sell", label: "Sell", icon: "tag" },
+  { href: "/inquiries", label: "Inquiries", icon: "inbox" },
+  { href: "/account", label: "Account", icon: "user" },
+] as const;
+
+/**
+ * The five places people go, under the thumb on phones. It steps aside where the page has its own one thing to
+ * do at the bottom: the Sell steps and a ticket's request bar. Everything else stays in the menu.
+ */
+export function TabBar({ waiting }: { waiting: number }) {
+  const pathname = usePathname();
+  if (pathname === "/sell" || pathname.startsWith("/listings/")) return null;
+  return (
+    <nav aria-label="Quick tabs" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      <ul className="mx-auto grid h-16 max-w-lg grid-cols-5">
+        {TABS.map((t) => {
+          const Icon = ICONS[t.icon];
+          const on = pathname === t.href || pathname.startsWith(`${t.href}/`);
+          const sell = t.href === "/sell";
+          const count = t.href === "/inquiries" ? waiting : 0;
+          return (
+            <li key={t.href}>
+              <Link href={t.href} aria-current={on ? "page" : undefined} className={`flex h-full flex-col items-center justify-center gap-1 text-[12px] font-medium transition-transform duration-150 motion-safe:active:scale-95 ${on ? "text-ink" : "text-muted"}`}>
+                <span aria-hidden className={`relative grid h-7 w-12 place-items-center rounded-full ${sell ? "bg-accent text-white" : on ? "bg-accent-soft text-accent-strong" : ""}`}>
+                  <Icon className="size-5" strokeWidth={1.9} />
+                  {count > 0 && <span className="num absolute -top-1 right-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1 text-[11px] leading-none font-bold text-white">{count > 9 ? "9+" : count}</span>}
+                </span>
+                {t.label}
+                {count > 0 && <span className="sr-only">, {count} waiting</span>}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }

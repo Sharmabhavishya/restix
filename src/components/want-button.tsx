@@ -8,7 +8,7 @@ import { toggleWant } from "@/app/(app)/events/actions";
  * "I want a ticket": one tap to tell sellers you're looking. The count goes up at once and
  * settles when the server answers. Nobody sees who's looking, only how many.
  */
-export function WantButton({ eventId, wanted, count, plain = false }: { eventId: string; wanted: boolean; count: number; /** Not over a photo. */ plain?: boolean }) {
+export function WantButton({ eventId, wanted, count, plain = false, solid = false }: { eventId: string; wanted: boolean; count: number; /** Not over a photo. */ plain?: boolean; /** Over a photo, as the main thing to do there. */ solid?: boolean }) {
   const [state, setState] = useState({ wanted, count });
   const [optimistic, setOptimistic] = useOptimistic(state);
   const [error, setError] = useState<string | null>(null);
@@ -31,8 +31,8 @@ export function WantButton({ eventId, wanted, count, plain = false }: { eventId:
         type="button"
         onClick={toggle}
         aria-pressed={optimistic.wanted}
-        className={`inline-flex items-center gap-1.5 rounded-full font-semibold ${plain ? "h-11 px-5 text-[14px]" : "h-10 px-3.5 text-[13px] sm:h-8"} transition-[background-color,color,transform] duration-200 active:scale-95 ${
-          optimistic.wanted ? "bg-sticker text-sticker-ink" : plain ? "bg-[var(--band-strong,var(--color-raised))] text-ink" : "bg-white/20 text-white hover:bg-white/30"
+        className={`inline-flex items-center gap-1.5 rounded-full font-semibold ${plain || solid ? "h-11 px-5 text-[14px]" : "h-10 px-3.5 text-[13px] sm:h-8"} transition-[background-color,color,transform] duration-200 active:scale-95 ${
+          optimistic.wanted ? "bg-sticker text-sticker-ink" : plain ? "bg-[var(--band-strong,var(--color-raised))] text-ink" : solid ? "bg-black/70 text-white ring-1 ring-white/35 ring-inset" : "bg-white/20 text-white hover:bg-white/30"
         }`}
       >
         <Hand className={`size-4 ${optimistic.wanted ? "want-wave" : ""}`} aria-hidden />

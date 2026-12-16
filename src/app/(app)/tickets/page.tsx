@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowUpDown, ChevronDown, Flame, Heart, SlidersHorizontal } from "lucide-react";
 import { closestName } from "@/lib/did-you-mean";
 import { requireBrowser } from "@/server/auth/viewer";
-import { browseListings, SORTS, STACKS_PER_PAGE } from "@/server/listings";
+import { browseListings, SORTS } from "@/server/listings";
 import { activeFilterCount, parseFilters, withParams, type RawParams } from "@/lib/search-params";
 import { FORMAT_LABEL, FORMATS } from "@/lib/listing-rules";
 import { paiseToInput } from "@/lib/money";
@@ -14,6 +14,9 @@ import { ButtonLink, buttonClass } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select } from "@/components/ui/field";
 import { TrackView } from "@/components/track";
 import { DayFilter } from "@/components/day-filter";
+import { WantButton } from "@/components/want-button";
+import { EventPoster } from "@/components/event-poster";
+import { listUpcomingEvents } from "@/server/events";
 import { StackGrid } from "@/components/stack-grid";
 import { toPileTicket } from "@/server/pile";
 import { Handoff } from "@/components/handoff";
@@ -24,7 +27,7 @@ export const metadata: Metadata = { title: "Find tickets" };
 
 /**
  * Browsing, kept calm: one search box, a single row of quick filters, everything else folded
- * into "More filters", and the tickets in one roomy column.
+ * into "Filters", and the tickets in one roomy column.
  */
 export default async function TicketsPage({ searchParams }: PageProps<"/tickets">) {
   const sp = (await searchParams) as RawParams;
@@ -39,18 +42,20 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
   const deep = [f.event, f.category, f.minPaise, f.maxPaise, f.from, f.to, f.offers].filter((v) => v !== undefined).length;
   // Nothing found for typed words: offer the closest event name (typos like "sprng fest").
   const suggestion = result.total === 0 && f.q ? closestName(f.q, events.map((e) => e.name)) : null;
-  const firstShown = result.total === 0 ? 0 : (result.page - 1) * STACKS_PER_PAGE + 1;
-  const lastShown = Math.min(result.page * STACKS_PER_PAGE, result.events);
   const dateInput = (d?: Date, inclusive = false) => (d ? toLocalInput(inclusive ? new Date(d.getTime() - 86_400_000) : d).slice(0, 10) : "");
+  // Nobody has listed anything: searching and filtering nothing is noise, so the nights themselves show instead.
+  const empty = totalAll === 0 && filters === 0;
+  const coming = empty ? (await listUpcomingEvents(viewer.id)).filter((e) => e.status !== "cancelled").slice(0, 6) : [];
   const kinds = FORMATS.filter((x) => counts[x] || f.format === x);
 
   return (
     <Handoff><div className="w-full">
       <PageTitle
         title="Find tickets"
+        wideActions
         sub={
           totalAll === 0 && filters === 0
-            ? `hey ${firstName(viewer.displayName)}, nothing's listed rn. check back closer to the next one.`
+            ? `hey ${firstName(viewer.displayName)}, no tickets up yet. Say which one you want, so sellers know someone's waiting.`
             : filters > 0
               ? `hey ${firstName(viewer.displayName)}, here's what matches.`
               : `hey ${firstName(viewer.displayName)}, ${totalAll.toLocaleString("en-IN")} ${totalAll === 1 ? "listing is" : "listings are"} live rn.`
@@ -66,6 +71,7 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
         <TrackView name="search_performed" dedupeKey={`search:${withParams(sp, { page: undefined })}`} props={{ filters, results: result.total }} />
       )}
 
+      {empty ? null : <>
       {/* Search first: it's what most people reach for. */}
       <SearchExpand action="/tickets" q={f.q} label="Search tickets" placeholder="Search events, tickets or venues" rest="wide" className="mb-4">
         {Object.entries({ format: f.format, deals: f.deals && "1", saved: f.saved && "1", n: f.minQty && String(f.minQty), event: f.event, category: f.category, sort: f.sort !== "newest" ? f.sort : undefined, ...Object.fromEntries(["min", "max", "from", "to", "offers"].map((k) => [k, typeof sp[k] === "string" ? sp[k] : undefined])) }).map(([k, v]) =>
@@ -105,33 +111,26 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
         )}
       </nav>
 
-      <details className="group mb-8 rounded-[16px] border border-border bg-surface open:border-control">
-        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-5 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
-          <span className="flex items-center gap-2">
-            <SlidersHorizontal className="size-4" aria-hidden />
-            More filters{deep ? ` (${deep})` : ""}
-          </span>
-          <ChevronDown aria-hidden className="size-4 flex-none text-muted transition-transform duration-300 group-open:rotate-180" />
-        </summary>
-        <div className="border-t border-border px-5 pt-5 pb-6">
-          <FilterForm f={f} events={events} dateInput={dateInput} />
-        </div>
-      </details>
+      </>}
 
       <section aria-labelledby="results-heading">
-        <div className="mb-5 flex items-center justify-between gap-4">
-          <h2 id="results-heading" className="text-[15px] text-muted">
-            {result.total === 0 ? "No matches" : <><span className="font-semibold text-ink">{result.total.toLocaleString("en-IN")}</span> {result.total === 1 ? "listing" : "listings"} for <span className="font-semibold text-ink">{result.events.toLocaleString("en-IN")}</span> {result.events === 1 ? "event" : "events"}{result.pages > 1 ? ` · showing ${firstShown}–${lastShown}` : ""}</>}
+        {/* One line above the tickets: how many, the folded filters, the order. Opened, the filters take the full width below it. */}
+        {empty ? <h2 id="results-heading" className="sr-only">Coming up</h2> : (
+        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-3">
+          <h2 id="results-heading" className="mr-auto text-[15px] text-muted">
+            {result.total === 0 ? "No matches" : <><span className="font-semibold text-ink">{result.events.toLocaleString("en-IN")}</span> {result.events === 1 ? "event" : "events"}<span className="max-sm:sr-only">, {result.total.toLocaleString("en-IN")} {result.total === 1 ? "listing" : "listings"}</span></>}
           </h2>
-          <span className="flex flex-none items-center gap-4">
-          {filters > 0 && (
-            <Link href="/tickets" className="text-sm text-muted underline hover:text-ink">
-              Clear all
-            </Link>
-          )}
-            {result.total > 0 && <Menu label="Sort" icon={<ArrowUpDown className="size-3.5" aria-hidden />} items={Object.entries(SORTS).map(([key, label]) => ({ label, on: f.sort === key, href: `/tickets${withParams(sp, { sort: key === "newest" ? undefined : key, page: undefined })}` }))} />}
-          </span>
+          {filters > 0 && <Link href="/tickets" className="tap px-1 text-sm text-muted underline hover:text-ink">Clear all</Link>}
+          <details className="group open:order-last open:w-full">
+            <summary className="flex h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-full border border-border bg-surface px-4 text-sm font-medium hover:border-control-hover [&::-webkit-details-marker]:hidden">
+              <SlidersHorizontal className="size-3.5" aria-hidden /> Filters{deep ? ` (${deep})` : ""}
+              <ChevronDown aria-hidden className="size-3.5 flex-none text-muted transition-transform duration-300 group-open:rotate-180" />
+            </summary>
+            <div className="mt-3 rounded-[20px] border border-border bg-surface px-5 pt-5 pb-6"><FilterForm f={f} events={events} dateInput={dateInput} /></div>
+          </details>
+          {result.total > 0 && <Menu label="Sort" icon={<ArrowUpDown className="size-3.5" aria-hidden />} items={Object.entries(SORTS).map(([key, label]) => ({ label, on: f.sort === key, href: `/tickets${withParams(sp, { sort: key === "newest" ? undefined : key, page: undefined })}` }))} />}
         </div>
+        )}
 
         {result.stacks.length === 0 ? (
           f.saved && filters === 1 ? (
@@ -152,9 +151,19 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
               </EmptyState>
             )
           ) : (
-            <EmptyState title="it's quiet. too quiet." action={<ButtonLink href="/sell">List yours</ButtonLink>}>
-              Got a spare ticket you can&apos;t use? Be the first to list it.
-            </EmptyState>
+            <>
+              {coming.length > 0 && (
+                <ul className="mb-6 grid gap-4 sm:grid-cols-2">
+                  {coming.map((e) => (
+                    <li key={e.id} className="relative">
+                      <EventPoster event={e} href={`/events/${e.slug}`} bare />
+                      <span className="absolute bottom-5 left-5 z-[1]"><WantButton eventId={e.id} wanted={Boolean(e.iWant)} count={e.wantCount ?? 0} solid /></span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <EmptyState title="got a spare?" action={<ButtonLink href="/sell">List yours</ButtonLink>}>Yours would be the first one people see.</EmptyState>
+            </>
           )
         ) : (
           <StackGrid

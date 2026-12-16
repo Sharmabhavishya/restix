@@ -5,7 +5,7 @@ import { shellData, type NavCounts } from "@/server/nav-counts";
 import { queueCounts } from "@/server/moderation";
 import { NextUp } from "./next-up";
 import { signOut } from "@/app/auth/actions";
-import { MobileBar, Sidebar, type NavGroup } from "./nav";
+import { MobileBar, Sidebar, TabBar, type NavGroup } from "./nav";
 import { Notice } from "../ui/bits";
 import Link from "next/link";
 import { MomentHost } from "../moment";
@@ -99,7 +99,7 @@ export async function AppShell({ viewer, children }: { viewer: Viewer; children:
       <Sidebar groups={groups} footer={footer} scope={scope} />
       <div className="flex min-w-0 flex-1 flex-col">
         <MobileBar groups={groups} footer={footer} scope={scope} />
-        <main id="main" className="mx-auto w-full max-w-[1180px] flex-1 px-4 pt-6 pb-16 sm:px-8 md:pt-9">
+        <main id="main" className="mx-auto w-full max-w-[1180px] flex-1 px-4 pt-6 pb-28 sm:px-8 md:pt-9 md:pb-16">
           {viewer.access === "restricted" && (
             <Notice tone="warning" className="mb-6" title="Your account is restricted">
               You can browse, but listing, contacting sellers and reporting are paused. {viewer.statusReason ? `Reason: ${viewer.statusReason}. ` : ""}
@@ -108,6 +108,7 @@ export async function AppShell({ viewer, children }: { viewer: Viewer; children:
           )}
           {children}
         </main>
+        <TabBar waiting={shell.counts.pending + shell.counts.replies + shell.counts.offers} />
       </div>
     </div>
   );

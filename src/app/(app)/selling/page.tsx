@@ -56,7 +56,7 @@ export default async function SellingPage({ searchParams }: PageProps<"/selling"
         <h1 className="font-display text-[30px] leading-[1.05] font-extrabold tracking-[-0.035em] sm:text-[44px] sm:leading-[1]">My listings</h1>
         <div className="flex gap-2">
           {live.length > 0 && <StallCode sellerId={viewer.id} name={viewer.displayName} live={live.length}><QrCode className="size-4" aria-hidden /> My stall</StallCode>}
-          <ButtonLink href="/sell">Sell a ticket</ButtonLink>
+          <span className="max-md:hidden"><ButtonLink href="/sell">Sell a ticket</ButtonLink></span>
         </div>
       </header>
       {sp.deleted && <Notice tone="success" className="mb-5">Listing deleted.</Notice>}

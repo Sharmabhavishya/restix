@@ -310,3 +310,12 @@ The owner liked the ideas of the motion pass but found the result tacky. What ch
   Google cuts. The wordmark can't be read at inbox size, so it isn't used there.
 - The sign-in email (`signInMail`) goes out after each Google sign-in, to everyone: it is a safety notice, so it has no off
   link and says why it came. At most one a minute and five a day per person.
+
+## Short attention on a phone (17 Dec 2026)
+
+- **Thumb bar** (`TabBar` in `shell/nav.tsx`): Tickets, Events, Sell, Inquiries, Account. It steps aside on `/sell` and on
+  a ticket, which have their own button at the bottom. Titles drop the buttons it already has (`wideActions`).
+- **The thing people came for is on the first screen.** Find tickets has one row of chips, then one line with the count,
+  "Filters" and the order. With nothing listed, search and filters are hidden and the coming fests show instead, each
+  with "I want a ticket".
+- **Joining is one screen**: one optional field, one tick, one button.

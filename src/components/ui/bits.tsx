@@ -79,14 +79,15 @@ export function EmptyState({ title, children, action, className = "" }: { title:
   );
 }
 
-export function PageTitle({ title, sub, actions }: { title: string; sub?: ReactNode; actions?: ReactNode }) {
+/** `wideActions`: on phones the thumb bar already has these, so the title keeps its room. */
+export function PageTitle({ title, sub, actions, wideActions = false }: { title: string; sub?: ReactNode; actions?: ReactNode; wideActions?: boolean }) {
   return (
     <header className="page-head mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
         <h1 className="font-display text-[30px] leading-[1.05] font-extrabold tracking-[-0.035em] text-balance [overflow-wrap:anywhere] sm:text-[44px] sm:leading-[1]">{title}</h1>
         {sub && <p className="mt-2 max-w-2xl text-[15px] text-muted">{sub}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className={`flex flex-wrap items-center gap-2 ${wideActions ? "max-md:hidden" : ""}`}>{actions}</div>}
     </header>
   );
 }

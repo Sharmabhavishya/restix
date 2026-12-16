@@ -657,3 +657,11 @@ original phone files.
 - **Old tabs after a release.** Their buttons failed with "Failed to find Server Action". An event now reloads the page
   by itself, and forms say to reload.
 - The release log says whether the mail server accepts the sign-in, without sending anything.
+
+## Phone pass (17 December 2026)
+
+- Walked the app as a new student on a 390 px phone, once with many tickets and once with only the four real fests (what
+  the live site looks like). Changes: thumb bar, shorter ticket page, one-screen joining, a useful empty ticket page, and
+  "Coming up / be first" on the home page instead of "On the exchange right now / none yet".
+- Every admin page opens on a phone without sideways scrolling.
+- Not tested: Safari and a real iPhone.
