@@ -1,6 +1,6 @@
 // Smaller features from the pre-launch pass: sell-form draft, wanted alert, price hint, share and install.
 import { expect, test } from "@playwright/test";
-import { asFixture, chooseEvent, next } from "./helpers";
+import { asFixture, chooseEvent, next, signIn } from "./helpers";
 
 test("a half-filled Sell form is offered back after the tab is closed", async ({ browser }) => {
   const { page, context } = await asFixture(browser, "Rohan M");
@@ -44,4 +44,31 @@ test("events you wanted tickets for are flagged when some are up", async ({ brow
   await page.getByRole("button", { name: /You're looking/ }).click(); // leave things as they were
   await expect(page.getByRole("button", { name: /I want a ticket/ })).toBeVisible();
   await context.close();
+});
+
+test("the owner's control room: a message on every page and selling paused, then back on", async ({ browser, page }) => {
+  // An address in OWNER_EMAILS runs the whole site from its first sign-in, also when it isn't a college one.
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const owner = { context, page: await context.newPage() };
+  await signIn(owner.page, "owner.e2e@gmail.com", "Big Boss");
+  await expect(owner.page).toHaveURL(/\/welcome/);
+  await owner.page.goto("/admin/control");
+  await owner.page.getByRole("switch", { name: "Selling" }).click();
+  await owner.page.getByLabel("Message on every page").fill("back in five");
+  await owner.page.getByRole("button", { name: "Save for everyone" }).click();
+  await expect(owner.page.getByText(/^Saved\./)).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("note", { name: "Message from ResTix" })).toHaveText("back in five");
+  await owner.page.getByRole("switch", { name: "Selling" }).click();
+  await owner.page.getByLabel("Message on every page").fill("");
+  await owner.page.getByRole("button", { name: "Save for everyone" }).click();
+  await expect(owner.page.getByRole("note", { name: "Message from ResTix" })).toBeHidden();
+  await owner.context.close();
+
+  for (const who of ["Rohan M", "Meera (moderator)"] as const) { // a student, and an admin of one college
+    const other = await asFixture(browser, who);
+    await other.page.goto("/admin/control");
+    await expect(other.page).not.toHaveURL(/control/);
+    await other.context.close();
+  }
 });

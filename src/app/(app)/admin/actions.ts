@@ -16,7 +16,7 @@ import {
 } from "@/server/moderation";
 import { eventInput, hostColleges, saveEvent, linkSuggestion, slugTaken } from "@/server/event-admin";
 import { PUBLIC_EVENTS_TAG } from "@/server/events";
-import { createTestEvents, deleteEvent, deleteStudent, removeTestEvents } from "@/server/admin";
+import { createTestEvents, deleteEvent, removeTestEvents } from "@/server/admin";
 
 const uuid = z.uuid();
 
@@ -175,20 +175,6 @@ export async function deleteEventAction(_prev: ActionState, formData: FormData):
   updateTag(PUBLIC_EVENTS_TAG); // public landing and share pages show the change at once
   revalidatePath("/", "layout");
   redirect("/admin/events?deleted=1");
-}
-
-/** Deletes someone's account for good. Only for the person who runs ResTix. */
-export async function deleteStudentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const mod = await moderator();
-  if (!mod?.platform) return { error: "Only the person who runs ResTix can delete accounts." };
-  const userId = String(formData.get("userId") ?? "");
-  if (!uuid.safeParse(userId).success) return { error: "Invalid request." };
-  const reason = reasonOf(formData);
-  if (!reason) return { ...NEED_REASON, values: formValues(formData) };
-  const result = await deleteStudent(mod.id, { userId, confirmName: String(formData.get("confirmName") ?? ""), reason });
-  if (!result.ok) return { error: result.error, values: formValues(formData) };
-  revalidatePath("/", "layout");
-  redirect("/admin/users?deleted=1");
 }
 
 export async function testEventsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {

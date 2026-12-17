@@ -9,6 +9,7 @@ import { MobileBar, Sidebar, TabBar, type NavGroup } from "./nav";
 import { Notice } from "../ui/bits";
 import Link from "next/link";
 import { MomentHost } from "../moment";
+import { SiteNotice } from "../site-notice";
 import { SeenPages } from "../seen-pages";
 import { VelocityTilt } from "../velocity-tilt";
 
@@ -36,6 +37,7 @@ async function navFor(viewer: Viewer, counts: NavCounts): Promise<NavGroup[]> {
       label: "Moderation",
       items: [
         { href: "/admin", label: "Dashboard", icon: "dash", exact: true },
+        ...(viewer.platform ? [{ href: "/admin/control", label: "Control room", icon: "control" as const }] : []),
         { href: "/admin/reports", label: q?.open ? "Reports to review" : "Reports", icon: "flag", count: q ? q.open : 0 },
         { href: "/admin/reviews", label: q?.pendingListings ? "Listings to check" : "Listing checks", icon: "review", count: q?.pendingListings ?? 0 },
         { href: "/admin/appeals", label: q?.openAppeals ? "Appeals to decide" : "Appeals", icon: "gavel", count: q?.openAppeals ?? 0 },
@@ -59,7 +61,7 @@ function UserFooter({ viewer }: { viewer: Viewer }) {
       </span>
       <div className="min-w-0 flex-1 leading-tight">
         <p className="truncate text-sm font-medium">{viewer.displayName}</p>
-        <p className="truncate text-[12px] text-muted">{viewer.role ? (viewer.role === "admin" ? "Admin" : "Moderator") : "Student"}</p>
+        <p className="truncate text-[12px] text-muted">{viewer.platform ? "Runs ResTix" : viewer.role ? (viewer.role === "admin" ? "Admin" : "Moderator") : "Student"}</p>
       </div>
       <form action={signOut}>
         <button className="flex size-9 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-raised hover:text-ink" title="Sign out">
@@ -99,6 +101,7 @@ export async function AppShell({ viewer, children }: { viewer: Viewer; children:
       <Sidebar groups={groups} footer={footer} scope={scope} />
       <div className="flex min-w-0 flex-1 flex-col">
         <MobileBar groups={groups} footer={footer} scope={scope} />
+        <SiteNotice />
         <main id="main" className="mx-auto w-full max-w-[1180px] flex-1 px-4 pt-6 pb-28 sm:px-8 md:pt-9 md:pb-16">
           {viewer.access === "restricted" && (
             <Notice tone="warning" className="mb-6" title="Your account is restricted">

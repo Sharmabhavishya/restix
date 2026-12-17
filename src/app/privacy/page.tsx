@@ -144,7 +144,7 @@ export default function PrivacyPage() {
         <li>
           <strong>The ResTix team</strong> (our admin and moderators) can see account details such as names and email addresses, and what an
           account did (its listings, requests, agreed prices and reports), to run the service and keep it safe. Only the admin can see WhatsApp numbers on accounts and export account details for our
-          records. Every export is logged, and exported details are never sold or used for advertising.
+          records. The people who run ResTix can also change or remove a ticket, stop a deal, and move or delete an account. Every such change and every export is logged, and exported details are never sold or used for advertising.
         </li>
         <li>
           Saved listings are visible only to you. &quot;I want a ticket&quot; marks are only ever shown as a count, never with names.

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useFormAction } from "@/lib/use-form-action";
-import { deleteStudentAction } from "../../actions";
+import { deleteStudentAction } from "../../owner-actions";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Notice } from "@/components/ui/bits";
 import { HoldButton } from "@/components/ui/hold-button";

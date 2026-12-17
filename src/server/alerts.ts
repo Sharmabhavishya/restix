@@ -7,6 +7,7 @@ import { asSystem, type Tx } from "./db";
 import { env } from "./env";
 import { mailOn, sendMail } from "./mail";
 import { allow } from "./rate-limit";
+import { siteSettings } from "./site-settings";
 
 // Email alerts. Students get them while their switch is on: it starts on for new accounts (except the
 // welcome and sign-in emails, which everyone gets); the people running ResTix get the
@@ -74,6 +75,7 @@ async function deliver(to: string, userId: string | null, kind: string, ref: str
 }
 
 async function toStudent(userId: string, kind: string, ref: string, mail: Mail): Promise<void> {
+  if (!(await siteSettings()).emailsOn) return;
   const [who] = await asSystem((tx) => tx<{ email: string }[]>`
     select pp.email from restix.profile_private pp join restix.profiles p on p.id = pp.user_id
     where pp.user_id = ${userId} and pp.email_alerts and p.status = 'active' and p.email_verified_at is not null`);
@@ -85,6 +87,7 @@ export async function alertSignIn(userId: string, isNew: boolean): Promise<void>
   if (!mailOn()) return;
   const at = new Date();
   await later(async () => {
+    if (!(await siteSettings()).emailsOn) return;
     const [who] = await asSystem((tx) => tx<{ email: string }[]>`
       select pp.email from restix.profile_private pp join restix.profiles p on p.id = pp.user_id
       where pp.user_id = ${userId} and p.status = 'active' and p.email_verified_at is not null

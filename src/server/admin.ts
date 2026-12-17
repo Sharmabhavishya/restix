@@ -1,8 +1,6 @@
 import "server-only";
-import { asSystem, asUser, type Tx } from "./db";
+import { asUser, type Tx } from "./db";
 import { audit, auditLog, guarded, type AuditEntry, type ReportStatus } from "./moderation";
-import { eraseAccount } from "./profile";
-import { allow } from "./rate-limit";
 import type { ListingStatus } from "@/lib/listing-rules";
 import type { ReportReason } from "@/lib/validation";
 import type { TicketFormat } from "@/lib/listing-rules";
@@ -189,7 +187,7 @@ export interface PersonListing { id: string; event: string; type: string; quanti
 export interface PersonDeal { id: string; side: "buying" | "selling"; otherId: string; other: string; event: string; listingId: string; quantity: number; status: string; pricePaise: number; createdAt: Date; handedOver: boolean }
 export interface PersonReport { id: string; by: boolean; reason: ReportReason; status: ReportStatus; createdAt: Date }
 export interface Person {
-  id: string; displayName: string; email: string | null; whatsappNumber: string | null; college: string; status: string; statusReason: string | null;
+  id: string; displayName: string; email: string | null; whatsappNumber: string | null; college: string; collegeId: string; status: string; statusReason: string | null;
   role: "moderator" | "admin" | null; platform: boolean; createdAt: Date; lastSeenAt: Date | null; finishedJoining: boolean; emailAlerts: boolean | null;
   listings: PersonListing[]; deals: PersonDeal[]; reports: PersonReport[]; history: AuditEntry[];
 }
@@ -202,7 +200,7 @@ export async function person(modId: string, id: string): Promise<Person | null> 
   return asUser(modId, async (tx) => {
     const seeNumbers = await isAdmin(tx, modId);
     const [who] = await tx<Omit<Person, "listings" | "deals" | "reports" | "history">[]>`
-      select p.id, p.display_name, pp.email, ${seeNumbers ? tx`pp.whatsapp_number` : tx`null::text`} as whatsapp_number, c.name as college, p.status,
+      select p.id, p.display_name, pp.email, ${seeNumbers ? tx`pp.whatsapp_number` : tx`null::text`} as whatsapp_number, c.name as college, p.college_id, p.status,
              restix.profile_status_reason(p.id) as status_reason, r.role, coalesce(r.platform, false) as platform, p.created_at, a.last_seen_at,
              a.onboarded_at is not null as finished_joining, pp.email_alerts
       from restix.profiles p join restix.colleges c on c.id = p.college_id
@@ -227,37 +225,6 @@ export async function person(modId: string, id: string): Promise<Person | null> 
       where reported_user_id = ${id} or reporter_id = ${id} order by created_at desc limit 50`;
     return { ...who, listings, deals, reports, history: await auditLog(tx, { userId: id }) };
   });
-}
-
-/**
- * Deletes someone's account and everything in it, now. Only for the person who runs the whole site, who types the
- * name back. Unlike deleting your own account, an open report or a recent deal doesn't stop it.
- *
- * asSystem, because no signed-in role may delete profiles: the caller's role is checked first in the same
- * transaction, and the audit entry commits together with the deletion (it keeps the reason, not the name).
- */
-export async function deleteStudent(ownerId: string, input: { userId: string; confirmName: string; reason: string }): Promise<Result> {
-  if (input.userId === ownerId) return { ok: false, error: "That's your own account. Delete it from your Account page." };
-  if (!(await allow("moderation", ownerId))) return { ok: false, error: "Too many moderation actions in a short time." };
-  try {
-    return await asSystem(async (tx): Promise<Result> => {
-      const [me] = await tx`select 1 from restix.admin_roles r join restix.profiles p on p.id = r.user_id
-        where r.user_id = ${ownerId} and r.role = 'admin' and r.platform and p.status = 'active'`;
-      if (!me) return { ok: false, error: "Only the person who runs ResTix can delete accounts." };
-      const [target] = await tx<{ displayName: string; collegeId: string; platform: boolean }[]>`
-        select p.display_name, p.college_id, coalesce(r.platform, false) as platform
-        from restix.profiles p left join restix.admin_roles r on r.user_id = p.id where p.id = ${input.userId} for update of p`;
-      if (!target) return { ok: false, error: "That account no longer exists." };
-      if (target.platform) return { ok: false, error: "This person runs ResTix too. Their role has to go first, from the command line." };
-      if (input.confirmName.trim().toLowerCase() !== target.displayName.trim().toLowerCase()) return { ok: false, error: "Type the person's name exactly to confirm." };
-      await audit(tx, ownerId, { action: "delete_user", reason: input.reason, userId: input.userId });
-      await eraseAccount(tx, input.userId);
-      return { ok: true };
-    });
-  } catch (err) {
-    console.error("deleting a student failed", err instanceof Error ? err.message : err);
-    return { ok: false, error: "That didn't work because of a server error. Nothing was deleted." };
-  }
 }
 
 // ---------------------------------------------------------------------------

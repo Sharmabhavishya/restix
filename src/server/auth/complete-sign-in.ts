@@ -4,6 +4,7 @@ import { emailDomain, isAllowedDomain, isAllowedEmail } from "@/lib/email-domain
 import { asSystem } from "../db";
 import { env } from "../env";
 import { track } from "../analytics";
+import { siteSettings } from "../site-settings";
 
 export interface ProviderIdentity {
   id: string;
@@ -15,7 +16,7 @@ export interface ProviderIdentity {
 
 export type SignInResult =
   | { ok: true; isNew: boolean; onboarded: boolean }
-  | { ok: false; reason: "unverified_email" | "domain_not_allowed" | "college_not_configured" };
+  | { ok: false; reason: "unverified_email" | "domain_not_allowed" | "college_not_configured" | "joining_paused" };
 
 function defaultDisplayName(identity: ProviderIdentity): string {
   // Strip control, bidi and zero-width characters so a name can't be disguised or reordered.
@@ -32,10 +33,13 @@ function defaultDisplayName(identity: ProviderIdentity): string {
  */
 export async function completeSignIn(identity: ProviderIdentity): Promise<SignInResult> {
   if (!identity.emailVerified) return { ok: false, reason: "unverified_email" };
-  const { allowedDomains, testEmails, DEFAULT_COLLEGE_SLUG } = env();
+  const { allowedDomains, testEmails, ownerEmails, DEFAULT_COLLEGE_SLUG } = env();
   if (!isAllowedEmail(identity.email, allowedDomains, testEmails)) return { ok: false, reason: "domain_not_allowed" };
   const domain = emailDomain(identity.email)!;
   const email = identity.email.trim().toLowerCase();
+
+  const isOwner = ownerEmails.includes(email);
+  const { joiningOn } = await siteSettings();
 
   const result = await asSystem(async (tx) => {
     // The college is the one whose domain matches exactly, or whose domain family the address is
@@ -55,6 +59,7 @@ export async function completeSignIn(identity: ProviderIdentity): Promise<SignIn
     const [existing] = await tx<{ emailVerifiedAt: Date | null; onboardedAt: Date | null }[]>`
       select email_verified_at, onboarded_at from restix.profiles where id = ${identity.id} for update`;
     if (!existing) {
+      if (!joiningOn && !isOwner) return { ok: false as const, reason: "joining_paused" as const };
       await tx`insert into restix.profiles (id, college_id, display_name, email_verified_at)
                values (${identity.id}, ${college.collegeId}, ${defaultDisplayName(identity)}, now())
                on conflict (id) do nothing`;
@@ -71,9 +76,21 @@ export async function completeSignIn(identity: ProviderIdentity): Promise<SignIn
   });
 
   if (!result.ok) return result;
+  if (isOwner) await makeOwner(identity.id);
   if (result.newlyVerified) await track("email_verified", { userId: identity.id });
   await track("signed_in", { userId: identity.id });
   return { ok: true, isNew: result.isNew, onboarded: result.onboarded };
+}
+
+/** An address in OWNER_EMAILS runs the whole site. Google confirmed the address above; nothing a person types gets here. */
+async function makeOwner(userId: string): Promise<void> {
+  await asSystem(async (tx) => {
+    const done = await tx`
+      insert into restix.admin_roles (user_id, role, platform) values (${userId}, 'admin', true)
+      on conflict (user_id) do update set role = 'admin', platform = true where not admin_roles.platform returning user_id`;
+    if (done.length) await tx`insert into restix.moderation_actions (actor_id, action, reason, user_id, metadata)
+      values (null, 'grant_role', 'Runs ResTix (OWNER_EMAILS)', ${userId}, ${tx.json({ to: "platform" })})`;
+  });
 }
 
 /** Local dev sign-in needs an auth.users row, which Supabase would normally own. Never used with Supabase. */

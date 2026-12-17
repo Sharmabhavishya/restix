@@ -4,7 +4,7 @@
 import postgres from "postgres";
 import { migrate } from "./migrate";
 import nodemailer from "nodemailer";
-import { makeOwner } from "./owner";
+import { makeListedOwners, makeOwner } from "./owner";
 import { addRealEvents } from "./real-events";
 
 /** Signs in to the mail server without sending, so the build log says whether emails can go out. Never fails a release. */
@@ -30,6 +30,7 @@ async function main() {
   try {
     console.log(`release: events added: ${(await addRealEvents(sql)).join(", ") || "none"}`);
     console.log(`release: platform admin: ${await makeOwner(sql)}`);
+    console.log(`release: owners: ${await makeListedOwners(sql, process.env.OWNER_EMAILS)}`);
   } finally { await sql.end(); }
   console.log(`release: emails: ${await checkMail()}`);
 }

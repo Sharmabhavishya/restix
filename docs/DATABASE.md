@@ -307,3 +307,10 @@ student went from 90 ms to 8 ms; same rows returned.
 - `account_activity(user)`: last sign-in and whether they finished joining, only for accounts the caller may moderate.
 - `moderation_actions.action` also allows `delete_user` (`deleteStudent` in `src/server/admin.ts`, platform admin only).
 - The release step (`scripts/owner.ts`) makes the only admin a platform admin, once. With several admins it changes nothing.
+
+## Site control (20261217090000_site_control.sql)
+
+- `site_settings`: one row; selling, requests, joining and emails on or off, and the message on every page. No grants:
+  the server reads it (`src/server/site-settings.ts`) and only `src/server/owner.ts` writes it.
+- `guard_paused` (listings, inquiries): the pauses hold in the database (`RX001`, `RX002`); the owner is not stopped.
+- `moderation_actions.action` also allows `site_settings`, `edit_listing`, `delete_listing`, `close_deal`, `edit_user`.

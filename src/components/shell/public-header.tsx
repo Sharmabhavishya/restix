@@ -2,13 +2,15 @@ import Link from "next/link";
 import { Wordmark } from "../logo";
 import { ButtonLink } from "../ui/button";
 import { CONTACT_EMAIL } from "@/lib/contact";
+import { SiteNotice } from "../site-notice";
 import { getViewer } from "@/server/auth/viewer";
 
 /** hideSignIn: on the sign-in page itself, where the button would repeat the page. */
 export async function PublicHeader({ hideSignIn = false }: { hideSignIn?: boolean } = {}) {
   const viewer = await getViewer().catch(() => null);
   const signedIn = viewer && (viewer.access === "ok" || viewer.access === "restricted");
-  return (
+  return (<>
+    <SiteNotice />
     <header className="mx-auto flex h-16 w-full max-w-[1200px] items-center justify-between px-4 sm:px-6">
       <Link href="/" className="tap -mx-2 px-2 pt-1">
         <Wordmark className="text-[26px]" />
@@ -28,7 +30,7 @@ export async function PublicHeader({ hideSignIn = false }: { hideSignIn?: boolea
         )}
       </nav>
     </header>
-  );
+  </>);
 }
 
 export function PublicFooter() {

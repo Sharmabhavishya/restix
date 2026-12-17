@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { inject } from "vitest";
 import postgres from "postgres";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { makeOwner } from "../../scripts/owner";
 import { db, makeEvent, makeListing, makeUser, outcome } from "./helpers";
 
@@ -56,7 +56,7 @@ describe("the person who runs ResTix", () => {
   });
 
   it("can't be demoted, restricted or deleted by a college admin, in the app or straight in the database", async () => {
-    const { deleteStudent } = await admin();
+    const { deleteStudent } = await import("@/server/owner");
     const { moderateUser, setRole } = await moderation();
     const [boss, other, local] = [await makeBoss(), await makeBoss(), await makeUser({ role: "admin" })];
     expect((await setRole(local.id, { userId: boss.id, role: null, reason: why })).ok).toBe(false);
@@ -69,7 +69,7 @@ describe("the person who runs ResTix", () => {
   });
 
   it("deletes an account only with its name typed back, and keeps the reason", async () => {
-    const { deleteStudent } = await admin();
+    const { deleteStudent } = await import("@/server/owner");
     const [boss, local, student] = [await makeBoss(), await makeUser({ role: "admin" }), await makeUser()];
     await makeListing(student.id, await makeEvent());
     const name = `User ${student.id.slice(0, 4)}`;
@@ -80,6 +80,70 @@ describe("the person who runs ResTix", () => {
       select (select count(*)::int from restix.profiles where id = ${student.id}) as people,
              (select count(*)::int from restix.moderation_actions where actor_id = ${boss.id} and action = 'delete_user' and reason = ${why}) as logged`);
     expect(left).toEqual({ people: 0, logged: 1 });
+  });
+});
+
+describe("the control room", () => {
+  const open = { sellingOn: true, requestsOn: true, joiningOn: true, emailsOn: true, notice: null };
+  afterEach(async () => {
+    await asSystem((tx) => tx`update restix.site_settings set selling_on = true, requests_on = true, joining_on = true, emails_on = true, notice = null`);
+    (await import("@/server/site-settings")).forgetSiteSettings();
+  });
+
+  it("pauses selling, requests and joining for students, in the database too, and only the owner can", async () => {
+    const { saveSiteSettings } = await import("@/server/owner");
+    const { completeSignIn } = await import("@/server/auth/complete-sign-in");
+    const { sendInquiry } = await import("@/server/inquiries");
+    const [boss, local, student] = [await makeBoss(), await makeUser({ role: "admin" }), await makeUser()];
+    const l = await makeListing(boss.id); const draft = await makeListing(student.id, { status: "draft" });
+    expect((await saveSiteSettings(local.id, open)).ok).toBe(false);
+    expect((await saveSiteSettings(boss.id, { ...open, sellingOn: false, requestsOn: false, joiningOn: false, notice: "back soon" })).ok).toBe(true);
+    expect(await outcome(asUser(student.id, (tx) => tx`update restix.ticket_listings set status = 'active', version = version + 1 where id = ${draft.listingId}`))).toBe("RX001");
+    expect(await sendInquiry(student.id, { listingId: l.listingId, quantity: 1, message: "hi, is it still there?" })).toMatchObject({ ok: false, error: expect.stringContaining("paused") });
+    expect(await outcome(asUser(student.id, (tx) => tx`select * from restix.site_settings`))).toBe("42501");
+    const id = randomUUID(); const email = `late-${id.slice(0, 8)}@snu.edu.in`;
+    await asSystem((tx) => tx`insert into auth.users (id, email, email_confirmed_at) values (${id}, ${email}, now())`);
+    expect(await completeSignIn({ id, email, emailVerified: true })).toEqual({ ok: false, reason: "joining_paused" });
+    expect(await completeSignIn({ id: student.id, email: student.email, emailVerified: true })).toMatchObject({ ok: true });
+  });
+
+  it("lets only the owner change or delete a ticket, stop a deal and move a student", async () => {
+    const o = await import("@/server/owner");
+    const [boss, local, seller, buyer] = [await makeBoss(), await makeUser({ role: "admin" }), await makeUser(), await makeUser()];
+    const l = await makeListing(seller.id);
+    const [i] = await asSystem((tx) => tx<{ id: string }[]>`insert into restix.inquiries (listing_id, buyer_id, seller_id, quantity_requested, message) values (${l.listingId}, ${buyer.id}, ${seller.id}, 1, 'hello there') returning id`);
+    const far = await farCollege();
+    const all = (who: string) => [
+      () => o.editListing(who, { listingId: l.listingId, pricePaise: 45000, quantity: 2, clearNotes: false, reason: why }),
+      () => o.closeDeal(who, { inquiryId: i.id, reason: why }),
+      () => o.editStudent(who, { userId: seller.id, collegeId: far, clearNumber: true, reason: why }),
+    ];
+    for (const go of all(local.id)) expect((await go()).ok).toBe(false);
+    for (const go of all(boss.id)) expect(await go()).toMatchObject({ ok: true });
+    const [now] = await asSystem((tx) => tx`select l.asking_price_paise, l.quantity, l.status_reason, i.status, p.college_id from restix.ticket_listings l
+      join restix.inquiries i on i.listing_id = l.id join restix.profiles p on p.id = l.seller_id where l.id = ${l.listingId}`);
+    expect(now).toMatchObject({ askingPricePaise: 45000, quantity: 2, statusReason: `Changed by ResTix: ${why}`, status: "closed", collegeId: far });
+    expect((await o.deleteListing(local.id, { listingId: l.listingId, reason: why })).ok).toBe(false);
+    expect((await o.deleteListing(boss.id, { listingId: l.listingId, reason: why })).ok).toBe(true);
+    const [{ n }] = await asSystem((tx) => tx<{ n: number }[]>`select count(*)::int as n from restix.moderation_actions where actor_id = ${boss.id}`);
+    expect(n).toBe(4);
+  });
+
+  it("gives an address in OWNER_EMAILS the role when Google confirms it, and nobody else", async () => {
+    const { completeSignIn } = await import("@/server/auth/complete-sign-in");
+    const { env } = await import("@/server/env");
+    const id = randomUUID(); const email = `chief.${id.slice(0, 8)}@gmail.com`;
+    env().ownerEmails.push(email); env().testEmails.push(email);
+    const role = () => asSystem((tx) => tx`select role, platform from restix.admin_roles where user_id = ${id}`);
+    try {
+      await asSystem((tx) => tx`insert into auth.users (id, email, email_confirmed_at) values (${id}, ${email}, now())`);
+      expect((await completeSignIn({ id, email, emailVerified: false })).ok).toBe(false);
+      expect(await role()).toHaveLength(0);
+      expect((await completeSignIn({ id, email, emailVerified: true })).ok).toBe(true);
+      expect(await role()).toMatchObject([{ role: "admin", platform: true }]);
+      expect((await completeSignIn({ id, email, emailVerified: true })).ok).toBe(true); // again: no error, no second entry
+      expect(await asSystem((tx) => tx`select 1 from restix.moderation_actions where user_id = ${id}`)).toHaveLength(1);
+    } finally { env().ownerEmails.pop(); env().testEmails.pop(); }
   });
 });
 

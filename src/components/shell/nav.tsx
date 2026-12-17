@@ -4,13 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
-  BarChart3, CalendarDays, ClipboardCheck, Flag, Gavel, Inbox, LayoutDashboard, LayoutList, Menu, ScrollText, Search, ShieldCheck, Tag, User, Users, X, GraduationCap } from "lucide-react";
+  BarChart3, CalendarDays, ClipboardCheck, Flag, Gavel, Inbox, LayoutDashboard, LayoutList, Menu, ScrollText, Search, ShieldCheck, Tag, User, Users, X, GraduationCap, SlidersHorizontal } from "lucide-react";
 import { Wordmark } from "../logo";
 import { Glide } from "../ui/glide";
 
 const ICONS = {
   search: Search, calendar: CalendarDays, tag: Tag, list: LayoutList, inbox: Inbox, user: User,
-  flag: Flag, review: ClipboardCheck, users: Users, gavel: Gavel, log: ScrollText, chart: BarChart3, dash: LayoutDashboard, team: ShieldCheck, shield: ShieldCheck, college: GraduationCap,
+  flag: Flag, review: ClipboardCheck, users: Users, gavel: Gavel, log: ScrollText, chart: BarChart3, dash: LayoutDashboard, team: ShieldCheck, shield: ShieldCheck, college: GraduationCap, control: SlidersHorizontal,
 } as const;
 
 export interface NavItem {

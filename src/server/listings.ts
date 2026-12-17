@@ -12,6 +12,7 @@ import { asSystem, asUser, pgCode, PG, type Tx } from "./db";
 import { available, eventOptionsIn } from "./events";
 import { track } from "./analytics";
 import { allow } from "./rate-limit";
+import { SELLING_PAUSED } from "./site-settings";
 import { alertAdmin, alertWanted } from "./alerts";
 
 export interface ListingCard {
@@ -644,6 +645,7 @@ const STALE = "This listing changed since you opened it (maybe in another tab). 
 
 function writeError(err: unknown): { ok: false; error: string } {
   const code = pgCode(err);
+  if (code === "RX001") return { ok: false, error: SELLING_PAUSED };
   if (code === PG.serializationFailure) return { ok: false, error: STALE };
   if (code === PG.insufficientPrivilege) return { ok: false, error: "You don't have permission to do that." };
   if (code === PG.checkViolation) return { ok: false, error: "Some values are out of range. Check the form and try again." };

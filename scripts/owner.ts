@@ -15,3 +15,19 @@ export async function makeOwner(sql: postgres.Sql): Promise<string> {
     return "the only admin now runs every college";
   });
 }
+
+/** Gives the role to owners (OWNER_EMAILS) who joined before it was theirs. The rest get it when they sign in. */
+export async function makeListedOwners(sql: postgres.Sql, raw: string | undefined): Promise<string> {
+  const emails = (raw ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (!emails.length) return "none listed";
+  return sql.begin(async (tx) => {
+    const done = await tx<{ user_id: string }[]>`
+      insert into restix.admin_roles (user_id, role, platform)
+      select pp.user_id, 'admin', true from restix.profile_private pp join restix.profiles p on p.id = pp.user_id
+      where lower(pp.email) = any(${emails}) and p.email_verified_at is not null
+      on conflict (user_id) do update set role = 'admin', platform = true where not admin_roles.platform returning user_id`;
+    for (const { user_id } of done) await tx`insert into restix.moderation_actions (actor_id, action, reason, user_id, metadata)
+      values (null, 'grant_role', 'Runs ResTix (OWNER_EMAILS)', ${user_id}, ${tx.json({ to: "platform" })})`;
+    return `${emails.length} listed, ${done.length} given the role now`;
+  });
+}

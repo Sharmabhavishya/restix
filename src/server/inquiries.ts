@@ -3,6 +3,7 @@ import type { ListingStatus } from "@/lib/listing-rules";
 import { asUser, pgCode, PG } from "./db";
 import { track } from "./analytics";
 import { allow } from "./rate-limit";
+import { REQUESTS_PAUSED } from "./site-settings";
 import { displayStatus, getListing } from "./listings";
 import { insertOffer, offerError } from "./offers";
 import { alertNewRequest, alertReply } from "./alerts";
@@ -80,6 +81,7 @@ export async function sendInquiry(
     await alertNewRequest(inquiryId);
     return { ok: true };
   } catch (err) {
+    if (pgCode(err) === "RX002") return { ok: false, error: REQUESTS_PAUSED };
     const why = offerError(err);
     if (why) return { ok: false, error: why };
     if (pgCode(err) === PG.uniqueViolation) return { ok: false, error: "You've already contacted this seller about this listing. Check your inquiries." };

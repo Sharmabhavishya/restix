@@ -6,10 +6,12 @@ import { requireModerator } from "@/server/auth/viewer";
 import { person, type PersonListing } from "@/server/admin";
 import { REPORT_REASONS } from "@/lib/validation";
 import { formatDateTime, formatLongDate, relativeTime } from "@/lib/format";
-import { formatPaise } from "@/lib/money";
+import { formatPaise, paiseToInput } from "@/lib/money";
 import { ModForm, type ModOp } from "../../mod-form";
 import { roleOps, statusOps } from "../ops";
 import { DeletePerson } from "./delete-person";
+import { EditListing, EditStudent, OwnerDecision } from "./owner-forms";
+import { everyCollege } from "@/server/owner";
 import { StatusPill } from "@/components/listing-bits";
 import { KeyValue, Notice, PageTitle, Panel, PanelHeader, Pill } from "@/components/ui/bits";
 
@@ -37,6 +39,7 @@ export default async function PersonPage({ params }: PageProps<"/admin/users/[id
   const p = /^[0-9a-f-]{36}$/i.test(id) ? await person(mod.id, id) : null;
   if (!p) notFound();
   const me = p.id === mod.id;
+  const colleges = mod.platform && !p.platform ? await everyCollege() : [];
   const status = me ? [] : statusOps(p, mod);
   const roles = me ? [] : roleOps(p, mod);
 
@@ -64,7 +67,15 @@ export default async function PersonPage({ params }: PageProps<"/admin/users/[id
                 {(!me || mod.platform) && (
                   <details className="mt-1">
                     <summary className="tap w-fit cursor-pointer list-none text-[14px] font-medium text-accent-strong underline-offset-4 hover:underline [&::-webkit-details-marker]:hidden">Actions</summary>
-                    <div className="mt-3"><ModForm hidden={{ listingId: l.id }} compact ops={listingOps(l)} placeholder="Shown to the seller" /></div>
+                    <div className="mt-3 flex flex-col gap-6">
+                      <ModForm hidden={{ listingId: l.id }} compact ops={listingOps(l)} placeholder="Shown to the seller" />
+                      {mod.platform && (
+                        <div className="grid gap-6 border-t border-rule pt-5 sm:grid-cols-2">
+                          {["active", "paused", "pending_review", "draft"].includes(l.status) && <EditListing listingId={l.id} price={paiseToInput(l.askingPricePaise)} quantity={l.quantity} />}
+                          <OwnerDecision target={l.id} op="delete-listing" label="Hold to delete for good" />
+                        </div>
+                      )}
+                    </div>
                   </details>
                 )}
               </li>
@@ -79,6 +90,12 @@ export default async function PersonPage({ params }: PageProps<"/admin/users/[id
                   <Pill tone={d.handedOver ? "positive" : d.status === "accepted" ? "accent" : "neutral"}>{d.handedOver ? "handed over" : d.status}</Pill>
                 </div>
                 <p className="mt-0.5 text-[13px] text-muted"><Link href={`/listings/${d.listingId}`} className="underline-offset-4 hover:underline">{d.event}</Link> · <span className="num">{d.quantity} × {formatPaise(d.pricePaise)}</span> · {relativeTime(d.createdAt)}</p>
+                {mod.platform && ["pending", "accepted"].includes(d.status) && (
+                  <details className="mt-1">
+                    <summary className="tap w-fit cursor-pointer list-none text-[14px] font-medium text-accent-strong underline-offset-4 hover:underline [&::-webkit-details-marker]:hidden">Stop this</summary>
+                    <div className="mt-3"><OwnerDecision target={d.id} op="close-deal" label="Hold to stop it" /></div>
+                  </details>
+                )}
               </li>
             ))}
           </Section>
@@ -119,6 +136,7 @@ export default async function PersonPage({ params }: PageProps<"/admin/users/[id
           {!me && !p.platform && p.role && !status.length && <Panel className="p-5 text-sm text-muted">Only the person who runs ResTix can act on a team member.</Panel>}
           {status.length > 0 && <Panel><PanelHeader title="Account status" sub="Restricted: can look, can't list or ask. Suspended: locked out, and their tickets come down." /><div className="px-5 pb-5"><ModForm hidden={{ userId: p.id }} compact ops={status} placeholder="Shown to the person" /></div></Panel>}
           {roles.length > 0 && <Panel><PanelHeader title="Role" sub="Moderators and college admins see only their own college." /><div className="px-5 pb-5"><ModForm hidden={{ userId: p.id }} compact ops={roles} reasonLabel="Reason for the role change" /></div></Panel>}
+          {colleges.length > 0 && <Panel><PanelHeader title="Details" /><div className="px-5 pb-5"><EditStudent userId={p.id} collegeId={p.collegeId} hasNumber={Boolean(p.whatsappNumber)} colleges={colleges} /></div></Panel>}
           {mod.platform && !me && !p.platform && <DeletePerson userId={p.id} name={p.displayName} />}
         </div>
       </div>

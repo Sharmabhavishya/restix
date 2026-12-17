@@ -13,6 +13,8 @@ const schema = z
     ALLOWED_EMAIL_DOMAINS: z.string().min(1, "ALLOWED_EMAIL_DOMAINS is required"),
     // Temporary: exact non-college addresses allowed in for testing (comma-separated). Delete to switch off.
     TEST_EMAILS: z.string().optional(),
+    // Exact addresses that run the whole site. They may sign in, and get the platform admin role when they do.
+    OWNER_EMAILS: z.string().optional(),
     DEFAULT_COLLEGE_SLUG: z.string().optional(),
     DEV_AUTH_SECRET: z.string().optional(),
     // Email alerts over SMTP (a separate Gmail account with an app password works and is free).
@@ -32,7 +34,7 @@ const schema = z
     }
   });
 
-export type Env = z.infer<typeof schema> & { allowedDomains: string[]; testEmails: string[] };
+export type Env = z.infer<typeof schema> & { allowedDomains: string[]; testEmails: string[]; ownerEmails: string[] };
 
 let cached: Env | undefined;
 
@@ -47,7 +49,8 @@ export function env(): Env {
   cached = {
     ...parsed.data,
     allowedDomains: parseDomainList(parsed.data.ALLOWED_EMAIL_DOMAINS),
-    testEmails: parseEmailList(parsed.data.TEST_EMAILS),
+    testEmails: parseEmailList([parsed.data.TEST_EMAILS, parsed.data.OWNER_EMAILS].filter(Boolean).join(",")),
+    ownerEmails: parseEmailList(parsed.data.OWNER_EMAILS),
   };
   return cached;
 }

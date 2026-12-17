@@ -665,3 +665,13 @@ original phone files.
   "Coming up / be first" on the home page instead of "On the exchange right now / none yet".
 - Every admin page opens on a phone without sideways scrolling.
 - Not tested: Safari and a real iPhone.
+
+## Control room and owner addresses (17 December 2026)
+
+- `OWNER_EMAILS`: an address there signs in and runs the whole site from then on (also granted in the release step).
+- `/admin/control`, platform admin only: pause selling, requests, joining or student emails, and a message on every page.
+- On a student's page the owner can also change a price or number, delete a ticket, stop a deal, move a student to
+  another college and remove a WhatsApp number. Each needs a reason and lands in the audit log.
+- Left out on purpose: reading private messages (the privacy page promises otherwise) and editing the audit log.
+- New uses of `asSystem`: `owner.ts` and `site-settings.ts`. No signed-in role has these rights, so a policy bug can't
+  hand them to anyone; the caller's role is checked in the same transaction.

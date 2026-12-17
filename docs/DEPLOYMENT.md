@@ -27,6 +27,7 @@ See `.env.example`. Production values:
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the project's publishable key (`sb_publishable_...`) |
 | `ALLOWED_EMAIL_DOMAINS` | the verified institutional domains: `snu.edu.in` (exact) and `*.iitm.ac.in` (a domain family: the domain and addresses under it, never `alumni.*`). The full list for SNU, the 23 IITs and the 3 BITS campuses is in `.env.example` |
 | `DEFAULT_COLLEGE_SLUG` | e.g. `snu` (the college that `TEST_EMAILS` testers join) |
+| `OWNER_EMAILS` | comma-separated exact addresses that run the whole site. They may sign in and become platform admins when they do. Taking one off stops new grants, not the role: use `npm run admin:grant -- <email> none` |
 | `CRON_SECRET` | 32+ random characters. |
 
 Never set `DEV_AUTH_SECRET` or `RESTIX_LOCAL_PROD_TEST` in production. Dev sign-in is also

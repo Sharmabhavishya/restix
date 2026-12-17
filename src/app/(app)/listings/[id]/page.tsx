@@ -264,7 +264,7 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
             <div className="mt-5 border-t border-rule pt-5">
               {mine ? (
                 <div className="flex flex-col gap-3">
-                  {listing.statusReason && (status === "removed" || status === "rejected") && (
+                  {listing.statusReason && (status === "removed" || status === "rejected" || listing.statusReason.startsWith("Changed by ResTix")) && (
                     <Notice tone="warning" title={STATUS_LABEL[status]}>{listing.statusReason}</Notice>
                   )}
                   {listing.buyerCollegeNames.length > 0 && (

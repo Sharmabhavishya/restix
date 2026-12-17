@@ -51,6 +51,7 @@ export default defineConfig({
         DEV_AUTH_SECRET: "e2e-secret-e2e-secret-e2e-secret-0123",
         ALLOWED_EMAIL_DOMAINS: "snu.edu.in,*.goa.bits-pilani.ac.in",
         DEFAULT_COLLEGE_SLUG: "snu",
+        OWNER_EMAILS: "owner.e2e@gmail.com",
         CRON_SECRET: "e2e-cron-secret-0123456789",
       },
     },
