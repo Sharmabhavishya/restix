@@ -194,7 +194,7 @@ export interface Person {
 
 /**
  * One account and what it did: tickets, deals, reports and decisions, newest first. Never the words of a
- * message. Null outside the moderator's college, unless they run the whole site.
+ * message: only the owner can open those, one deal at a time (dealProof in owner.ts). Null outside the moderator's college, unless they run the whole site.
  */
 export async function person(modId: string, id: string): Promise<Person | null> {
   return asUser(modId, async (tx) => {

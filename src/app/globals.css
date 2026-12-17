@@ -982,3 +982,12 @@ dialog.sheet { max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain
   .how-yes { animation: how-pop 560ms var(--ease-out-expo) 2250ms both; }
 }
 
+
+/* A printed or PDF page is the page itself: no menus, bars or buttons around it. */
+@media print {
+  aside, nav, #mobile-menu, .md\:hidden, button { display: none !important; }
+  #main { max-width: none; padding: 0; }
+  /* Dark mode's light text would print as pale grey. */
+  body, body * { color: #000 !important; }
+  @page { margin: 14mm; }
+}

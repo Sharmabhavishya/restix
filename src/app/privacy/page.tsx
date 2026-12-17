@@ -136,7 +136,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Your WhatsApp number stays private until a seller accepts a request.</strong> Only then can the two people in that
-          request see the numbers they chose to share, and nobody else can.
+          request see the numbers they chose to share. No other student can.
         </li>
         <li>
           <strong>No other student sees your email address.</strong>
@@ -144,7 +144,7 @@ export default function PrivacyPage() {
         <li>
           <strong>The ResTix team</strong> (our admin and moderators) can see account details such as names and email addresses, and what an
           account did (its listings, requests, agreed prices and reports), to run the service and keep it safe. Only the admin can see WhatsApp numbers on accounts and export account details for our
-          records. The people who run ResTix can also change or remove a ticket, stop a deal, and move or delete an account. Every such change and every export is logged, and exported details are never sold or used for advertising.
+          records. The people who run ResTix can also change or remove a ticket, stop a deal, and move or delete an account. They can read the messages in a request when they need to settle a problem or show what happened. Every such change, every conversation they open and every export is logged, and exported details are never sold or used for advertising.
         </li>
         <li>
           Saved listings are visible only to you. &quot;I want a ticket&quot; marks are only ever shown as a count, never with names.

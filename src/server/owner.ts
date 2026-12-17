@@ -120,3 +120,55 @@ export async function deleteStudent(ownerId: string, input: { userId: string; co
 export async function everyCollege(): Promise<{ id: string; shortName: string }[]> {
   return asSystem((tx) => tx<{ id: string; shortName: string }[]>`select id, short_name from restix.colleges order by short_name`);
 }
+
+export interface DealSide { id: string; name: string; email: string | null; college: string; whatsapp: string | null; /** The number the other person got to see, if any. */ sharedNumber: string | null }
+export interface DealProof {
+  id: string; event: string; type: string; listingId: string; quantity: number; status: string; askingPaise: number; agreedPaise: number | null;
+  buyer: DealSide; seller: DealSide;
+  /** Everything that happened between them, oldest first. */
+  steps: { at: Date; by: "buyer" | "seller"; kind: "message" | "reply" | "offer" | "result"; text: string | null; amountPaise: number | null; state: string | null }[];
+}
+
+/**
+ * One deal with every word in it, as proof of who said what. Owner only. Each look is written to the audit log
+ * (once per ten minutes for the same deal), so it can also be shown who read it and when.
+ */
+export async function dealProof(ownerId: string, inquiryId: string): Promise<DealProof | null> {
+  return asSystem(async (tx) => {
+    const [me] = await tx`select 1 from restix.admin_roles r join restix.profiles p on p.id = r.user_id
+      where r.user_id = ${ownerId} and r.role = 'admin' and r.platform and p.status = 'active'`;
+    if (!me) return null;
+    const [d] = await tx<{
+      id: string; event: string; type: string; listingId: string; quantity: number; status: string; askingPaise: number; agreedPaise: number | null;
+      buyerId: string; sellerId: string; message: string; createdAt: Date; reply: string | null; respondedAt: Date | null; buyerNumber: string | null; sellerNumber: string | null;
+    }[]>`
+      select i.id, e.name as event, t.name as type, l.id as listing_id, i.quantity_requested as quantity, i.status, l.asking_price_paise as asking_paise,
+             i.agreed_price_paise as agreed_paise, i.buyer_id, i.seller_id, i.message, i.created_at, i.seller_contact_shared as reply, i.responded_at,
+             i.buyer_whatsapp as buyer_number, i.seller_whatsapp as seller_number
+      from restix.inquiries i join restix.ticket_listings l on l.id = i.listing_id join restix.events e on e.id = l.event_id
+      join restix.ticket_types t on t.id = l.ticket_type_id where i.id = ${inquiryId}`;
+    if (!d) return null;
+    const people = await tx<{ id: string; name: string; email: string | null; college: string; whatsapp: string | null }[]>`
+      select p.id, p.display_name as name, pp.email, c.name as college, pp.whatsapp_number as whatsapp
+      from restix.profiles p join restix.colleges c on c.id = p.college_id left join restix.profile_private pp on pp.user_id = p.id
+      where p.id in (${d.buyerId}, ${d.sellerId})`;
+    const offers = await tx<{ fromUser: string; amountPaise: number; status: string; createdAt: Date }[]>`
+      select from_user, amount_paise, status, created_at from restix.offers where inquiry_id = ${inquiryId} order by created_at`;
+    const results = await tx<{ party: "buyer" | "seller"; outcome: string; note: string | null; createdAt: Date }[]>`
+      select party, outcome, note, created_at from restix.transaction_confirmations where inquiry_id = ${inquiryId} order by created_at`;
+    const [seen] = await tx`select 1 from restix.moderation_actions where actor_id = ${ownerId} and action = 'read_deal'
+      and metadata->>'inquiryId' = ${inquiryId} and created_at > now() - interval '10 minutes'`;
+    if (!seen) await audit(tx, ownerId, { action: "read_deal", reason: "Opened the full conversation", listingId: d.listingId, userId: d.sellerId, metadata: { inquiryId } });
+
+    const side = (id: string, sharedNumber: string | null): DealSide => ({ ...people.find((p) => p.id === id)!, sharedNumber });
+    const steps: DealProof["steps"] = [{ at: d.createdAt, by: "buyer", kind: "message", text: d.message, amountPaise: null, state: null }];
+    if (d.respondedAt) steps.push({ at: d.respondedAt, by: "seller", kind: "reply", text: d.reply, amountPaise: null, state: null });
+    for (const o of offers) steps.push({ at: o.createdAt, by: o.fromUser === d.buyerId ? "buyer" : "seller", kind: "offer", text: null, amountPaise: o.amountPaise, state: o.status });
+    for (const r of results) steps.push({ at: r.createdAt, by: r.party, kind: "result", text: r.note, amountPaise: null, state: r.outcome });
+    return {
+      id: d.id, event: d.event, type: d.type, listingId: d.listingId, quantity: d.quantity, status: d.status, askingPaise: d.askingPaise, agreedPaise: d.agreedPaise,
+      buyer: side(d.buyerId, d.buyerNumber), seller: side(d.sellerId, d.sellerNumber),
+      steps: steps.sort((a, b) => a.at.getTime() - b.at.getTime()),
+    };
+  });
+}

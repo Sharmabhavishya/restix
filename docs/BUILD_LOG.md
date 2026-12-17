@@ -672,6 +672,12 @@ original phone files.
 - `/admin/control`, platform admin only: pause selling, requests, joining or student emails, and a message on every page.
 - On a student's page the owner can also change a price or number, delete a ticket, stop a deal, move a student to
   another college and remove a WhatsApp number. Each needs a reason and lands in the audit log.
-- Left out on purpose: reading private messages (the privacy page promises otherwise) and editing the audit log.
+- Left out on purpose: editing the audit log.
 - New uses of `asSystem`: `owner.ts` and `site-settings.ts`. No signed-in role has these rights, so a policy bug can't
   hand them to anyone; the caller's role is checked in the same transaction.
+
+## Conversations as proof (17 December 2026)
+
+- `/admin/deals/<id>`, platform admin only: every message, offer, number and result of one deal with its time, printable.
+  Each opening is in the audit log. The privacy page says so in one sentence, and no longer says that nobody else can
+  see a shared number (admins always could).

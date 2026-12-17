@@ -129,6 +129,18 @@ describe("the control room", () => {
     expect(n).toBe(4);
   });
 
+  it("opens a whole conversation for the owner only, and logs it once", async () => {
+    const { dealProof } = await import("@/server/owner");
+    const [boss, local, seller, buyer] = [await makeBoss(), await makeUser({ role: "admin" }), await makeUser(), await makeUser()];
+    const l = await makeListing(seller.id);
+    const [i] = await asSystem((tx) => tx<{ id: string }[]>`insert into restix.inquiries (listing_id, buyer_id, seller_id, quantity_requested, message) values (${l.listingId}, ${buyer.id}, ${seller.id}, 1, 'I will pay after I see it') returning id`);
+    for (const other of [local, seller, buyer]) expect(await dealProof(other.id, i.id)).toBeNull();
+    const got = await dealProof(boss.id, i.id);
+    expect(got).toMatchObject({ buyer: { id: buyer.id, email: buyer.email }, seller: { id: seller.id }, steps: [{ by: "buyer", kind: "message", text: "I will pay after I see it" }] });
+    await dealProof(boss.id, i.id);
+    expect(await asSystem((tx) => tx`select 1 from restix.moderation_actions where action = 'read_deal' and metadata->>'inquiryId' = ${i.id}`)).toHaveLength(1);
+  });
+
   it("gives an address in OWNER_EMAILS the role when Google confirms it, and nobody else", async () => {
     const { completeSignIn } = await import("@/server/auth/complete-sign-in");
     const { env } = await import("@/server/env");

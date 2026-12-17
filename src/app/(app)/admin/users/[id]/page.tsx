@@ -90,6 +90,8 @@ export default async function PersonPage({ params }: PageProps<"/admin/users/[id
                   <Pill tone={d.handedOver ? "positive" : d.status === "accepted" ? "accent" : "neutral"}>{d.handedOver ? "handed over" : d.status}</Pill>
                 </div>
                 <p className="mt-0.5 text-[13px] text-muted"><Link href={`/listings/${d.listingId}`} className="underline-offset-4 hover:underline">{d.event}</Link> · <span className="num">{d.quantity} × {formatPaise(d.pricePaise)}</span> · {relativeTime(d.createdAt)}</p>
+                {/* No prefetch: opening a conversation is logged, so it must only happen on a tap. */}
+                {mod.platform && <Link href={`/admin/deals/${d.id}`} prefetch={false} className="tap mt-1 inline-block text-[14px] font-medium text-accent-strong underline-offset-4 hover:underline">Read the conversation</Link>}
                 {mod.platform && ["pending", "accepted"].includes(d.status) && (
                   <details className="mt-1">
                     <summary className="tap w-fit cursor-pointer list-none text-[14px] font-medium text-accent-strong underline-offset-4 hover:underline [&::-webkit-details-marker]:hidden">Stop this</summary>

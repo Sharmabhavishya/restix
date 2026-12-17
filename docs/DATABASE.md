@@ -314,3 +314,5 @@ student went from 90 ms to 8 ms; same rows returned.
   the server reads it (`src/server/site-settings.ts`) and only `src/server/owner.ts` writes it.
 - `guard_paused` (listings, inquiries): the pauses hold in the database (`RX001`, `RX002`); the owner is not stopped.
 - `moderation_actions.action` also allows `site_settings`, `edit_listing`, `delete_listing`, `close_deal`, `edit_user`.
+
+- `read_deal` (20261217110000_deal_proof.sql): the owner opened a whole conversation (`dealProof`, `/admin/deals/<id>`).
