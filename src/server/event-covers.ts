@@ -1,5 +1,4 @@
 import "server-only";
-import sharp from "sharp";
 import { asUser, pgCode, PG } from "./db";
 
 // Event cover images. Whatever comes in (a phone photo, a poster PNG) leaves as one WebP at most
@@ -26,6 +25,7 @@ export async function processCover(file: File): Promise<CoverResult<{ cover: Cov
   try {
     const input = Buffer.from(await file.arrayBuffer());
     // limitInputPixels stops decompression bombs; failOn catches truncated or fake files.
+    const { default: sharp } = await import("sharp"); // heavy, and only an upload needs it
     const base = sharp(input, { limitInputPixels: 40_000_000, failOn: "error", animated: false }).rotate();
     const meta = await base.metadata();
     // The browser-reported type is only a hint; what the bytes really are decides.

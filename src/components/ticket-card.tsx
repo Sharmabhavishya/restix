@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { eventPhoto } from "@/lib/event-photos";
 import { ViewTransition, type CSSProperties, type ReactNode } from "react";
 import { CheckCircle2, Clock, Flame, HandCoins, Sparkles } from "lucide-react";
@@ -177,7 +177,7 @@ export function TicketCard({
             </span>
             <span className="flex flex-col items-end">
               <span className={`tix-price num ${deal?.tier ? PRICE_TONE[deal.tier] : "text-ink"}`}>
-                {pricePending ? "₹ —" : roll ? <NumberRoll text={formatPaise(listing.askingPricePaise)} /> : formatPaise(listing.askingPricePaise)}
+                {pricePending ? "₹ —" : <NumberRoll rollIn={!roll} text={formatPaise(listing.askingPricePaise)} />}
               </span>
               <span className="text-[12px] text-[var(--band-ink)]">{listing.quantity > 1 ? "each" : "asking"}</span>
             </span>

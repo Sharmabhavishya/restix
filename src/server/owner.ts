@@ -1,5 +1,5 @@
 import "server-only";
-import { asSystem, pgCode, PG, type Tx } from "./db";
+import { asSystem, pgCode, PG, type Tx, systemQuery } from "./db";
 import { eraseAccount } from "./profile";
 import { audit } from "./moderation";
 import { allow } from "./rate-limit";
@@ -116,9 +116,31 @@ export async function deleteStudent(ownerId: string, input: { userId: string; co
   });
 }
 
+/** Opens a closed account again. Its tickets stay down; the person puts them back up. */
+export async function reopenAccount(ownerId: string, input: { userId: string; reason: string }): Promise<Result> {
+  return asOwner(ownerId, async (tx) => {
+    const done = await tx`update restix.profiles set closed_at = null, status = 'active', status_reason = null where id = ${input.userId} and closed_at is not null returning id`;
+    if (!done.length) return { ok: false, error: "That account isn't closed." };
+    await audit(tx, ownerId, { action: "reopen_account", reason: input.reason, userId: input.userId });
+    return { ok: true, message: "Open again. They can sign in now." };
+  });
+}
+
+/** Takes down every ticket on the site and closes open requests. Taken down, not deleted: each can be restored. */
+export async function takeDownEverything(ownerId: string, input: { confirm: string; reason: string }): Promise<Result> {
+  if (input.confirm.trim().toLowerCase() !== "take down every ticket") return { ok: false, error: 'Type "take down every ticket" to confirm.' };
+  return asOwner(ownerId, async (tx) => {
+    const closed = await tx`update restix.inquiries set status = 'closed' where status in ('pending', 'accepted') returning id`;
+    const down = await tx`update restix.ticket_listings set status = 'removed', status_reason = ${`Taken down by ResTix: ${input.reason}`.slice(0, 500)}, version = version + 1
+      where status in ('draft', 'active', 'paused', 'pending_review') returning id`;
+    await audit(tx, ownerId, { action: "remove_listing", reason: input.reason, metadata: { everything: true, listings: down.length, requests: closed.length } });
+    return { ok: true, message: `${down.length} ${down.length === 1 ? "ticket" : "tickets"} taken down, ${closed.length} ${closed.length === 1 ? "request" : "requests"} closed.` };
+  });
+}
+
 /** Every college, for the owner's lists. */
 export async function everyCollege(): Promise<{ id: string; shortName: string }[]> {
-  return asSystem((tx) => tx<{ id: string; shortName: string }[]>`select id, short_name from restix.colleges order by short_name`);
+  return systemQuery((sql) => sql<{ id: string; shortName: string }[]>`select id, short_name from restix.colleges order by short_name`);
 }
 
 export interface DealSide { id: string; name: string; email: string | null; college: string; whatsapp: string | null; /** The number the other person got to see, if any. */ sharedNumber: string | null }

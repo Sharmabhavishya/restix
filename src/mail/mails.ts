@@ -61,6 +61,27 @@ export const stillMail = (e: MailEvent): Mail => ({
   button: "Tell buyers", href: "/selling?tab=live",
 });
 
+/** To the seller, when their ticket goes live. */
+export const listedMail = (e: MailEvent, pricePaise: number, listingId: string): Mail => ({
+  subject: `Your ${e.name} ticket is up`,
+  preview: "Share it, and keep an eye on your inbox.",
+  art: { tag: "you're live", title: "it's up.", event: art(e), facts: [e.name, formatDateTime(e.startsAt)], big: formatPaise(pricePaise), bigNote: "asking" },
+  lines: ["Buyers can ask for it now. Share the link in your groups to sell it faster.", "Hand it over or send it first, then take the money. Never the other way round."],
+  button: "See your ticket", href: `/listings/${listingId}`,
+});
+
+/** The morning after the night, to both people in a deal: did the handover happen? */
+export const afterMail = (d: MailDeal, asSeller: boolean): Mail => ({
+  subject: `${d.event.name}: did the handover happen?`,
+  preview: "One tap, so the next buyer knows who to trust.",
+  art: { tag: "how'd it go?", title: "did it happen?", event: art(d.event), facts: [d.event.name, `${asSeller ? "With" : "From"} ${first(d.other)}`, formatDateTime(d.event.startsAt)] },
+  lines: [
+    `Tell us if the handover with ${first(d.other)} happened. It takes one tap, and it's how good sellers stand out.`,
+    "If something went wrong, say so there too. A moderator reads every one.",
+  ],
+  button: "Tell us", href: `/inquiries?tab=${asSeller ? "received" : "sent"}`,
+});
+
 const NOT_YOU = "If this wasn't you, change your Google password and reply to this email.";
 /** The first sign-in. Says what ResTix is, and that alerts are on. */
 export const welcomeMail = (at: Date): Mail => ({

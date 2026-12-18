@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { redirect } from "next/navigation";
 import { safeNext } from "@/lib/safe-redirect";
 import { devAuthEnabled, env, supabaseAuthConfigured } from "@/server/env";
@@ -46,6 +46,8 @@ function errorCopy(code: string | undefined): { title: string; body: string } | 
       return { title: "Email not verified", body: "Google didn't confirm this email address, so we can't let it in. Use your verified college account." };
     case "college_not_configured":
       return { title: "Your college isn't set up yet", body: "Your email domain is allowed but no college is linked to it. Ask the ResTix admins to finish setup." };
+    case "closed":
+      return { title: "This account is closed", body: "It was closed from its Account page. To open it again, write to restix.co@gmail.com from this email address." };
     case "joining_paused":
       return { title: "New accounts are paused", body: "ResTix isn't taking new people right now. If you already have an account, sign in with the same email as before." };
     case "cancelled":

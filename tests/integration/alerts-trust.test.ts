@@ -2,7 +2,7 @@
 // (migration 20261216090000). A tiny SMTP server in this process catches what would have been sent.
 import { createServer, type Server } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { db, makeEvent, makeListing, makeUser, outcome } from "./helpers";
+import { db, makeEvent, makeListing, makeUser, outcome, giveNumber } from "./helpers";
 
 const { asUser, asSystem } = db;
 const inbox: { to: string; body: string }[] = [];
@@ -48,13 +48,13 @@ describe("email alerts", () => {
     const { sendInquiry, respondToInquiry } = await inquiries();
     const [seller, quiet, buyer] = [await makeUser(), await makeUser(), await makeUser()];
     await alertsOn(seller.id); await alertsOn(buyer.id);
-    await asSystem((tx) => tx`update restix.profile_private set whatsapp_number = '+919876543210' where user_id in (${buyer.id}, ${seller.id})`);
+    await giveNumber(buyer.id, '+919876543214'); await giveNumber(seller.id, '+919876543215');
     const loud = await makeListing(seller.id); const silent = await makeListing(quiet.id);
     const secret = "my secret message about the gate";
     expect((await sendInquiry(buyer.id, { listingId: loud.listingId, quantity: 1, message: secret })).ok).toBe(true);
     expect((await sendInquiry(buyer.id, { listingId: silent.listingId, quantity: 1, message: secret })).ok).toBe(true);
     expect(inbox.map((m) => m.to)).toEqual([seller.email]);
-    expect(inbox[0].body).not.toContain("9876543210");
+    expect(inbox[0].body).not.toMatch(/98765432(14|15)/);
     expect(inbox[0].body).not.toContain(buyer.email);
     expect(inbox[0].body).not.toContain("secret");
 
@@ -62,7 +62,7 @@ describe("email alerts", () => {
     const [{ id }] = await asUser(seller.id, (tx) => tx<{ id: string }[]>`select id from restix.inquiries where listing_id = ${loud.listingId}`);
     expect((await respondToInquiry(seller.id, { inquiryId: id, decision: "accept", shareWhatsapp: true, note: null })).ok).toBe(true);
     expect(inbox.map((m) => m.to)).toEqual([buyer.email]);
-    expect(inbox[0].body).not.toContain("9876543210");
+    expect(inbox[0].body).not.toMatch(/98765432(14|15)/);
   });
 
   it("tells people who want a ticket only when it is inside their top price, once a day", async () => {
@@ -82,10 +82,12 @@ describe("email alerts", () => {
     expect(inbox).toHaveLength(1);
   });
 
-  it("emails everyone about their own sign-in, at most five a day, with no address in it", async () => {
+  it("emails everyone about their own sign-in, at most once in 12 hours, with no address in it", async () => {
     const { alertSignIn } = await import("@/server/alerts");
     const [u, banned] = [await makeUser(), await makeUser()]; // neither switched alerts on
     await asSystem((tx) => tx`update restix.profiles set status = 'suspended' where id = ${banned.id}`);
+    const left = 60_000 - (Date.now() % 60_000); // "one a minute" goes by the clock, so don't straddle two
+    if (left < 2_000) await new Promise((r) => setTimeout(r, left));
     await alertSignIn(u.id, true);
     await alertSignIn(u.id, false); // same minute: one email is enough
     await alertSignIn(banned.id, false);

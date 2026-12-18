@@ -3,7 +3,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isAllowedEmail } from "@/lib/email-domain";
-import { asSystem } from "../db";
+import { systemQuery } from "../db";
 import { devAuthEnabled, env, supabaseAuthConfigured } from "../env";
 import { DEV_COOKIE, decodeDevSession } from "./dev-session";
 import { supabaseServer } from "./supabase";
@@ -19,8 +19,9 @@ export interface Identity {
  * - restricted: may browse, may not list, contact sellers or report
  * - suspended: may only see their account and appeal
  * - unverified / domain_not_allowed / no_profile: may not use the marketplace
+ * - closed: the person closed the account; its data is kept, but it can't be used
  */
-export type Access = "ok" | "restricted" | "suspended" | "unverified" | "domain_not_allowed" | "no_profile";
+export type Access = "ok" | "restricted" | "suspended" | "unverified" | "domain_not_allowed" | "no_profile" | "closed";
 
 export interface Viewer {
   id: string;
@@ -63,13 +64,13 @@ export const getIdentity = cache(async (): Promise<Identity | null> => {
 export const getViewer = cache(async (): Promise<Viewer | null> => {
   const identity = await getIdentity();
   if (!identity) return null;
-  const [row] = await asSystem((tx) => tx<{
+  const [row] = await systemQuery((sql) => sql<{
     displayName: string; collegeId: string; collegeName: string; collegeShort: string;
     emailVerifiedAt: Date | null; status: Viewer["status"]; statusReason: string | null;
-    onboardedAt: Date | null; role: Viewer["role"]; platform: boolean | null;
+    onboardedAt: Date | null; role: Viewer["role"]; platform: boolean | null; closedAt: Date | null;
   }[]>`
     select p.display_name, p.college_id, c.name as college_name, c.short_name as college_short,
-           p.email_verified_at, p.status, p.status_reason, p.onboarded_at, r.role, r.platform
+           p.email_verified_at, p.status, p.status_reason, p.onboarded_at, r.role, r.platform, p.closed_at
     from restix.profiles p
     join restix.colleges c on c.id = p.college_id
     left join restix.admin_roles r on r.user_id = p.id
@@ -81,7 +82,7 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
       status: "active", statusReason: null, onboarded: false, role: null, platform: false, access: "no_profile" };
   }
   // Re-checked on every request, so removing a domain from the allowlist revokes access immediately.
-  const access: Access = !isAllowedEmail(identity.email, env().allowedDomains, env().testEmails)
+  const access: Access = row.closedAt ? "closed" : !isAllowedEmail(identity.email, env().allowedDomains, env().testEmails)
     ? "domain_not_allowed"
     : row.emailVerifiedAt === null
       ? "unverified"
@@ -115,7 +116,7 @@ export async function requireViewer(next?: string): Promise<Viewer> {
   const viewer = await getViewer();
   // The proxy records the requested path; safeNext() sanitises it again after sign-in.
   if (!viewer) redirect(signInPath(next ?? (await headers()).get("x-restix-path")));
-  if (viewer.access === "no_profile" || viewer.access === "domain_not_allowed" || viewer.access === "unverified") {
+  if (viewer.access === "no_profile" || viewer.access === "domain_not_allowed" || viewer.access === "unverified" || viewer.access === "closed") {
     redirect(`/sign-in?error=${viewer.access}`);
   }
   return viewer;
@@ -155,6 +156,8 @@ export function writeBlockReason(viewer: Viewer | null): string | null {
       return "Your institutional email isn't verified yet.";
     case "domain_not_allowed":
       return "This account's email domain isn't allowed on ResTix.";
+    case "closed":
+      return "This account is closed.";
     case "no_profile":
       return "Your sign-in didn't finish. Please sign out and sign in again.";
   }

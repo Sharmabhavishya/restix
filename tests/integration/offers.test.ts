@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { db, makeListing, makeUser, outcome } from "./helpers";
+import { db, makeListing, makeUser, outcome, giveNumber } from "./helpers";
 
 const inquiries = await import("@/server/inquiries");
 const offers = await import("@/server/offers");
@@ -202,11 +202,11 @@ describe("bargaining", () => {
 describe("sharing WhatsApp on accept", () => {
   it("stores the seller's number for that buyer only, and only the seller can set it", async () => {
     const c = await conversation();
-    await asSystem((tx) => tx`update restix.profile_private set whatsapp_number = '+919876543210' where user_id = ${c.seller.id}`);
+    await giveNumber(c.seller.id, '+919876543212');
     expect(await inquiries.respondToInquiry(c.seller.id, { inquiryId: c.inquiryId, decision: "accept", shareWhatsapp: true, note: null }))
       .toEqual({ ok: true });
     const [buyerView] = await inquiries.inbox(c.buyer.id);
-    expect(buyerView.sellerWhatsapp).toBe("+919876543210");
+    expect(buyerView.sellerWhatsapp).toBe("+919876543212");
     expect(await outcome(asUser(c.buyer.id, (tx) => tx`
       update restix.inquiries set seller_whatsapp = '+911234567890' where id = ${c.inquiryId}`))).toBe("42501");
   });

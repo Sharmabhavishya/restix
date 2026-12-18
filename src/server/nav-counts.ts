@@ -1,6 +1,7 @@
 import "server-only";
 import { asUser, type Tx } from "./db";
 import { available, type EventSummary } from "./events";
+import { queueCountsIn } from "./moderation";
 
 export interface NavCounts {
   pending: number;
@@ -20,10 +21,10 @@ export async function navCounts(viewerId: string): Promise<NavCounts> {
  * Everything the app shell shows on every signed-in page (inbox badge, next event) in one
  * transaction instead of two. nextUp must stay identical to nextUpEvent (events.ts).
  */
-export async function shellData(viewerId: string): Promise<{ counts: NavCounts; nextUp: EventSummary | null }> {
+export async function shellData(viewerId: string, moderates = false): Promise<{ counts: NavCounts; nextUp: EventSummary | null; queues: Awaited<ReturnType<typeof queueCountsIn>>[number] | null }> {
   return asUser(viewerId, async (tx) => {
-    const counts = await countsIn(tx, viewerId);
-    const [nextUp] = await tx<EventSummary[]>`
+    const waiting = countsIn(tx, viewerId);
+    const upcoming = tx<EventSummary[]>`
       select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.status, e.transfer_policy,
              e.policy_source, e.is_fixture, null::int as cover_version, null as cover_blur, 0 as available_listings,
              (select coalesce(sum(l.quantity), 0)::int from restix.ticket_listings l where l.event_id = e.id and ${available(tx)}) as available_tickets,
@@ -33,7 +34,9 @@ export async function shellData(viewerId: string): Promise<{ counts: NavCounts; 
         and e.status in ('scheduled', 'postponed') and coalesce(e.ends_at, e.starts_at) > now()
       order by e.starts_at
       limit 1`;
-    return { counts, nextUp: nextUp ?? null };
+    // A moderator's queue counts come in the same transaction: one BEGIN and COMMIT fewer on every page.
+    const [counts, [nextUp], queues] = await Promise.all([waiting, upcoming, moderates ? queueCountsIn(tx) : null]);
+    return { counts, nextUp: nextUp ?? null, queues: queues?.[0] ?? null };
   });
 }
 

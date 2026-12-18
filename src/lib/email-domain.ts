@@ -4,9 +4,14 @@
 //   "*.iitm.ac.in"   a domain family: @iitm.ac.in and any address under it, such as
 //                    @smail.iitm.ac.in (only the institute can create its own subdomains).
 // Never substring matching: "snu.edu.in.evil.com" and "evilsnu.edu.in" are always rejected,
-// and "x.snu.edu.in" is rejected unless the entry is a family. A family needs at least three
-// labels ("*.ac.in" or "*.edu.in" would let in a whole country), and alumni addresses
+// and "x.snu.edu.in" is rejected unless the entry is a family. A family must be one institute's own domain:
+// never a shared ending such as "*.ac.in", "*.edu.in" or "*.edu" (that would let in a whole country), but a two-part
+// institute domain such as "*.manipal.edu" is fine. Alumni addresses
 // ("alumni.iitm.ac.in", "x.alumni2.iitb.ac.in") are not part of it: ResTix is for students.
+
+// Endings that many institutes share, so a family on one of them is never one institute. A family needs a name
+// in front of one of these (iitm.ac.in) or in front of a top-level domain (manipal.edu).
+const SHARED = new Set(["ac", "edu", "co", "gov", "org", "net", "res", "nic", "gen", "ind", "firm", "mil", "sch", "com"]);
 
 const DOMAIN_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
@@ -18,7 +23,8 @@ export function parseDomainList(raw: string): string[] {
   for (const d of domains) {
     const base = d.startsWith("*.") ? d.slice(2) : d;
     if (!DOMAIN_RE.test(base)) throw new Error(`Invalid email domain in allowlist: "${d}"`);
-    if (d !== base && base.split(".").length < 3) {
+    const labels = base.split(".");
+    if (d !== base && (labels.length < 2 || (labels.length === 2 && SHARED.has(labels[0])))) {
       throw new Error(`Domain family "${d}" is too broad: give the institute's own domain, e.g. "*.iitk.ac.in"`);
     }
   }

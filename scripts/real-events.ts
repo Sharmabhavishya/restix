@@ -37,6 +37,16 @@ export const REAL_EVENTS: RealEvent[] = [
     description: `IIT Kanpur's technical and entrepreneurship fest, 28 to 31 January 2027. The fest asks each person to fill in a registration form for a pass. The daily start time here is a placeholder. Official site: techkriti.org\n\n${CHECK}`,
     source: "techkriti.org, read 16 Dec 2026", types: [["Festival pass", 350000]],
   },
+  {
+    college: "iit-madras", slug: "shaastra-2027", name: "Shaastra 2027", category: "fest", venue: "IIT Madras, Chennai", starts: "2027-01-02T08:00+05:30", ends: "2027-01-06T22:00+05:30",
+    description: `IIT Madras's technical fest, 2 to 6 January 2027: competitions, workshops and shows across the campus. Official site: shaastra.org\n\n${CHECK}`,
+    source: "shaastra.org/events (day-by-day schedule for 2 to 6 January 2027), read 18 Dec 2026", types: [["Pass", null]],
+  },
+  {
+    college: "iit-roorkee", slug: "cognizance-2027", name: "Cognizance 2027", category: "fest", venue: "IIT Roorkee", starts: "2027-03-12T09:00+05:30", ends: "2027-03-14T22:00+05:30",
+    description: `IIT Roorkee's technical fest, 12 to 14 March 2027. The daily start time here is a placeholder. Official site: cognizance.org.in\n\n${CHECK}`,
+    source: "cognizance.org.in (Cognizance 2027, 12th to 14th March), read 18 Dec 2026", types: [["Pass", null]],
+  },
 ];
 
 /** Adds the ones this database has never had. Returns their names. */

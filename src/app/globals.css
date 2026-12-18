@@ -367,52 +367,55 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   to { opacity: 1; transform: none; }
 }
 
-/* Landing format showcase (components/format-showcase.tsx). Every ticket sits in the same grid
-   cell; only the current one is shown. A faint dot grid gives the stage some depth. */
-.fmt-stage {
-  /* Takes on the current example's tint (set inline), so each switch reads at a glance. */
-  background-color: color-mix(in oklab, var(--band, var(--color-surface)) 55%, var(--color-surface));
-  background-image: radial-gradient(color-mix(in oklab, var(--color-ink) 9%, transparent) 1px, transparent 1.2px);
-  background-size: 18px 18px;
+/* The kinds of ticket as a wallet (components/format-showcase.tsx). Phones: a stack, the open one shows its ticket
+   under its spine. Wide screens: a row of slim spines, the open one grows into the ticket while the others narrow. */
+.wal { display: flex; flex-direction: column; gap: 8px; }
+.wal-item { position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: 22px; background: var(--band); }
+.wal-item:focus-within:has(:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.wal-spine { display: flex; min-height: 56px; align-items: center; gap: 12px; padding: 10px 14px; text-align: left; color: var(--color-ink); font-weight: 700; font-size: 16px; }
+.wal-spine:focus-visible { outline: none; }
+.wal-body { display: grid; grid-template-rows: 0fr; }
+.wal-body > .wal-ticket { min-height: 0; overflow: hidden; }
+.wal-item[data-on="true"] .wal-body { grid-template-rows: 1fr; }
+.wal-stub { border-top: 2px dashed color-mix(in oklab, var(--band-ink) 35%, transparent); background: var(--band-strong); }
+@media (min-width: 1024px) {
+  .wal { flex-direction: row; height: 34rem; gap: 6px; }
+  .wal-item { flex: 0 1 50px; min-width: 0; }
+  .wal-item[data-on="true"] { flex-grow: 1; }
+  .wal-spine { height: 100%; flex-direction: column; justify-content: flex-start; padding: 14px 0; gap: 14px; }
+  .wal-label { writing-mode: vertical-rl; rotate: 180deg; white-space: nowrap; }
+  /* The open one's spine stays for keyboards and screen readers, out of sight. */
+  .wal-item[data-on="true"] .wal-spine { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .wal-item[data-on="false"] .wal-body { display: none; }
+  .wal-body, .wal-body > .wal-ticket { height: 100%; }
+  .wal-ticket { display: flex; min-width: 23rem; flex-direction: column; }
+  .wal-ticket > .wal-stub { margin-top: auto; }
 }
-/* Pills: an icon badge and a label. The current one goes dark, its badge raspberry. */
-.fmt-pill { border-color: var(--color-border); background: var(--color-surface); color: var(--color-ink); }
-.fmt-pill .fmt-badge { background: var(--color-accent-soft); color: var(--color-accent-strong); }
-.fmt-pill[data-on="true"] { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-on-primary); }
-.fmt-pill[data-on="true"] .fmt-badge { background: var(--color-accent); color: #fff; }
-.fmt-pill:hover:not([data-on="true"]) { border-color: var(--color-control-hover); }
-.fmt-fill {
-  width: 100%;
-  transform-origin: left;
-  background: color-mix(in oklab, var(--color-on-primary) 16%, transparent);
-  animation-name: fmt-fill;
-  animation-timing-function: linear;
-  animation-fill-mode: both;
+.wal-fill { transform: scaleX(0); }
+.wal-tix, .wal-coin { transform: translateY(-50%); }
+/* A ticket's edge: a row of half-circle bites, and a tear line just inside. */
+.perforated {
+  mask: radial-gradient(circle 9px at 50% 0, #0000 96%, #000) 0 0 / 30px 51% repeat-x, radial-gradient(circle 9px at 50% 100%, #0000 96%, #000) 0 100% / 30px 51% repeat-x;
 }
-@keyframes fmt-fill {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
-}
-/* On phones the row scrolls sideways; its edges fade so it reads as "there's more". */
-@media (max-width: 639px) {
-  .fmt-row { mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 32px), transparent); }
-}
-.fmt-slide[data-on="false"] { opacity: 0; visibility: hidden; }
-.fmt-slide .tk-link { filter: drop-shadow(0 18px 28px rgb(56 10 30 / 0.14)) drop-shadow(0 2px 4px rgb(56 10 30 / 0.08)); }
+.perforated::before, .perforated::after { content: ""; position: absolute; inset-inline: 0; border-top: 2px dashed color-mix(in oklab, var(--color-accent) 40%, transparent); pointer-events: none; }
+.perforated::before { top: 26px; }
+.perforated::after { bottom: 26px; }
 
 /* FAQ accordion: the plus turns into a cross when a question is open. */
 .faq-item[open] .faq-plus { rotate: 45deg; }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* The old ticket is gone before the new one lands, so their words never overlap. */
-  .fmt-slide { transition: opacity 360ms var(--ease-out-quart) 130ms, transform 620ms var(--ease-out-expo) 110ms; }
-  .fmt-slide[data-on="false"] { transform: translateX(-36px) rotate(-2.5deg); transition: opacity 130ms, transform 180ms, visibility 130ms; }
-  .fmt-pill, .fmt-badge, .fmt-tick { transition: background-color 300ms, color 300ms, border-color 300ms, width 400ms var(--ease-out-expo), translate 300ms var(--ease-out-expo), scale 200ms; }
-  .fmt-pill:hover:not([data-on="true"]) { translate: 0 -2px; }
-  .fmt-pill:active { scale: 0.95; }
-  .fmt-pill[data-on="true"] .fmt-badge { animation: pop 450ms var(--ease-out-expo); }
-  .fmt-stage { transition: background-color 500ms var(--ease-out-quart); }
-  .fmt-slide[data-on="true"] .fmt-medal { animation: medal-in 650ms var(--ease-out-expo); }
+  /* The open ticket grows while the rest narrow; its contents arrive just after, so nothing is squashed. */
+  .wal-item { transition: flex-grow 560ms var(--ease-out-expo), background-color 300ms; }
+  .wal-body { transition: grid-template-rows 480ms var(--ease-out-expo); }
+  .wal-item[data-on="true"] .wal-ticket { animation: wal-in 520ms var(--ease-out-expo) 90ms backwards; }
+  .wal-item[data-on="true"] .wal-step { animation: prose-in 520ms var(--ease-out-expo) calc(180ms + var(--k) * 90ms) backwards; }
+  .wal-spine { transition: transform 200ms; }
+  .wal-fill { animation-name: fmt-fill; animation-timing-function: linear; animation-fill-mode: both; }
+  /* First the ticket crosses, it waits, then the money comes back. */
+  .wal-tix { animation: wal-tix 4200ms cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+  .wal-coin { opacity: 0; animation: wal-coin 4200ms cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+  .wal-item[data-on="false"] .wal-spine:active { transform: scale(0.97); }
   .faq-plus { transition: rotate 350ms var(--ease-out-expo), background-color 200ms; }
   /* An answer slides in as its question opens. */
   .faq-item[open] > p { animation: prose-in 500ms var(--ease-out-expo); }
@@ -423,6 +426,10 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 
 /* Keyframes move `transform` and `opacity` only, which the browser can run on the compositor
    without repainting the page each frame. (They stack on top of any static `rotate`.) */
+@keyframes wal-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fmt-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes wal-tix { 0%, 8% { transform: translate(0, -50%); opacity: 1; } 40%, 92% { transform: translate(calc(5rem - 1.5rem), -50%); opacity: 1; } 100% { transform: translate(calc(5rem - 1.5rem), -50%); opacity: 0; } }
+@keyframes wal-coin { 0%, 46% { transform: translate(0, -50%); opacity: 0; } 50% { opacity: 1; } 82%, 92% { transform: translate(calc(-5rem + 1.5rem), -50%); opacity: 1; } 100% { transform: translate(calc(-5rem + 1.5rem), -50%); opacity: 0; } }
 @keyframes prose-in {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: none; }
@@ -930,12 +937,15 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 
-/* Dark mode: the logos are dark ink on clear, so they flip to light ink. Turning the hue back keeps raspberry raspberry. */
+/* College logos are one colour (18 Dec 2026): pink on fine crest lines read as a stain, and the dark-mode flip turned
+   it a washed-out pink. Grayscale keeps the inner detail of two-tone crests (BITS, IIT Tirupati) as two shades of ink.
+   Dark mode flips them to light ink. */
+.college-logo { filter: grayscale(1); }
 @media (prefers-color-scheme: dark) {
-  .college-logo { filter: invert(1) hue-rotate(180deg) brightness(1.12); }
+  .college-logo { filter: grayscale(1) invert(1) brightness(1.12); }
 }
 /* On a photo the logo is light in both themes. */
-.college-logo-light { filter: invert(1) hue-rotate(180deg) brightness(1.2); }
+.college-logo-light { filter: grayscale(1) invert(1) brightness(1.2); }
 /* Chrome paints autofilled fields pale blue, in dark mode too; keep them in our colours. */
 input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus, textarea:-webkit-autofill, select:-webkit-autofill {
   -webkit-text-fill-color: var(--color-ink);
@@ -991,3 +1001,8 @@ dialog.sheet { max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain
   body, body * { color: #000 !important; }
   @page { margin: 14mm; }
 }
+
+/* The ring in a menu item while its page is on the way (ui/link.tsx). It waits a moment, so a quick page never flashes it. */
+.link-pending { display: inline-block; width: 12px; height: 12px; flex: none; border-radius: 99px; border: 2px solid currentColor; border-right-color: transparent; opacity: 0; }
+.link-pending[data-on] { opacity: 0.8; transition: opacity 150ms 120ms; animation: link-pending 700ms linear infinite; }
+@keyframes link-pending { to { transform: rotate(360deg); } }

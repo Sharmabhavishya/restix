@@ -13,7 +13,7 @@ import { available, eventOptionsIn } from "./events";
 import { track } from "./analytics";
 import { allow } from "./rate-limit";
 import { SELLING_PAUSED } from "./site-settings";
-import { alertAdmin, alertWanted } from "./alerts";
+import { alertAdmin, alertListed, alertWanted } from "./alerts";
 
 export interface ListingCard {
   id: string;
@@ -553,7 +553,7 @@ export async function soldTotal(viewerId: string): Promise<{ tickets: number; pa
 
 /** A listing just went live (tell people who want one) or went to review (tell the moderators). */
 async function announce(id: string, review: boolean): Promise<void> {
-  if (!review) return alertWanted(id);
+  if (!review) { await alertListed(id); return alertWanted(id); }
   return alertAdmin("review", id, deskMail({ subject: "A listing needs checking", tag: "check this one", title: "a ticket is waiting.", facts: ["Not live yet", "Its event has a resale rule to check"], line: "The seller can't sell until someone looks at it.", button: "Check it", href: "/admin/reviews" }));
 }
 
@@ -706,6 +706,21 @@ export async function marketHint(viewerId: string, eventId: string, ticketTypeId
       and status = 'active' and expires_at > now()`);
   if (!row || row.n < 2 || row.lo === null || row.mid === null || row.hi === null) return null;
   return { count: row.n, minPaise: row.lo, medianPaise: row.mid, maxPaise: row.hi };
+}
+
+export interface PriceCheck { ticketTypeId: string; live: number; lowestPaise: number | null; typicalPaise: number | null }
+
+/**
+ * For each ticket type of an event: how many are up, the lowest asking price and the usual one (the median), from
+ * the listings this viewer may see. Totals only, never who. The face value is on the ticket type itself.
+ */
+export async function priceCheck(viewerId: string, eventId: string): Promise<PriceCheck[]> {
+  return asUser(viewerId, (tx) => tx<PriceCheck[]>`
+    select ticket_type_id, count(*)::int as live, min(asking_price_paise)::int as lowest_paise,
+           percentile_cont(0.5) within group (order by asking_price_paise)::int as typical_paise
+    from restix.ticket_listings
+    where event_id = ${eventId} and status = 'active' and expires_at > now()
+    group by ticket_type_id`);
 }
 
 /** A seller's track record, as aggregates only (see restix.seller_stats). */

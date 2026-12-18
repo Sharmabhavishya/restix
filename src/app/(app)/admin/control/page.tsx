@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/server/auth/viewer";
 import { siteSettings } from "@/server/site-settings";
 import { PageTitle, Panel } from "@/components/ui/bits";
 import { ControlForm } from "./control-form";
+import { TakeDownEverything } from "./take-down";
 
 export const metadata: Metadata = { title: "Control room" };
 
@@ -25,7 +26,7 @@ export default async function ControlPage() {
     <>
       <PageTitle title="Control room" sub="You run all of ResTix. Switches here change it for everyone." />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <ControlForm now={now} />
+        <div className="flex flex-col gap-6"><ControlForm now={now} /><TakeDownEverything /></div>
         <Panel className="rounded-[24px]! p-2">
           <ul>
             {REACH.map(([href, title, what]) => (

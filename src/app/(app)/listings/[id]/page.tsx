@@ -7,7 +7,7 @@ import { PriceLook } from "@/components/price-look";
 import { MomentOnArrival } from "@/components/moment";
 import { NumberRoll } from "@/components/ui/number-roll";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { eventPhoto } from "@/lib/event-photos";
 import { notFound } from "next/navigation";
 import { BadgeCheck, CalendarDays, CheckCircle2, Clock, Eye, Flame, Hand, Lock, MapPin, MessageCircle, Sparkles, Zap } from "lucide-react";

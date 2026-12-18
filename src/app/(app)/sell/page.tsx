@@ -5,7 +5,7 @@ import { listableEvents, otherColleges } from "@/server/events";
 import { getListing } from "@/server/listings";
 import { eventCloseTime } from "@/lib/listing-rules";
 import { ListingForm, type FormEvent } from "../listings/listing-form";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { EmptyState, Notice } from "@/components/ui/bits";
 import { ButtonLink } from "@/components/ui/button";
 import { SuggestForm } from "../events/suggest-form";

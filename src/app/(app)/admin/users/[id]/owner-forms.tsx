@@ -39,7 +39,7 @@ export function EditListing({ listingId, price, quantity }: { listingId: string;
 }
 
 /** Delete a listing for good, or stop a deal: a reason, then hold. */
-export function OwnerDecision({ target, op, label }: { target: string; op: "delete-listing" | "close-deal"; label: string }) {
+export function OwnerDecision({ target, op, label }: { target: string; op: "delete-listing" | "close-deal" | "reopen"; label: string }) {
   const { state, form } = useFormAction(ownerDecision);
   return (
     <form {...form} className="flex flex-col gap-3">

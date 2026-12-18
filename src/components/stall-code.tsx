@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useState, type ReactNode } from "react";
 import { encode } from "uqr";
 import { Check, Copy, Download, MessageCircle } from "lucide-react";

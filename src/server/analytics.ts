@@ -1,5 +1,5 @@
 import "server-only";
-import { asSystem, type Tx } from "./db";
+import { systemQuery, type Tx } from "./db";
 
 export const ANALYTICS_EVENTS = [
   "landing_viewed", "search_performed", "event_viewed", "listing_viewed",
@@ -36,7 +36,7 @@ async function insert(tx: Tx, name: AnalyticsEvent, ctx: TrackContext) {
  */
 export async function track(name: AnalyticsEvent, ctx: TrackContext = {}): Promise<void> {
   try {
-    await asSystem((tx) => insert(tx, name, ctx));
+    await systemQuery((sql) => insert(sql as unknown as Tx, name, ctx)); // one insert: no transaction needed
   } catch (err) {
     console.error(`analytics: failed to record ${name}`, err instanceof Error ? err.message : err);
   }

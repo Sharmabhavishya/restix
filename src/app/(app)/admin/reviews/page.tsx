@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { requireModerator } from "@/server/auth/viewer";
 import { pendingListings } from "@/server/moderation";
 import { FORMAT_LABEL, POLICY_LABEL, type TicketFormat, type TransferPolicy } from "@/lib/listing-rules";

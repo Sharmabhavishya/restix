@@ -1,7 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import { drawArt } from "@/mail/art";
-import { deskMail, offerMail, passedMail, requestMail, signInMail, stillMail, wantedMail, welcomeMail, yesMail, type MailDeal, type MailEvent } from "@/mail/mails";
+import { deskMail, offerMail, passedMail, requestMail, signInMail, stillMail, wantedMail, welcomeMail, yesMail, listedMail, afterMail, type MailDeal, type MailEvent } from "@/mail/mails";
 import { renderMail, type Mail } from "@/mail/template";
 import { asSystem, type Tx } from "./db";
 import { env } from "./env";
@@ -24,7 +23,9 @@ import { siteSettings } from "./site-settings";
 const DAILY_CAP = 400;
 /** Sign-in emails stop earlier, so a busy day can't use up the room for requests and replies. */
 const SIGN_IN_CAP = 250;
-const SIGN_INS_EACH = 5;
+/** At most one sign-in email per person in 12 hours (the welcome is separate): enough to notice a stranger, and it
+ *  keeps Gmail's daily limit for requests and replies. */
+const SIGN_INS_EACH = 1;
 
 /** Runs once the response is out; outside a request (tests, scripts) it runs straight away. */
 async function later(fn: () => Promise<void>): Promise<void> {
@@ -41,7 +42,8 @@ function art(mail: Mail): Promise<Buffer | null> {
   const key = JSON.stringify({ ...mail.art, event: mail.art.event && { ...mail.art.event, cover: mail.art.event.cover?.length } });
   let p = drawn.get(key);
   if (!p) {
-    p = drawArt(mail.art).catch((err) => { console.error("mail picture failed", err instanceof Error ? err.message : err); return null; });
+    // Loaded only when an email goes out: the picture tools are heavy, and nearly every page imports this file.
+    p = import("@/mail/art").then((m) => m.drawArt(mail.art)).catch((err) => { console.error("mail picture failed", err instanceof Error ? err.message : err); return null; });
     drawn.set(key, p);
     if (drawn.size > 20) drawn.delete(drawn.keys().next().value!);
   }
@@ -82,7 +84,7 @@ async function toStudent(userId: string, kind: string, ref: string, mail: Mail):
   if (who) await deliver(who.email, userId, kind, ref, mail);
 }
 
-/** Tells a person that someone just signed in to their account: at most one a minute and five a day each. */
+/** Tells a person that someone just signed in to their account: at most once in 12 hours. */
 export async function alertSignIn(userId: string, isNew: boolean): Promise<void> {
   if (!mailOn()) return;
   const at = new Date();
@@ -91,7 +93,7 @@ export async function alertSignIn(userId: string, isNew: boolean): Promise<void>
     const [who] = await asSystem((tx) => tx<{ email: string }[]>`
       select pp.email from restix.profile_private pp join restix.profiles p on p.id = pp.user_id
       where pp.user_id = ${userId} and p.status = 'active' and p.email_verified_at is not null
-        and (select count(*) from restix.alert_log a where a.user_id = p.id and a.kind = 'sign_in' and a.created_at > now() - interval '24 hours') < ${SIGN_INS_EACH}`);
+        and (select count(*) from restix.alert_log a where a.user_id = p.id and a.kind = 'sign_in' and a.created_at > now() - interval '12 hours') < ${SIGN_INS_EACH}`);
     if (who) await deliver(who.email, userId, "sign_in", at.toISOString().slice(0, 16), isNew ? welcomeMail(at) : signInMail(at), isNew ? DAILY_CAP : SIGN_IN_CAP);
   });
 }
@@ -150,6 +152,17 @@ export async function alertOffer(inquiryId: string, fromUser: string, amountPais
   });
 }
 
+/** To the seller, once their ticket is live. */
+export async function alertListed(listingId: string): Promise<void> {
+  if (!mailOn()) return;
+  await later(async () => {
+    const [l] = await asSystem((tx) => tx<(EventRow & { sellerId: string; price: number })[]>`
+      select l.seller_id, l.asking_price_paise as price, ${EVENT(tx)} from restix.ticket_listings l join restix.events e on e.id = l.event_id
+      where l.id = ${listingId} and l.status = 'active'`);
+    if (l) await toStudent(l.sellerId, "listed", listingId, listedMail(eventOf(l), l.price, listingId));
+  });
+}
+
 /** Tells the people who asked for this event that a ticket in their budget is up: once a day per event each. */
 export async function alertWanted(listingId: string): Promise<void> {
   if (!mailOn()) return;
@@ -185,6 +198,19 @@ export async function morningRun(): Promise<{ asked: number; digest: boolean }> 
     order by e.starts_at limit 100`);
   for (const l of listings) {
     await toStudent(l.sellerId, "still", l.id, stillMail(eventOf(l)));
+  }
+  // The night is over: both sides of each accepted deal are asked whether the handover happened, unless they said.
+  const deals = await asSystem((tx) => tx<{ id: string }[]>`
+    select i.id from restix.inquiries i join restix.ticket_listings l on l.id = i.listing_id join restix.events e on e.id = l.event_id
+    where i.status in ('accepted', 'closed') and i.responded_at is not null and not e.is_fixture
+      and coalesce(e.ends_at, e.starts_at) between now() - interval '36 hours' and now() - interval '6 hours'
+    limit 200`);
+  for (const { id } of deals) {
+    const d = await deal(id);
+    if (!d) continue;
+    const said = await asSystem((tx) => tx<{ userId: string }[]>`select user_id from restix.transaction_confirmations where inquiry_id = ${id}`);
+    if (!said.some((s) => s.userId === d.sellerId)) await toStudent(d.sellerId, "after", id, afterMail(seenBy(d, "seller"), true));
+    if (!said.some((s) => s.userId === d.buyerId)) await toStudent(d.buyerId, "after", id, afterMail(seenBy(d, "buyer"), false));
   }
   const [w] = await asSystem((tx) => tx<{ reports: number; appeals: number; reviews: number; requests: number; colleges: number; failed: number; day: string }[]>`
     select (select count(*)::int from restix.reports where status = 'open' and created_at < now() - interval '24 hours') as reports,

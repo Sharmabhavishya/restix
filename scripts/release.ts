@@ -6,6 +6,8 @@ import { migrate } from "./migrate";
 import nodemailer from "nodemailer";
 import { makeListedOwners, makeOwner } from "./owner";
 import { addRealEvents } from "./real-events";
+import { keepWarm } from "./warm";
+import { launchCleanup } from "./launch-cleanup";
 
 /** Signs in to the mail server without sending, so the build log says whether emails can go out. Never fails a release. */
 async function checkMail(): Promise<string> {
@@ -31,6 +33,8 @@ async function main() {
     console.log(`release: events added: ${(await addRealEvents(sql)).join(", ") || "none"}`);
     console.log(`release: platform admin: ${await makeOwner(sql)}`);
     console.log(`release: owners: ${await makeListedOwners(sql, process.env.OWNER_EMAILS)}`);
+    console.log(`release: test tickets: ${await launchCleanup(sql, [process.env.TEST_EMAILS, process.env.OWNER_EMAILS].filter(Boolean).join(","))}`);
+    console.log(`release: keep warm: ${await keepWarm(sql, process.env.APP_URL)}`);
   } finally { await sql.end(); }
   console.log(`release: emails: ${await checkMail()}`);
 }

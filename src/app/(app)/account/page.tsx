@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Handoff } from "@/components/handoff";
 import type { ReactNode } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ArrowRight, ChevronDown, QrCode as QrIcon } from "lucide-react";
 import { StallCode } from "@/components/stall-code";
 import co2Jets from "@/assets/photos/own-co2-jets-wide.jpg";
@@ -194,10 +194,10 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
             <AppealForm />
           </div>
         </Fold>
-        <Fold title="Delete account" sub="Permanent. It can't be undone.">
+        <Fold title="Delete account" sub="You're signed out and can't sign in again.">
           <p className="mb-5 max-w-[62ch] text-[15px] leading-relaxed text-ink-soft">
-            Permanently removes your profile, listings, requests and outcome confirmations. Reports you sent stay, without your name, so moderation history isn&apos;t lost.
-            {underAction && " Accounts under a restriction can't be deleted until that's resolved; you can appeal above."}
+            Your account is closed: you&apos;re signed out, your tickets come down, open requests close and emails stop. ResTix keeps
+            its records (your details, listings, requests and messages) so problems can still be sorted out later.
           </p>
           <DeleteForm />
         </Fold>

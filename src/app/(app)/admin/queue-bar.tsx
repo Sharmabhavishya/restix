@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { CalendarPlus, ClipboardCheck, Flag, Gavel } from "lucide-react";
 import { queueCounts } from "@/server/moderation";
 

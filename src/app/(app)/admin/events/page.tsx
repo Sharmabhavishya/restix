@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { coverUrl } from "@/server/event-covers";
 import { eventPhoto } from "@/lib/event-photos";
 import { requireModerator } from "@/server/auth/viewer";

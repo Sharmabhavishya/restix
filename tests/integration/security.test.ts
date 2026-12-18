@@ -1,7 +1,7 @@
 // Attacks found by the 2026-10-29 security review, each one tried and refused.
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { college, db, makeEvent, makeListing, makeUser, outcome } from "./helpers";
+import { college, db, makeEvent, makeListing, makeUser, outcome, giveNumber } from "./helpers";
 
 const inquiries = await import("@/server/inquiries");
 const moderation = await import("@/server/moderation");
@@ -131,14 +131,10 @@ describe("inquiries and outcomes", () => {
     expect(await inquiries.confirmOutcome(c.buyer.id, { inquiryId: c.inquiryId, outcome: "completed", note: null })).toMatchObject({ ok: true });
   });
 
-  it("keeps recent handovers on record: neither side can delete their account yet", async () => {
+  it("keeps a recent handover on record when one side closes their account", async () => {
     const c = await accepted();
-    for (const who of [c.seller.id, c.buyer.id]) {
-      expect(await profile.deleteAccount(who)).toMatchObject({ ok: false, error: expect.stringContaining("60 days") });
-    }
-    // Once the 60 days pass, it goes through.
-    await asSystem((tx) => tx`update restix.inquiries set responded_at = now() - interval '61 days' where id = ${c.inquiryId}`);
     expect(await profile.deleteAccount(c.buyer.id)).toEqual({ ok: true });
+    expect(await asSystem((tx) => tx`select 1 from restix.inquiries where id = ${c.inquiryId}`)).toHaveLength(1);
   });
 });
 
@@ -180,9 +176,9 @@ describe("accounts", () => {
     const boss = await makeUser({ role: "admin", collegeId: c });
     const mod = await makeUser({ role: "moderator", collegeId: c });
     const student = await makeUser({ collegeId: c });
-    await asSystem((tx) => tx`update restix.profile_private set whatsapp_number = '+919811122233' where user_id = ${student.id}`);
+    await giveNumber(student.id, '+919811122234');
     const find = (rows: { id: string; whatsappNumber: string | null }[]) => rows.find((r) => r.id === student.id)!.whatsappNumber;
-    expect(find((await admin.listAccounts(boss.id, { q: "", show: "all", page: 1 })).rows)).toBe("+919811122233");
+    expect(find((await admin.listAccounts(boss.id, { q: "", show: "all", page: 1 })).rows)).toBe("+919811122234");
     expect(find((await admin.listAccounts(mod.id, { q: "", show: "all", page: 1 })).rows)).toBeNull();
   });
 
@@ -199,5 +195,40 @@ describe("accounts", () => {
     // A name that is really a phone number or a handle falls back to the email's first part.
     expect(await signIn("Call 98765 43210", "num.name@snu.edu.in")).toBe("num name");
     expect(await signIn("@asha_official", "handle.name@snu.edu.in")).toBe("handle name");
+  });
+});
+
+describe("one number, one account (18 Dec)", () => {
+  it("refuses a number that is on another account, for everyone, and gives the reason", async () => {
+    const { giveNumber, makeUser: user } = await import("./helpers");
+    const profile = await import("@/server/profile");
+    const [a, b] = [await user(), await user()];
+    await giveNumber(a.id, "+919822200001");
+    expect(await profile.updateProfile(b.id, { whatsapp: "+919822200001" })).toEqual({ ok: false, error: profile.NUMBER_TAKEN });
+    expect(await outcome(asSystem((tx) => tx`update restix.profile_private set whatsapp_number = '+919822200001' where user_id = ${b.id}`))).toBe("RX003");
+    expect(await profile.updateProfile(a.id, { whatsapp: "+919822200001" })).toMatchObject({ ok: true }); // your own, again: fine
+    expect(await profile.updateProfile(b.id, { whatsapp: "+919822200002" })).toMatchObject({ ok: true });
+  });
+});
+
+describe("closing an account keeps its data (18 Dec)", () => {
+  it("closes at once, keeps every record, stops sign-in, and only the owner can open it again", async () => {
+    const profile = await import("@/server/profile");
+    const { completeSignIn } = await import("@/server/auth/complete-sign-in");
+    const { reopenAccount } = await import("@/server/owner");
+    const c = await accepted();
+    await moderation.submitReport(c.buyer.id, { listingId: c.listingId, reason: "scam", details: null }); // an open report no longer blocks it
+    expect(await profile.deleteAccount(c.seller.id)).toEqual({ ok: true });
+    const [kept] = await asSystem((tx) => tx<{ status: string; closed: boolean; listing: string; deal: string; email: string | null }[]>`
+      select p.status, p.closed_at is not null as closed, l.status as listing, i.status as deal, pp.email
+      from restix.profiles p join restix.profile_private pp on pp.user_id = p.id
+      join restix.ticket_listings l on l.seller_id = p.id join restix.inquiries i on i.listing_id = l.id where p.id = ${c.seller.id}`);
+    expect(kept).toMatchObject({ status: "suspended", closed: true, listing: "removed", deal: "closed", email: c.seller.email });
+    expect(await completeSignIn({ id: c.seller.id, email: c.seller.email, emailVerified: true })).toEqual({ ok: false, reason: "closed" });
+    const boss = await makeUser({ role: "admin" });
+    expect((await reopenAccount(boss.id, { userId: c.seller.id, reason: "they asked" })).ok).toBe(false);
+    await asSystem((tx) => tx`update restix.admin_roles set platform = true where user_id = ${boss.id}`);
+    expect(await reopenAccount(boss.id, { userId: c.seller.id, reason: "they asked" })).toMatchObject({ ok: true });
+    expect(await completeSignIn({ id: c.seller.id, email: c.seller.email, emailVerified: true })).toMatchObject({ ok: true });
   });
 });

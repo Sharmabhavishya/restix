@@ -105,7 +105,17 @@ describe("domain families (*.domain)", () => {
     expect(() => parseDomainList("*.")).toThrow();
     expect(() => parseDomainList("**.iitm.ac.in")).toThrow();
     expect(() => parseDomainList("*.*.iitm.ac.in")).toThrow();
+    expect(() => parseDomainList("*.edu")).toThrow();
+    expect(() => parseDomainList("*.co.in")).toThrow();
+    expect(() => parseDomainList("*.org.in")).toThrow();
     expect(parseDomainList("*.IITM.ac.in")).toEqual(["*.iitm.ac.in"]);
+    // A two-part institute domain is one institute (18 Dec 2026: Manipal, Amity, NIT Trichy, Thapar).
+    expect(parseDomainList("*.manipal.edu,*.nitt.edu")).toEqual(["*.manipal.edu", "*.nitt.edu"]);
+    const fam = parseDomainList("*.manipal.edu");
+    expect(isAllowedDomain("learner.manipal.edu", fam)).toBe(true);
+    expect(isAllowedDomain("evilmanipal.edu", fam)).toBe(false);
+    expect(isAllowedDomain("manipal.edu.evil.com", fam)).toBe(false);
+    expect(isAllowedDomain("alumni.manipal.edu", fam)).toBe(false);
   });
 
   it("gives Google's account hint only for one exact domain", () => {

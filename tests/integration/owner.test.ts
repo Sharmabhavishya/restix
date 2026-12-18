@@ -159,6 +159,32 @@ describe("the control room", () => {
   });
 });
 
+describe("clean slate", () => {
+  it("takes every ticket down for the owner only, after the phrase, and the launch step only testers' and only once", async () => {
+    const { takeDownEverything } = await import("@/server/owner");
+    const { launchCleanup } = await import("../../scripts/launch-cleanup");
+    const [boss, local, tester, real] = [await makeBoss(), await makeUser({ role: "admin" }), await makeUser(), await makeUser()];
+    const t = await makeListing(tester.id); const r = await makeListing(real.id);
+    const status = async (id: string) => (await asSystem((tx) => tx<{ status: string }[]>`select status from restix.ticket_listings where id = ${id}`))[0].status;
+    const sql = postgres(inject("databaseUrl"), { max: 1, prepare: false });
+    const undo = new Error("undo");
+    try {
+      await sql.begin(async (tx) => {
+        const once = { begin: (fn: (t: typeof tx) => unknown) => fn(tx) } as unknown as postgres.Sql;
+        await tx`delete from restix_meta.migrations where name = 'once:launch-cleanup'`;
+        expect(await launchCleanup(once, tester.email)).toMatch(/^1 test tickets taken down/);
+        expect(await launchCleanup(once, tester.email)).toBe("already done");
+        expect((await tx`select status from restix.ticket_listings where id in (${t.listingId}, ${r.listingId}) order by status`).map((x) => x.status)).toEqual(["active", "removed"]);
+        throw undo;
+      });
+    } catch (e) { if (e !== undo) throw e; } finally { await sql.end(); }
+    expect((await takeDownEverything(local.id, { confirm: "take down every ticket", reason: why })).ok).toBe(false);
+    expect((await takeDownEverything(boss.id, { confirm: "take down", reason: why })).ok).toBe(false);
+    expect(await status(r.listingId)).toBe("active");
+    // Its success isn't run here: it would take down the tickets of every other test running at the same time.
+  });
+});
+
 describe("the release step", () => {
   it("promotes the only admin once, and chooses nobody when there are several", async () => {
     const [a, b] = [await makeUser({ role: "admin" }), await makeUser({ role: "admin" })];

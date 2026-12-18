@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { Wordmark } from "../logo";
 import { ButtonLink } from "../ui/button";
 import { CONTACT_EMAIL } from "@/lib/contact";
@@ -11,20 +11,21 @@ export async function PublicHeader({ hideSignIn = false }: { hideSignIn?: boolea
   const signedIn = viewer && (viewer.access === "ok" || viewer.access === "restricted");
   return (<>
     <SiteNotice />
-    <header className="mx-auto flex h-16 w-full max-w-[1200px] items-center justify-between px-4 sm:px-6">
-      <Link href="/" className="tap -mx-2 px-2 pt-1">
-        <Wordmark className="text-[26px]" />
+    <header className="mx-auto flex h-[72px] w-full max-w-[1200px] items-center justify-between px-4 sm:px-6">
+      {/* The wordmark's own line box sits low, so it is centred on its letters, not padded down. */}
+      <Link href="/" className="tap -mx-2 flex items-center px-2">
+        <Wordmark className="text-[28px] leading-none" />
       </Link>
-      <nav aria-label="Site" className="flex items-center gap-1 sm:gap-2">
-        <Link href="/safety" className="hidden rounded-[var(--radius-control)] px-3 py-2 text-sm text-muted hover:text-ink sm:block">
+      <nav aria-label="Site" className="flex items-center gap-1 rounded-full border border-border bg-surface/70 p-1 backdrop-blur">
+        <Link href="/safety" className="hidden h-9 items-center rounded-full px-4 text-sm font-medium text-ink-soft transition-colors hover:bg-raised hover:text-ink sm:inline-flex">
           Safety
         </Link>
         {signedIn ? (
-          <ButtonLink href="/tickets" variant="dark" size="sm">
+          <ButtonLink href="/tickets" variant="dark" size="sm" className="h-9 rounded-full! px-4">
             Open ResTix
           </ButtonLink>
         ) : hideSignIn ? null : (
-          <ButtonLink href="/sign-in" variant="dark" size="sm">
+          <ButtonLink href="/sign-in" variant="dark" size="sm" className="h-9 rounded-full! px-4">
             Sign in
           </ButtonLink>
         )}

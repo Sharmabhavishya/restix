@@ -33,7 +33,7 @@ export function DeleteForm() {
       </Field>
       <div>
         <HoldButton pendingLabel="Deleting…">Delete my account</HoldButton>
-        <p className="mt-2 text-[13px] text-muted">Press and hold. It can&apos;t be undone.</p>
+        <p className="mt-2 text-[13px] text-muted">Press and hold. To open it again later, write to us.</p>
       </div>
     </form>
   );

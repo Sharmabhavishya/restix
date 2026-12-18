@@ -1,7 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import type { EventStatus, TicketFormat, TransferPolicy } from "@/lib/listing-rules";
-import { asSystem, asUser, type Tx } from "./db";
+import { asSystem, asUser, type Tx, systemQuery } from "./db";
 import { wantsFor } from "./wants";
 import type { EntryRule } from "@/lib/entry-rules";
 
@@ -147,7 +147,7 @@ export async function publicColleges(isAllowedDomain: (domain: string) => boolea
 type CollegeRow = { slug: string; name: string; shortName: string; domain: string; includeSubdomains: boolean };
 
 async function collegeRowsUncached(): Promise<CollegeRow[]> {
-  return asSystem((tx) => tx<{ slug: string; name: string; shortName: string; domain: string; includeSubdomains: boolean }[]>`
+  return systemQuery((sql) => sql<{ slug: string; name: string; shortName: string; domain: string; includeSubdomains: boolean }[]>`
     select c.slug, c.name, c.short_name, d.domain, d.include_subdomains
     from restix.colleges c join restix.college_email_domains d on d.college_id = c.id
     order by c.name, d.domain`);

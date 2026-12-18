@@ -33,7 +33,7 @@ const profileSchema = z.object({
 async function signedInViewer() {
   const viewer = await getViewer();
   // Account changes are allowed for any verified account, including restricted ones.
-  if (!viewer || viewer.access === "no_profile" || viewer.access === "unverified" || viewer.access === "domain_not_allowed") return null;
+  if (!viewer || viewer.access === "no_profile" || viewer.access === "closed" || viewer.access === "unverified" || viewer.access === "domain_not_allowed") return null;
   return viewer;
 }
 

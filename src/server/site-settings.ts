@@ -1,5 +1,5 @@
 import "server-only";
-import { asSystem } from "./db";
+import { systemQuery } from "./db";
 
 export interface SiteSettings { sellingOn: boolean; requestsOn: boolean; joiningOn: boolean; emailsOn: boolean; notice: string | null }
 
@@ -11,14 +11,14 @@ const KEEP_MS = 10_000;
 let kept: { at: number; value: SiteSettings } | null = null;
 
 /**
- * What the owner has switched off, and the message for every page. asSystem: it is one public row that signed-out
+ * What the owner has switched off, and the message for every page. systemQuery: it is one public row that signed-out
  * pages need too. Kept for ten seconds per server, because every page asks. If it can't be read the site stays open
  * here; the database still enforces the pauses.
  */
 export async function siteSettings(): Promise<SiteSettings> {
   if (kept && Date.now() - kept.at < KEEP_MS) return kept.value;
   try {
-    const [row] = await asSystem((tx) => tx<SiteSettings[]>`select selling_on, requests_on, joining_on, emails_on, notice from restix.site_settings`);
+    const [row] = await systemQuery((sql) => sql<SiteSettings[]>`select selling_on, requests_on, joining_on, emails_on, notice from restix.site_settings`);
     kept = { at: Date.now(), value: row ?? OPEN };
   } catch (err) {
     console.error("site settings unreadable", err instanceof Error ? err.message : err);

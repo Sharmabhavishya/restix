@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import Image from "next/image";
 import { connection } from "next/server";
 import { Wordmark } from "@/components/logo";

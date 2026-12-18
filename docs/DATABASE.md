@@ -316,3 +316,11 @@ student went from 90 ms to 8 ms; same rows returned.
 - `moderation_actions.action` also allows `site_settings`, `edit_listing`, `delete_listing`, `close_deal`, `edit_user`.
 
 - `read_deal` (20261217110000_deal_proof.sql): the owner opened a whole conversation (`dealProof`, `/admin/deals/<id>`).
+
+## One number, closed accounts (20261218090000_one_number_closed_accounts.sql)
+
+- `profile_private_one_number`: a WhatsApp number can be on one account only (`RX003`), checked on every write by anyone.
+  A trigger rather than a unique index, so numbers that were already shared before don't stop the release.
+- `profiles.closed_at`: set when someone deletes their account from the Account page. Nothing is deleted: the account
+  is suspended, its tickets come down, open requests close, alerts stop, and sign-in is refused. The owner can reopen it
+  (`reopenAccount`) or erase it for good (`deleteStudent`). `account_activity()` now also returns `closed_at`.

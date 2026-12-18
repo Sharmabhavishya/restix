@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import type { CSSProperties } from "react";
 import type { EventSummary } from "@/server/events";
 import { countdown, TIME_ZONE } from "@/lib/format";

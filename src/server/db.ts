@@ -13,7 +13,8 @@ function client(): Sql {
       max: env().DB_POOL_MAX,
       // Required for Supabase's transaction-mode pooler; harmless elsewhere.
       prepare: false,
-      idle_timeout: 20,
+      // Opening a connection costs far more than a query, so keep it through a normal pause between taps.
+      idle_timeout: 60,
       connect_timeout: 10,
       onnotice: () => {},
       // Result columns arrive as camelCase (asking_price_paise -> askingPricePaise).
@@ -23,6 +24,8 @@ function client(): Sql {
   return globalForDb.restixSql;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Runs `fn` in a transaction as the given user: role `authenticated` with the user's id
  * in request.jwt.claims, exactly as Supabase does, so row-level security applies.
@@ -31,8 +34,10 @@ function client(): Sql {
 export function asUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return client().begin(async (tx) => {
     // One round trip; set_config(..., true) is the transaction-local form of SET LOCAL ROLE.
-    const claims = JSON.stringify({ sub: userId, role: "authenticated" });
-    await tx`select set_config('request.jwt.claims', ${claims}, true), set_config('role', 'authenticated', true)`;
+    // Waited for, so nothing in `fn` can ever run before the role is set. Written without parameters, because a
+    // parameter costs one more trip to the database, so the id is checked first.
+    if (!UUID.test(userId)) throw new Error("asUser needs a user id");
+    await tx.unsafe(`select set_config('request.jwt.claims', '{"sub":"${userId}","role":"authenticated"}', true), set_config('role', 'authenticated', true)`);
     return fn(tx);
   }) as Promise<T>;
 }
@@ -44,6 +49,15 @@ export function asUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T
  */
 export function asSystem<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   return client().begin(fn) as Promise<T>;
+}
+
+/**
+ * One statement with the server's own privileges, without a transaction around it. BEGIN and COMMIT are two of the
+ * four trips a lone query costs inside `asSystem`, and one statement is atomic anyway. Same rules as `asSystem`:
+ * only for the documented server-side cases. Never use it for more than one statement.
+ */
+export function systemQuery<T>(fn: (sql: Sql) => Promise<T>): Promise<T> {
+  return fn(client());
 }
 
 /** Postgres error codes the app turns into user-facing messages. */

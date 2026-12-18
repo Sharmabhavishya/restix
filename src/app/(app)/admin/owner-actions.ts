@@ -7,7 +7,7 @@ import { formValues, type ActionState } from "@/lib/action-state";
 import { parseRupees } from "@/lib/money";
 import { cleanText } from "@/lib/validation";
 import { getViewer, type Viewer } from "@/server/auth/viewer";
-import { closeDeal, deleteListing, deleteStudent, editListing, editStudent, saveSiteSettings } from "@/server/owner";
+import { closeDeal, deleteListing, deleteStudent, editListing, editStudent, reopenAccount, saveSiteSettings, takeDownEverything } from "@/server/owner";
 
 // Actions only the person who runs ResTix has. The server functions check the role again in their own transaction.
 
@@ -57,10 +57,15 @@ export async function ownerDecision(_prev: ActionState, data: FormData): Promise
   if (!me) return OWNER_ONLY;
   const target = id(data, "target");
   const op = data.get("op");
-  if (!target || (op !== "delete-listing" && op !== "close-deal")) return { error: "Invalid request." };
+  if (!target || (op !== "delete-listing" && op !== "close-deal" && op !== "reopen")) return { error: "Invalid request." };
   const reason = reasonOf(data);
   if (!reason) return needReason(data);
-  return finish(op === "delete-listing" ? await deleteListing(me.id, { listingId: target, reason }) : await closeDeal(me.id, { inquiryId: target, reason }), data);
+  return finish(
+    op === "delete-listing" ? await deleteListing(me.id, { listingId: target, reason })
+      : op === "close-deal" ? await closeDeal(me.id, { inquiryId: target, reason })
+        : await reopenAccount(me.id, { userId: target, reason }),
+    data,
+  );
 }
 
 export async function editStudentAction(_prev: ActionState, data: FormData): Promise<ActionState> {
@@ -85,4 +90,13 @@ export async function deleteStudentAction(_prev: ActionState, data: FormData): P
   if (!result.ok) return { error: result.error, values: formValues(data) };
   revalidatePath("/", "layout");
   redirect("/admin/users?deleted=1");
+}
+
+/** Takes down every ticket on the site. */
+export async function takeDownEverythingAction(_prev: ActionState, data: FormData): Promise<ActionState> {
+  const me = await owner();
+  if (!me) return OWNER_ONLY;
+  const reason = reasonOf(data);
+  if (!reason) return needReason(data);
+  return finish(await takeDownEverything(me.id, { confirm: String(data.get("confirm") ?? ""), reason }), data);
 }

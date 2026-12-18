@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { db, makeListing, makeUser, outcome } from "./helpers";
+import { db, makeListing, makeUser, outcome, giveNumber } from "./helpers";
 
 const inquiries = await import("@/server/inquiries");
 const { asSystem, asUser } = db;
@@ -11,8 +11,10 @@ const SELLER_NO = "+919876543210";
 async function setup(opts: { share?: boolean; buyerNumber?: string | null } = {}) {
   const seller = await makeUser();
   const buyer = await makeUser();
-  await asSystem((tx) => tx`update restix.profile_private set whatsapp_number = ${SELLER_NO} where user_id = ${seller.id}`);
+  await giveNumber(seller.id, SELLER_NO);
   const { listingId } = await makeListing(seller.id);
+  // One number, one account: the last test buyer gives it up first.
+  await asSystem((tx) => tx`update restix.profile_private set whatsapp_number = null where whatsapp_number = ${BUYER_NO}`);
   const sent = await inquiries.sendInquiry(buyer.id, {
     listingId, quantity: 1, message: MSG, shareWhatsapp: opts.share ?? true, whatsapp: opts.buyerNumber === undefined ? BUYER_NO : opts.buyerNumber,
   });
@@ -187,7 +189,7 @@ describe("sold after the last handover", () => {
 
   it("drops a multi-ticket deal that no longer fits what's left, instead of failing", async () => {
     const seller = await makeUser();
-    await asSystem((tx) => tx`update restix.profile_private set whatsapp_number = ${SELLER_NO} where user_id = ${seller.id}`);
+    await giveNumber(seller.id, SELLER_NO);
     const { listingId } = await makeListing(seller.id);
     await asSystem((tx) => tx`update restix.ticket_listings set quantity = 4, bulk_min_quantity = 3, bulk_price_paise = 40000, version = version + 1 where id = ${listingId}`);
     const [a, b] = await accepted(seller.id, listingId, 2);
@@ -199,7 +201,7 @@ describe("sold after the last handover", () => {
 
   it("still records a handover when the listing can't change (cancelled event), and keeps its tickets counted", async () => {
     const seller = await makeUser();
-    await asSystem((tx) => tx`update restix.profile_private set whatsapp_number = ${SELLER_NO} where user_id = ${seller.id}`);
+    await giveNumber(seller.id, SELLER_NO);
     const { listingId, eventId } = await makeListing(seller.id);
     await asSystem((tx) => tx`update restix.ticket_listings set quantity = 2, version = version + 1 where id = ${listingId}`);
     const [a] = await accepted(seller.id, listingId, 1);
@@ -212,7 +214,7 @@ describe("sold after the last handover", () => {
 
   it("a restricted seller's handover can't free tickets for an overcommitted yes", async () => {
     const seller = await makeUser();
-    await asSystem((tx) => tx`update restix.profile_private set whatsapp_number = ${SELLER_NO} where user_id = ${seller.id}`);
+    await giveNumber(seller.id, SELLER_NO);
     const { listingId } = await makeListing(seller.id);
     await asSystem((tx) => tx`update restix.ticket_listings set quantity = 2, version = version + 1 where id = ${listingId}`);
     const [a] = await accepted(seller.id, listingId, 2);

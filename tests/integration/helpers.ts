@@ -80,3 +80,14 @@ export async function outcome(p: Promise<unknown>): Promise<string> {
     return db.pgCode(err) ?? `non-pg: ${String(err)}`;
   }
 }
+
+/**
+ * Puts a WhatsApp number on an account. One number can be on one account only, so it is first taken off whichever
+ * test account had it. Each test file uses its own numbers, because files run at the same time.
+ */
+export async function giveNumber(userId: string, number: string): Promise<void> {
+  await db.asSystem(async (tx) => {
+    await tx`update restix.profile_private set whatsapp_number = null where whatsapp_number = ${number} and user_id <> ${userId}`;
+    await tx`update restix.profile_private set whatsapp_number = ${number} where user_id = ${userId}`;
+  });
+}

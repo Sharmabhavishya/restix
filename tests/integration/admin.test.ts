@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { db, makeEvent, makeListing, makeUser } from "./helpers";
+import { db, makeEvent, makeListing, makeUser, giveNumber } from "./helpers";
 
 const admin = await import("@/server/admin");
 const profile = await import("@/server/profile");
@@ -37,13 +37,13 @@ describe("admin tools", () => {
 
   it("exports every account with contact details, for admins only, and logs the export", async () => {
     const student = await makeUser();
-    await asSystem((tx) => tx`update restix.profile_private set whatsapp_number = '+919876543210' where user_id = ${student.id}`);
+    await giveNumber(student.id, '+919876543213');
     const mod = await makeUser({ role: "moderator" });
     const boss = await makeUser({ role: "admin" });
 
     expect(await admin.exportAccounts(mod.id)).toBeNull();
     const rows = (await admin.exportAccounts(boss.id))!;
-    expect(rows.find((r) => r.email === student.email)).toMatchObject({ whatsappNumber: "+919876543210", status: "active", role: null });
+    expect(rows.find((r) => r.email === student.email)).toMatchObject({ whatsappNumber: "+919876543213", status: "active", role: null });
     expect(rows.find((r) => r.email === mod.email)?.role).toBe("moderator");
 
     const [log] = await asSystem((tx) => tx<{ action: string }[]>`
@@ -68,11 +68,11 @@ describe("accounts directory", () => {
     const mod = await makeUser({ role: "moderator", collegeId: college });
     const flagged = await makeUser({ status: "restricted", collegeId: college });
     const student = await makeUser({ collegeId: college });
-    await asSystem((tx) => tx`update restix.profile_private set whatsapp_number = '+919811122233' where user_id = ${student.id}`);
+    await giveNumber(student.id, '+919811122235');
 
     const all = await admin.listAccounts(boss.id, { q: "", show: "all", page: 1 });
     expect(all.total).toBe(4);
-    expect(all.rows.find((r) => r.id === student.id)).toMatchObject({ email: student.email, whatsappNumber: "+919811122233", status: "active", role: null, listings: 0 });
+    expect(all.rows.find((r) => r.id === student.id)).toMatchObject({ email: student.email, whatsappNumber: "+919811122235", status: "active", role: null, listings: 0 });
     expect((await admin.listAccounts(boss.id, { q: "", show: "team", page: 1 })).rows.map((r) => r.id).sort()).toEqual([boss.id, mod.id].sort());
     expect((await admin.listAccounts(boss.id, { q: "", show: "flagged", page: 1 })).rows.map((r) => r.id)).toEqual([flagged.id]);
     expect((await admin.listAccounts(boss.id, { q: student.email.slice(0, 13), show: "all", page: 1 })).total).toBe(1);

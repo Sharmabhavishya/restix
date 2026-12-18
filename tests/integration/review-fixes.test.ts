@@ -47,12 +47,12 @@ describe("security review fixes", () => {
     expect(appeal.actionName).toBe("restrict_user");
   });
 
-  it("won't delete an account with an open report against it", async () => {
+  it("closes an account with an open report against it, and keeps it", async () => {
     const seller = await makeUser();
     const reporter = await makeUser();
     const { listingId } = await makeListing(seller.id);
     await moderation.submitReport(reporter.id, { listingId, reason: "scam", details: null });
-    expect(await profile.deleteAccount(seller.id)).toMatchObject({ ok: false });
+    expect(await profile.deleteAccount(seller.id)).toMatchObject({ ok: true }); // closing keeps everything, so a report can't be dodged
     const [row] = await db.asSystem((tx) => tx`select 1 as x from restix.profiles where id = ${seller.id}`);
     expect(row).toBeTruthy();
   });

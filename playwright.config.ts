@@ -52,6 +52,9 @@ export default defineConfig({
         ALLOWED_EMAIL_DOMAINS: "snu.edu.in,*.goa.bits-pilani.ac.in",
         DEFAULT_COLLEGE_SLUG: "snu",
         OWNER_EMAILS: "owner.e2e@gmail.com",
+        // No real email from tests, whatever .env.local holds (mail.ts also refuses off the live site).
+        SMTP_USER: "",
+        SMTP_PASS: "",
         CRON_SECRET: "e2e-cron-secret-0123456789",
       },
     },

@@ -16,7 +16,7 @@ export interface ProviderIdentity {
 
 export type SignInResult =
   | { ok: true; isNew: boolean; onboarded: boolean }
-  | { ok: false; reason: "unverified_email" | "domain_not_allowed" | "college_not_configured" | "joining_paused" };
+  | { ok: false; reason: "unverified_email" | "domain_not_allowed" | "college_not_configured" | "joining_paused" | "closed" };
 
 function defaultDisplayName(identity: ProviderIdentity): string {
   // Strip control, bidi and zero-width characters so a name can't be disguised or reordered.
@@ -56,8 +56,8 @@ export async function completeSignIn(identity: ProviderIdentity): Promise<SignIn
       : await tx<{ collegeId: string }[]>`select id as college_id from restix.colleges where slug = ${DEFAULT_COLLEGE_SLUG ?? ""}`;
     if (!college) return { ok: false as const, reason: "college_not_configured" as const };
 
-    const [existing] = await tx<{ emailVerifiedAt: Date | null; onboardedAt: Date | null }[]>`
-      select email_verified_at, onboarded_at from restix.profiles where id = ${identity.id} for update`;
+    const [existing] = await tx<{ emailVerifiedAt: Date | null; onboardedAt: Date | null; closedAt: Date | null }[]>`
+      select email_verified_at, onboarded_at, closed_at from restix.profiles where id = ${identity.id} for update`;
     if (!existing) {
       if (!joiningOn && !isOwner) return { ok: false as const, reason: "joining_paused" as const };
       await tx`insert into restix.profiles (id, college_id, display_name, email_verified_at)
@@ -68,6 +68,7 @@ export async function completeSignIn(identity: ProviderIdentity): Promise<SignIn
                on conflict (user_id) do nothing`;
       return { ok: true as const, isNew: true, newlyVerified: true, onboarded: false };
     }
+    if (existing.closedAt) return { ok: false as const, reason: "closed" as const };
     await tx`update restix.profiles set email_verified_at = coalesce(email_verified_at, now()), last_seen_at = now(),
                display_name = ${defaultDisplayName(identity)}
              where id = ${identity.id}`;

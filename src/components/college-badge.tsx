@@ -1,10 +1,10 @@
-import { collegeLogo } from "@/lib/college-logos";
+import { collegeLogo, collegeMark } from "@/lib/college-logos";
 
 const BOX = { sm: 34, md: 48 } as const;
 
 /**
- * A college's logo on a small tile, for lists and next to names. Logos that are only lettering
- * (SNU) can't be read this small, and later colleges may have no logo: those show the short name.
+ * A college's logo on a small tile, for lists and next to names. Lettering logos use their stacked mark (SNU), and
+ * colleges without a logo show their short name.
  */
 export function CollegeBadge({ shortName, size = "md", className = "", label = true }: {
   shortName: string;
@@ -13,9 +13,12 @@ export function CollegeBadge({ shortName, size = "md", className = "", label = t
   /** false when the college's name is written right next to it (avoids reading it twice). */
   label?: boolean;
 }) {
-  const logo = collegeLogo(shortName);
+  const mark = collegeMark(shortName);
+  const full = collegeLogo(shortName);
+  // A lettering logo too wide for the tile uses its stacked mark (SNU); a college with no logo shows its letters.
+  const logo = full && full.hasName ? mark : full;
   const box = BOX[size];
-  const letters = !logo || logo.hasName;
+  const letters = !logo;
   return (
     <span
       role={label ? "img" : undefined}

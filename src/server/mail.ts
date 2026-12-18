@@ -1,5 +1,5 @@
 import "server-only";
-import nodemailer, { type Transporter } from "nodemailer";
+import type { Transporter } from "nodemailer";
 import { ART_ID } from "@/mail/template";
 import { env } from "./env";
 
@@ -8,15 +8,22 @@ import { env } from "./env";
 
 let transport: Transporter | undefined;
 
+/**
+ * Real email goes out only from the live site (Vercel production), or when SEND_REAL_EMAIL=1 says so on purpose.
+ * Local runs, browser tests and previews read the same .env.local, and used to email real inboxes from test
+ * accounts. A mail catcher on this computer (SMTP_HOST 127.0.0.1, the integration tests) still gets everything.
+ */
 export function mailOn(): boolean {
   const e = env();
-  return Boolean(e.SMTP_USER && e.SMTP_PASS);
+  const live = process.env.VERCEL_ENV === "production" || process.env.SEND_REAL_EMAIL === "1";
+  const catcher = e.SMTP_HOST === "127.0.0.1" || e.SMTP_HOST === "localhost";
+  return Boolean(e.SMTP_USER && e.SMTP_PASS) && (live || catcher);
 }
 
 export async function sendMail({ picture, ...m }: { to: string; subject: string; text: string; html: string; /** The ticket at the top (mail/art.tsx). */ picture: Buffer | null }): Promise<void> {
   const e = env();
   const local = e.SMTP_HOST === "127.0.0.1" || e.SMTP_HOST === "localhost";
-  transport ??= nodemailer.createTransport({
+  transport ??= (await import("nodemailer")).default.createTransport({
     host: e.SMTP_HOST,
     port: e.SMTP_PORT,
     secure: e.SMTP_PORT === 465,

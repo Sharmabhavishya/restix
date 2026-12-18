@@ -681,3 +681,74 @@ original phone files.
 - `/admin/deals/<id>`, platform admin only: every message, offer, number and result of one deal with its time, printable.
   Each opening is in the audit log. The privacy page says so in one sentence, and no longer says that nobody else can
   see a shared number (admins always could).
+
+## Speed, and the kinds-of-ticket card (17 December 2026)
+
+- **Measured.** Server and database are both in Mumbai and the sign-in check is local (ES256), so the host was not the
+  cause. Every page preloaded all its links: 40 to 56 extra requests a page. On the live site one request took 0.3 s, and
+  with 50 at once the slowest took 1.7 s, because each one can start another sleeping server.
+- **Changed.** `components/ui/link.tsx` replaces `next/link`: it preloads when a finger or cursor is on its way (the main
+  menu still preloads). Extra requests per page: 10 to 12. Also: dashboard, students, a student's page and the app frame
+  ask the database for everything at once; email and picture tools load only when used; a page seen in the last 30
+  seconds shows at once when you go back (`staleTimes`).
+- Not done: sending the role and the first query together in `asUser`. It saves a few milliseconds, and one test run in
+  nine failed with it, in the code that decides who sees what.
+- The kinds-of-ticket card has a photo of the night, the ticket, and the three moves in which it changes hands. The
+  examples no longer say "already happened".
+
+## Faster again, an outside audit, two more real fests (18 December 2026)
+
+- Server: one-statement reads without BEGIN/COMMIT (`systemQuery`), the app frame asks its counts in one transaction,
+  Analytics sends its questions together. Local signed-in pages: 14 to 37 database trips (was 19 to 43), 95 to 275 ms.
+- Keep-warm: the release step schedules pg_cron + pg_net to call `/api/warm` and `/privacy` every 4 minutes.
+- `vercel.json` pins functions to `bom1`. `DB_POOL_MAX` on Vercel is now 10.
+- A separate review of the speed limits found that queries "sent together" inside one transaction still go one after the
+  other with `prepare: false` (postgres.js waits for each Describe), and listed the bigger wins left: the session pooler
+  with prepared statements (needs a new connection string from Supabase), one simple-protocol statement for BEGIN and the
+  role, per-row policy functions, a pinned JWKS, smaller fonts and videos. Not done yet; see the reasons in the chat.
+- Shaastra 2027 (IIT Madras, 2 to 6 January) and Cognizance 2027 (IIT Roorkee, 12 to 14 March) added, both read on the
+  official sites. Mood Indigo, Techfest, Kshitij and Alcheringa show no exact dates on their sites, so they are not added.
+
+## One number per account, closing keeps the data (18 December 2026)
+
+- A WhatsApp number can be on one account only; the second account gets a plain message instead.
+- "Delete account" now closes the account and keeps every record for the owner (privacy page and terms say so).
+  The old checks (open report, recent handover) are gone, because nothing is removed any more. The owner can open a
+  closed account again or erase it for good from the student's page.
+- Added Shaastra 2027 and Cognizance 2027 from their official sites; web search found no confirmed 2027 dates for
+  Mood Indigo, Alcheringa, Kshitij, Elan & nVision, Wissenaire, Fluxus, Ignus or Breeze yet.
+
+## Launch prep (18 December 2026)
+
+- **No more test email.** `mailOn()` sends only on Vercel production (or with `SEND_REAL_EMAIL=1`); a mail catcher on
+  127.0.0.1 still works for the tests. Before this, local runs and browser tests read `.env.local` and emailed real
+  inboxes, including the dummy test addresses.
+- **22 more colleges** (`20261218100000_more_colleges.sql`): VIT, MAHE Manipal, MUJ, Amity, MNIT Jaipur, MNNIT Allahabad,
+  MANIT Bhopal, NIT Trichy, NIT Warangal, NITK, NIT Calicut, NIT Rourkela, SVNIT, VNIT, NIT Kurukshetra, NIT Durgapur,
+  IIIT Hyderabad, IIIT Delhi, IIIT Allahabad, IIIT Bangalore, NSUT, Thapar. Each domain is the institute's own website
+  (checked 18 Dec). A domain family may now be a two-part institute domain (`*.manipal.edu`) but never a shared ending
+  (`*.ac.in`, `*.edu`, `*.co.in`). Not added: NIT Silchar and DTU (domain not confirmed), `vitstudent.ac.in`.
+  The live site needs the new list in `ALLOWED_EMAIL_DOMAINS` (see `.env.example`). They have no logos yet: names show.
+- **Test tickets** come down once in the release step (`scripts/launch-cleanup.ts`, TEST_EMAILS and OWNER_EMAILS
+  accounts; taken down, not deleted). Control room: "Take down every ticket" for later.
+- **WhatsApp openers** rewritten the way students text; **two more emails**: "your ticket is up" and, the morning after,
+  "did the handover happen?". **Price check** on each event: face value, lowest here, usual asking price.
+- Home: the header is one pill (Safety, Sign in) centred on the wordmark; the hero is one balanced screen, the board no
+  longer runs off the edge. Every tape moves at 70 px a second (`tape-track.tsx`).
+- Kinds of ticket: two designers argued it (restraint vs energy, both using Anthropic's frontend-design and
+  design-critique skills). Result: back to two tapes (the extra two repeated their headings and broke dark mode); the
+  burgundy section is cut like a ticket (perforated edges); the carousel became a wallet of tinted ticket spines, one
+  open at a time, with its photo, two moves and "then pay" on the stub. Nothing plays on its own.
+- 12 more college emblems (from each college's own site, one ink colour); the wall now counts every allowed college.
+- **College logos are one colour** (`.college-logo`: grayscale). Two reviewers argued for and against; both found the
+  pink on fine crest lines looked like a stain and the dark-mode flip washed it out. Email pictures keep the colours.
+
+## Wallet that plays, rolling numbers, more logos (18 December 2026, evening)
+
+- The kinds-of-ticket wallet plays by itself while on screen (4.2 s each, a bar fills along the stub), holds still
+  under a cursor or finger, and shows the handover in small: the ticket crosses first, the ₹ comes back after.
+- Rolling numbers (`NumberRoll rollIn`) on ticket prices, the college count, the price check and the dashboard.
+- Logos: all 22 new colleges have an emblem (18 cut from their own sites; NIT Trichy, NIT Durgapur, VNIT and NSUT from
+  files the owner gave).
+- VIT students sign in with `vitstudent.ac.in` (owner confirmed); added beside `vit.ac.in`. SNU's small tiles use its own lettering stacked ("SHIV" over "NADAR", `snu-mark.webp`).
+- Sign-in emails: at most one per person in 12 hours (was five a day), to save Gmail's daily limit.

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { Contents, ProsePage } from "@/components/prose-page";
 
 export const metadata: Metadata = {
@@ -211,15 +211,14 @@ export default function PrivacyPage() {
 
       <h2 id="retention">7. How long we keep it</h2>
       <ul>
-        <li>Account information, listings and requests: for as long as your account exists.</li>
+        <li>Account information, listings, requests and messages: for as long as your account exists, and after you close it, for as long as we may need them to deal with problems, reports or legal requests about it.</li>
         <li>Usage events: 18 months, then deleted automatically.</li>
         <li>Rate-limit counters: deleted automatically after two days.</li>
         <li>The record of alerts sent: 60 days.</li>
         <li>An email address left with a college request: deleted once the request is answered, or after 180 days.</li>
         <li>Backups: deleted information can remain in backups for up to about 30 days.</li>
         <li>
-          Reports and the moderation audit log: kept after an account is deleted, with your account unlinked, so that past safety
-          decisions stay accurate.
+          Reports and the moderation audit log: kept after an account is closed, so that past safety decisions stay accurate.
         </li>
       </ul>
 
@@ -231,19 +230,10 @@ export default function PrivacyPage() {
           again.
         </li>
         <li>
-          <strong>Delete your account.</strong> From your Account page, type &quot;delete my account&quot;. This permanently removes
-          your profile, private details, listings, requests, offers, saved listings and outcomes. Reports you filed stay, without your
-          name. Audit log entries stay, with your account unlinked.
-        </li>
-        <li>
-          <strong>Recent handovers are kept for a while.</strong> If you agreed a handover in the last 60 days, or had a listing
-          removed by a moderator in the last 90, the account can&apos;t be deleted yet. Those records stay so the other person can still
-          report a problem. After that, you can delete it.
-        </li>
-        <li>
-          <strong>If there is an open report about your account, or your account is restricted,</strong> it can&apos;t be deleted
-          until that is resolved. This stops people deleting an account to avoid a decision. A restricted account can appeal from the
-          Account page.
+          <strong>Delete your account.</strong> From your Account page, type &quot;delete my account&quot;. Your account is closed
+          at once: you are signed out, your listings come down, open requests close and our emails stop. We keep its records
+          (account details, listings, requests, messages, offers and outcomes) so that problems, reports and legal requests about it
+          can still be handled. To open it again, write to us from the same email address.
         </li>
         <li>
           <strong>Browse without the analytics cookie</strong> by turning on Global Privacy Control or Do Not Track in your browser.

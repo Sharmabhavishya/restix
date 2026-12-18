@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ActionState } from "@/lib/action-state";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useFormAction } from "@/lib/use-form-action";
 import { saveProfile } from "./actions";
 import { Checkbox, Field, describedBy } from "@/components/ui/field";

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { requireModerator } from "@/server/auth/viewer";
 import { recentAudit } from "@/server/moderation";
 import { formatDateTime } from "@/lib/format";

@@ -83,7 +83,7 @@ export const config = {
   matcher: [
     {
       // Static files skip the proxy (no nonce or cookie needed): media range requests made one call each.
-      source: "/((?!_next/static|_next/image|media/|favicon.ico|icon|apple-icon|robots.txt|sitemap.xml|manifest.webmanifest|.*\\.(?:png|svg|jpg|jpeg|webp|ico|css|js|mp4|webm|woff2)$).*)",
+      source: "/((?!api/warm|_next/static|_next/image|media/|favicon.ico|icon|apple-icon|robots.txt|sitemap.xml|manifest.webmanifest|.*\\.(?:png|svg|jpg|jpeg|webp|ico|css|js|mp4|webm|woff2)$).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { Callout, Contents, ProsePage } from "@/components/prose-page";
 
 export const metadata: Metadata = {

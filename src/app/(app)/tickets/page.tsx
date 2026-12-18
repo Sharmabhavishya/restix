@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ArrowUpDown, ChevronDown, Flame, Heart, SlidersHorizontal } from "lucide-react";
 import { closestName } from "@/lib/did-you-mean";
 import { requireBrowser } from "@/server/auth/viewer";

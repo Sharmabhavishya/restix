@@ -15,10 +15,10 @@ export function DeletePerson({ userId, name }: { userId: string; name: string })
   const [typed, setTyped] = useState("");
   return (
     <section aria-labelledby="danger-heading" className="rounded-[var(--radius-card)] border border-negative-line p-5">
-      <h2 id="danger-heading" className="text-[17px] font-semibold text-negative">Delete this account</h2>
-      <p className="mt-1 text-sm text-muted">Permanently removes the person, their listings, requests and offers. The audit log keeps the reason. They can join again with the same email, so suspend them if you want to keep them out. This can&apos;t be undone.</p>
+      <h2 id="danger-heading" className="text-[17px] font-semibold text-negative">Erase this account for good</h2>
+      <p className="mt-1 text-sm text-muted">Removes the person and all their data: listings, requests, offers, messages. The audit log keeps the reason. You lose the records you may need later, so closing or suspending is usually enough. They can join again with the same email. This can&apos;t be undone.</p>
       {!open ? (
-        <button type="button" onClick={() => setOpen(true)} className={`${buttonClass("danger")} mt-4`}>Delete account…</button>
+        <button type="button" onClick={() => setOpen(true)} className={`${buttonClass("danger")} mt-4`}>Erase for good…</button>
       ) : (
         <form {...form} className="mt-5 flex flex-col gap-4">
           <input type="hidden" name="userId" value={userId} />

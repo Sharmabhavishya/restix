@@ -44,7 +44,7 @@ test("the sell form survives an error, a lost connection and the Enter key", asy
 test("unticking 'share my WhatsApp' stays unticked after an error", async ({ browser }) => {
   const seller = await asFixture(browser, "Asha K");
   await seller.page.goto("/account");
-  await seller.page.getByLabel(/WhatsApp number/).fill("9876543210");
+  await seller.page.getByLabel(/WhatsApp number/).fill("9876500017");
   await seller.page.getByRole("button", { name: "Save number" }).click();
   await expect(seller.page.getByText(/saved/i).first()).toBeVisible();
   await seller.page.goto("/sell");

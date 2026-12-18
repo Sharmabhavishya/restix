@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import type { CSSProperties, ReactNode } from "react";
 import { formatPaise } from "@/lib/money";
 import { formatTime, TIME_ZONE } from "@/lib/format";

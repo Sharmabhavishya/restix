@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import Image from "next/image";
 import { ArrowRight, BarChart3, CalendarPlus, Download, Flag, GraduationCap, Handshake, Inbox, Mail, ScrollText, Tag, UserPlus, Users } from "lucide-react";
 import crowd from "@/assets/photos/own-co2-jets-wide.jpg";
@@ -10,6 +10,7 @@ import { dashboard } from "@/server/admin";
 import { recentAudit } from "@/server/moderation";
 import { relativeTime } from "@/lib/format";
 import { Notice, PageTitle, Panel } from "@/components/ui/bits";
+import { NumberRoll } from "@/components/ui/number-roll";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -120,7 +121,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin"
           {stats.map((s) => (
             <li key={s.label} className="rounded-[var(--radius-card)] border border-border bg-surface p-4">
               <p className="text-[13px] text-muted">{s.label}</p>
-              <p className="num mt-1 text-[26px] leading-tight font-bold">{s.value.toLocaleString("en-IN")}</p>
+              <p className="num mt-1 text-[26px] leading-tight font-bold"><NumberRoll rollIn text={s.value.toLocaleString("en-IN")} /></p>
               {s.note && <p className="text-[12px] text-muted">{s.note}</p>}
             </li>
           ))}

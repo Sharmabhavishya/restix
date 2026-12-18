@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import type { ReactNode } from "react";
 import { requireAdmin } from "@/server/auth/viewer";
 import { computeMetrics, type Ratio } from "@/server/metrics";

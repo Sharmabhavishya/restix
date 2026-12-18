@@ -15,36 +15,36 @@ const ctx: DealContext = {
 describe("WhatsApp handoff", () => {
   it("writes the seller's opener to the accepted buyer, signed by ResTix", () => {
     expect(sellerOpener(ctx)).toBe(
-      "Hi Rohan! I've accepted your request for a ticket (Night pass) to Spring Fest: Night 2 on ResTix. Let's close it at ₹800. When and where works for you to meet?\n\nSent via ResTix · restix.app",
+      "hey Rohan! Asha here, from ResTix 👋 the Spring Fest: Night 2 Night pass is yours, ₹800 like we said. when and where works for you? you can check it before you pay 👍\n\n(via ResTix · restix.app)",
     );
   });
 
   it("writes the buyer's opener to the seller who accepted", () => {
     expect(buyerOpener(ctx)).toBe(
-      "Hi Asha! You accepted my request for a ticket (Night pass) to Spring Fest: Night 2 on ResTix. Happy to close it at ₹800. When and where works for you to meet?\n\nSent via ResTix · restix.app",
+      "hey Asha! Rohan here, from ResTix. thanks for saying yes to the Spring Fest: Night 2 Night pass. ₹800 works for me. when and where can we meet? I'll pay once I've seen it 🙌\n\n(via ResTix · restix.app)",
     );
   });
 
   it("spells out each and total for several tickets", () => {
-    expect(sellerOpener({ ...ctx, quantity: 3, unitPricePaise: 70000 })).toContain("3 tickets (Night pass)");
-    expect(sellerOpener({ ...ctx, quantity: 3, unitPricePaise: 70000 })).toContain("₹700 each (₹2,100 in total)");
+    expect(sellerOpener({ ...ctx, quantity: 3, unitPricePaise: 70000 })).toContain("the 3 Spring Fest: Night 2 tickets are yours");
+    expect(sellerOpener({ ...ctx, quantity: 3, unitPricePaise: 70000 })).toContain("₹700 each (₹2,100 total)");
   });
 
   it("doesn't name a price while an offer is still open", () => {
-    expect(sellerOpener({ ...ctx, unitPricePaise: null })).toContain("Let's settle the price here.");
+    expect(sellerOpener({ ...ctx, unitPricePaise: null })).toContain("let's sort out the price here.");
     expect(buyerOpener({ ...ctx, unitPricePaise: null })).not.toContain("₹");
   });
 
   it("asks to send it over for tickets that travel online, with payment after", () => {
     for (const format of ["qr", "email", "app"] as const) {
-      expect(sellerOpener({ ...ctx, format })).toContain("you can pay once you've got it");
-      expect(buyerOpener({ ...ctx, format })).toContain("I'll pay as soon as I've got it");
+      expect(sellerOpener({ ...ctx, format })).toContain("pay once you've checked it");
+      expect(buyerOpener({ ...ctx, format })).toContain("I'll pay as soon as it's in");
     }
   });
 
   it("copes with odd names", () => {
-    expect(sellerOpener({ ...ctx, buyerName: "   " })).toMatch(/^Hi there!/);
-    expect(buyerOpener({ ...ctx, sellerName: "प्रिया शर्मा" })).toMatch(/^Hi प्रिया!/);
+    expect(sellerOpener({ ...ctx, buyerName: "   " })).toMatch(/^hey there!/);
+    expect(buyerOpener({ ...ctx, sellerName: "प्रिया शर्मा" })).toMatch(/^hey प्रिया!/);
   });
 
   it("only links to a real international number", () => {

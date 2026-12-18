@@ -2,18 +2,17 @@ import type { ReactNode } from "react";
 import { LogOut } from "lucide-react";
 import type { Viewer } from "@/server/auth/viewer";
 import { shellData, type NavCounts } from "@/server/nav-counts";
-import { queueCounts } from "@/server/moderation";
 import { NextUp } from "./next-up";
 import { signOut } from "@/app/auth/actions";
 import { MobileBar, Sidebar, TabBar, type NavGroup } from "./nav";
 import { Notice } from "../ui/bits";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { MomentHost } from "../moment";
 import { SiteNotice } from "../site-notice";
 import { SeenPages } from "../seen-pages";
 import { VelocityTilt } from "../velocity-tilt";
 
-async function navFor(viewer: Viewer, counts: NavCounts): Promise<NavGroup[]> {
+function navFor(viewer: Viewer, counts: NavCounts, q: Awaited<ReturnType<typeof shellData>>["queues"]): NavGroup[] {
   const { pending, replies, offers } = counts;
   const waiting = pending + replies + offers;
   // One name for one place (the page, the success notes and the menu all say "Inquiries"); the
@@ -32,7 +31,6 @@ async function navFor(viewer: Viewer, counts: NavCounts): Promise<NavGroup[]> {
     },
   ];
   if (viewer.role && viewer.access === "ok") {
-    const q = await queueCounts(viewer.id).catch(() => null);
     groups.push({
       label: "Moderation",
       items: [
@@ -75,8 +73,9 @@ function UserFooter({ viewer }: { viewer: Viewer }) {
 
 export async function AppShell({ viewer, children }: { viewer: Viewer; children: ReactNode }) {
   // Badge counts and the next event in one transaction (they used to be two).
-  const shell = await shellData(viewer.id).catch(() => ({ counts: { pending: 0, replies: 0, offers: 0 }, nextUp: null }));
-  const groups = await navFor(viewer, shell.counts);
+  const moderates = Boolean(viewer.role) && viewer.access === "ok";
+  const shell = await shellData(viewer.id, moderates).catch(() => ({ counts: { pending: 0, replies: 0, offers: 0 }, nextUp: null, queues: null }));
+  const groups = navFor(viewer, shell.counts, shell.queues);
   const next = shell.nextUp;
   const scope = "student ticket exchange";
   const footer = (

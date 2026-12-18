@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { decide, suggest } from "./actions";
 import { Field, Input, Textarea, describedBy } from "@/components/ui/field";

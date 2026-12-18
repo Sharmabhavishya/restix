@@ -5,7 +5,7 @@ import { listUpcomingEvents, otherColleges } from "@/server/events";
 import { mySuggestions } from "@/server/event-admin";
 import { SuggestForm } from "./suggest-form";
 import { EventBoard } from "./event-board";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { EmptyState, Notice, PageTitle, Panel, Pill } from "@/components/ui/bits";
 import { ButtonLink } from "@/components/ui/button";
 

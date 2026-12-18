@@ -1,5 +1,5 @@
 import "server-only";
-import { asSystem } from "./db";
+import { systemQuery } from "./db";
 
 // Fixed-window limits backed by Postgres, so they hold across serverless instances.
 export const LIMITS = {
@@ -25,7 +25,7 @@ export type LimitName = keyof typeof LIMITS;
 /** Counts one attempt for `subject` and returns false once it exceeds the limit. */
 export async function allow(name: LimitName, subject: string): Promise<boolean> {
   const { limit, windowSeconds } = LIMITS[name];
-  const [row] = await asSystem((tx) => tx<{ ok: boolean }[]>`
+  const [row] = await systemQuery((sql) => sql<{ ok: boolean }[]>`
     select restix.hit_rate_limit(${`${name}:${subject}`}, ${limit}, ${windowSeconds}) as ok`);
   return row.ok;
 }

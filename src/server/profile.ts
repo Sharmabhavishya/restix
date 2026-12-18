@@ -1,5 +1,7 @@
 import "server-only";
-import { asSystem, asUser, type Tx } from "./db";
+import { asSystem, asUser, pgCode, type Tx } from "./db";
+
+export const NUMBER_TAKEN = "That number is already on another ResTix account. Each number can be on one account only.";
 import { allow } from "./rate-limit";
 
 type Result = { ok: true; message?: string } | { ok: false; error: string };
@@ -22,6 +24,7 @@ export async function updateProfile(viewerId: string, input: { whatsapp: string 
     }
     return { ok: true, message: "saved" };
   } catch (err) {
+    if (pgCode(err) === "RX003") return { ok: false, error: NUMBER_TAKEN };
     console.error("profile update failed", err instanceof Error ? err.message : err);
     return { ok: false, error: "Your changes weren't saved because of a server error. Try again." };
   }
@@ -49,56 +52,37 @@ export async function eraseAccount(tx: Tx, userId: string): Promise<void> {
 }
 
 /**
- * Deletes the account and everything that belongs to it: profile, private details, listings,
- * conversations and outcome confirmations. Reports the person filed stay (without their name)
- * so moderation history is not lost; the moderation log keeps entries with the account unlinked.
+ * Closes the account. Nothing is deleted: the person is signed out and can't sign in again, their tickets come down,
+ * open requests close and emails stop, but every record stays for the people who run ResTix, who answer for what
+ * happens on it (they can reopen it, or erase it for good: owner.ts). Closing can't be used to dodge a decision,
+ * because nothing is removed.
  */
 export async function deleteAccount(viewerId: string): Promise<Result> {
-  const [profile] = await asSystem((tx) => tx<{ status: string }[]>`select status from restix.profiles where id = ${viewerId}`);
-  if (!profile) return { ok: false, error: "Account not found." };
-  const [{ openReports }] = await asSystem((tx) => tx<{ openReports: number }[]>`
-    select count(*)::int as open_reports from restix.reports
-    where reported_user_id = ${viewerId} and status in ('open', 'in_review')`);
-  if (openReports > 0) {
-    return { ok: false, error: "There's an open report about your account, so it can't be deleted until a moderator has reviewed it." };
-  }
-  // The college's only admin can't leave: nobody would be left to run it.
-  const [{ soleAdmin }] = await asSystem((tx) => tx<{ soleAdmin: boolean }[]>`
-    select exists (select 1 from restix.admin_roles where user_id = ${viewerId} and role = 'admin')
+  // The college's only admin can't leave: nobody would be left to run it. Whoever runs the whole site can't either.
+  const [who] = await asSystem((tx) => tx<{ exists: boolean; soleAdmin: boolean; platform: boolean }[]>`
+    select exists (select 1 from restix.profiles where id = ${viewerId} and closed_at is null) as exists,
+           exists (select 1 from restix.admin_roles where user_id = ${viewerId} and platform) as platform,
+           exists (select 1 from restix.admin_roles where user_id = ${viewerId} and role = 'admin')
        and not exists (
          select 1 from restix.admin_roles r join restix.profiles p on p.id = r.user_id
          where r.role = 'admin' and r.user_id <> ${viewerId}
            and p.college_id = (select college_id from restix.profiles where id = ${viewerId})) as sole_admin`);
-  if (soleAdmin) return { ok: false, error: "You're the only admin, so this account can't be deleted." };
-  // Recent handovers and removals stay on record for a while, so the other person can still report
-  // and a moderator can still see the history. After that the account can go.
-  const [{ onRecord }] = await asSystem((tx) => tx<{ onRecord: boolean }[]>`
-    select exists (select 1 from restix.inquiries i
-                   where (i.buyer_id = ${viewerId} or i.seller_id = ${viewerId}) and i.status in ('accepted', 'closed')
-                     and (i.seller_whatsapp is not null or i.seller_contact_shared is not null)
-                     and i.responded_at > now() - interval '60 days')
-        or exists (select 1 from restix.ticket_listings l
-                   where l.seller_id = ${viewerId} and l.status = 'removed' and l.updated_at > now() - interval '90 days') as on_record`);
-  if (onRecord) {
-    return {
-      ok: false,
-      error: "You agreed a handover in the last 60 days, or had a listing removed in the last 90, so the account can't be deleted yet. Those records stay so the other person can still report a problem. Try again after that.",
-    };
-  }
-  if (profile.status !== "active") {
-    return {
-      ok: false,
-      error: "Accounts under a moderation restriction can't be deleted from here, so a decision can't be dodged by re-joining. Send an appeal from this page first.",
-    };
-  }
+  if (!who?.exists) return { ok: false, error: "Account not found." };
+  if (who.platform) return { ok: false, error: "You run ResTix, so this account can't be closed from here." };
+  if (who.soleAdmin) return { ok: false, error: "You're the only admin, so this account can't be deleted." };
   try {
     await asSystem(async (tx) => {
-      await eraseAccount(tx, viewerId);
+      await tx`update restix.profiles set closed_at = now(), status = 'suspended', status_reason = 'Closed by the account owner' where id = ${viewerId}`;
+      await tx`update restix.ticket_listings set status = 'removed', status_reason = 'The seller closed their account', version = version + 1
+               where seller_id = ${viewerId} and status in ('draft', 'active', 'paused', 'pending_review')`;
+      await tx`update restix.inquiries set status = 'closed' where (buyer_id = ${viewerId} or seller_id = ${viewerId}) and status in ('pending', 'accepted')`;
+      await tx`update restix.profile_private set email_alerts = false where user_id = ${viewerId}`;
+      await tx`insert into restix.moderation_actions (actor_id, action, reason, user_id) values (${viewerId}, 'close_account', 'Closed by the account owner', ${viewerId})`;
     });
     return { ok: true };
   } catch (err) {
-    console.error("account deletion failed", err instanceof Error ? err.message : err);
-    return { ok: false, error: "Your account wasn't deleted because of a server error. Nothing was removed; try again." };
+    console.error("closing an account failed", err instanceof Error ? err.message : err);
+    return { ok: false, error: "Your account wasn't closed because of a server error. Nothing changed; try again." };
   }
 }
 

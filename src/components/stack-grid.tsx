@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useRef, useState, type CSSProperties } from "react";
 import { ArrowUpRight, Clock, Layers, Sparkles } from "lucide-react";
 import { countdown, daysUntil, formatDate, formatTime } from "@/lib/format";

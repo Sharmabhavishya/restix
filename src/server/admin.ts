@@ -31,7 +31,7 @@ export interface Dashboard {
 /** Everything on the dashboard, in one round trip per section. "This week" is the last 7 days. */
 export async function dashboard(modId: string): Promise<Dashboard> {
   return asUser(modId, async (tx) => {
-    const [attention] = await tx<Dashboard["attention"][]>`
+    const q1 = tx<Dashboard["attention"][]>`
       select (select count(*)::int from restix.reports where status = 'open') as open_reports,
              (select count(*)::int from restix.reports where status = 'in_review') as in_review,
              (select count(*)::int from restix.ticket_listings where status = 'pending_review' and expires_at > now()) as pending_listings,
@@ -41,7 +41,7 @@ export async function dashboard(modId: string): Promise<Dashboard> {
                where outcome = 'disputed' and created_at > now() - interval '30 days') as disputes,
              (select count(*)::int from restix.events where transfer_policy = 'unknown' and starts_at > now()) as unknown_policy,
              (select count(*)::int from restix.college_requests where status = 'open') as college_requests`;
-    const [numbers] = await tx<Dashboard["numbers"][]>`
+    const q2 = tx<Dashboard["numbers"][]>`
       select (select count(*)::int from restix.profiles where (college_id = (select restix.my_college_id()) or (select restix.is_platform()))) as users,
              (select count(*)::int from restix.profiles where (college_id = (select restix.my_college_id()) or (select restix.is_platform())) and created_at > now() - interval '7 days') as new_users,
              (select count(*)::int from restix.profiles where (college_id = (select restix.my_college_id()) or (select restix.is_platform())) and status <> 'active') as restricted,
@@ -52,12 +52,12 @@ export async function dashboard(modId: string): Promise<Dashboard> {
              (select count(*)::int from restix.inquiries where responded_at > now() - interval '7 days' and status in ('accepted', 'closed')) as accepted,
              (select count(distinct inquiry_id)::int from restix.transaction_confirmations
                where outcome = 'completed' and created_at > now() - interval '7 days') as handovers`;
-    const newest = await tx<Dashboard["newest"]>`
+    const q3 = tx<Dashboard["newest"]>`
       select p.id, p.display_name, pp.email, p.created_at
       from restix.profiles p left join restix.profile_private pp on pp.user_id = p.id
       where (p.college_id = (select restix.my_college_id()) or (select restix.is_platform()))
       order by p.created_at desc limit 6`;
-    const feed = await tx<Dashboard["feed"]>`
+    const q4 = tx<Dashboard["feed"]>`
       select * from (
         (select 'student' as kind, display_name as what, created_at as at from restix.profiles where (college_id = (select restix.my_college_id()) or (select restix.is_platform())) order by created_at desc limit 8)
         union all
@@ -71,6 +71,7 @@ export async function dashboard(modId: string): Promise<Dashboard> {
            join restix.ticket_listings l on l.id = i.listing_id join restix.events e on e.id = l.event_id
            where c.outcome = 'completed' and c.party = 'seller' order by c.created_at desc limit 8)
       ) f order by at desc limit 9`;
+    const [[attention], [numbers], newest, feed] = await Promise.all([q1, q2, q3, q4]); // one after the other on one connection, without waiting in between
     return { attention, numbers, newest, feed };
   });
 }
@@ -160,7 +161,7 @@ export async function listAccounts(modId: string, opts: { q: string; show: Accou
       ${opts.q ? tx`and (p.display_name ilike ${pattern} or pp.email ilike ${pattern})` : tx``}
       ${opts.show === "team" ? tx`and r.role is not null` : tx``}
       ${opts.show === "flagged" ? tx`and (p.status <> 'active' or exists (select 1 from restix.reports x where x.reported_user_id = p.id))` : tx``}`;
-    const rows = await tx<Account[]>`
+    const list = tx<Account[]>`
       select p.id, p.display_name, pp.email, ${seeNumbers ? tx`pp.whatsapp_number` : tx`null::text`} as whatsapp_number, p.status, r.role, p.created_at,
              coalesce(r.platform, false) as platform, (select c.short_name from restix.colleges c where c.id = p.college_id) as college,
              (select count(*)::int from restix.ticket_listings l where l.seller_id = p.id) as listings,
@@ -173,12 +174,13 @@ export async function listAccounts(modId: string, opts: { q: string; show: Accou
       ${where}
       order by p.created_at desc
       limit ${ACCOUNTS_PER_PAGE} offset ${Math.max(0, opts.page - 1) * ACCOUNTS_PER_PAGE}`;
-    const [{ total }] = await tx<{ total: number }[]>`
+    const count = tx<{ total: number }[]>`
       select count(*)::int as total
       from restix.profiles p
       left join restix.profile_private pp on pp.user_id = p.id
       left join restix.admin_roles r on r.user_id = p.id
       ${where}`;
+    const [rows, [{ total }]] = await Promise.all([list, count]);
     return { rows, total };
   });
 }
@@ -188,7 +190,7 @@ export interface PersonDeal { id: string; side: "buying" | "selling"; otherId: s
 export interface PersonReport { id: string; by: boolean; reason: ReportReason; status: ReportStatus; createdAt: Date }
 export interface Person {
   id: string; displayName: string; email: string | null; whatsappNumber: string | null; college: string; collegeId: string; status: string; statusReason: string | null;
-  role: "moderator" | "admin" | null; platform: boolean; createdAt: Date; lastSeenAt: Date | null; finishedJoining: boolean; emailAlerts: boolean | null;
+  role: "moderator" | "admin" | null; platform: boolean; createdAt: Date; lastSeenAt: Date | null; finishedJoining: boolean; emailAlerts: boolean | null; closedAt: Date | null;
   listings: PersonListing[]; deals: PersonDeal[]; reports: PersonReport[]; history: AuditEntry[];
 }
 
@@ -202,28 +204,29 @@ export async function person(modId: string, id: string): Promise<Person | null> 
     const [who] = await tx<Omit<Person, "listings" | "deals" | "reports" | "history">[]>`
       select p.id, p.display_name, pp.email, ${seeNumbers ? tx`pp.whatsapp_number` : tx`null::text`} as whatsapp_number, c.name as college, p.college_id, p.status,
              restix.profile_status_reason(p.id) as status_reason, r.role, coalesce(r.platform, false) as platform, p.created_at, a.last_seen_at,
-             a.onboarded_at is not null as finished_joining, pp.email_alerts
+             a.onboarded_at is not null as finished_joining, pp.email_alerts, a.closed_at
       from restix.profiles p join restix.colleges c on c.id = p.college_id
       left join restix.account_activity(p.id) a on true
       left join restix.profile_private pp on pp.user_id = p.id
       left join restix.admin_roles r on r.user_id = p.id
       where p.id = ${id} and (p.college_id = (select restix.my_college_id()) or (select restix.is_platform()))`;
     if (!who) return null;
-    const listings = await tx<PersonListing[]>`
+    const q1 = tx<PersonListing[]>`
       select l.id, e.name as event, t.name as type, l.quantity, l.asking_price_paise, l.status, l.created_at
       from restix.ticket_listings l join restix.events e on e.id = l.event_id join restix.ticket_types t on t.id = l.ticket_type_id
       where l.seller_id = ${id} order by l.created_at desc limit 50`;
-    const deals = await tx<PersonDeal[]>`
+    const q2 = tx<PersonDeal[]>`
       select i.id, case when i.buyer_id = ${id} then 'buying' else 'selling' end as side, o.id as other_id, o.display_name as other, e.name as event,
              l.id as listing_id, i.quantity_requested as quantity, i.status, coalesce(i.agreed_price_paise, l.asking_price_paise) as price_paise, i.created_at,
              exists (select 1 from restix.transaction_confirmations c where c.inquiry_id = i.id and c.outcome = 'completed') as handed_over
       from restix.inquiries i join restix.ticket_listings l on l.id = i.listing_id join restix.events e on e.id = l.event_id
       join restix.profiles o on o.id = case when i.buyer_id = ${id} then i.seller_id else i.buyer_id end
       where i.buyer_id = ${id} or i.seller_id = ${id} order by i.created_at desc limit 50`;
-    const reports = await tx<PersonReport[]>`
+    const q3 = tx<PersonReport[]>`
       select id, reporter_id is not distinct from ${id}::uuid as by, reason, status, created_at from restix.reports
       where reported_user_id = ${id} or reporter_id = ${id} order by created_at desc limit 50`;
-    return { ...who, listings, deals, reports, history: await auditLog(tx, { userId: id }) };
+    const [listings, deals, reports, history] = await Promise.all([q1, q2, q3, auditLog(tx, { userId: id })]);
+    return { ...who, listings, deals, reports, history };
   });
 }
 

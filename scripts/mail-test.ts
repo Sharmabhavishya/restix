@@ -6,7 +6,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import nodemailer from "nodemailer";
 import { drawArt } from "../src/mail/art";
-import { deskMail, offerMail, passedMail, requestMail, signInMail, stillMail, wantedMail, welcomeMail, yesMail, type MailEvent } from "../src/mail/mails";
+import { deskMail, offerMail, passedMail, requestMail, signInMail, stillMail, wantedMail, welcomeMail, yesMail, listedMail, afterMail, type MailEvent } from "../src/mail/mails";
 import { ART_ID, renderMail, type Mail } from "../src/mail/template";
 
 const at = (days: number) => new Date(Math.floor(Date.now() / 86_400_000) * 86_400_000 + days * 86_400_000 + 13.5 * 3_600_000);
@@ -23,6 +23,8 @@ const MAILS: Record<string, Mail> = {
   passed: passedMail(deal(indie, "Tara B", 1, "General", 24000)),
   wanted: wantedMail(mood, 45000, "00000000-0000-4000-8000-000000000000"),
   still: stillMail(indie),
+  listed: listedMail(waves, 85000, "00000000-0000-4000-8000-000000000000"),
+  after: afterMail(deal(mood, "Dev P", 1, "Pro night", 135000), false),
   report: deskMail({ subject: "Report: Suspected scam", tag: "new report", title: "someone needs you.", facts: ["Suspected scam", "About a listing"], line: "The details are only in ResTix, so nothing private sits in an inbox.", button: "Review it", href: "/admin/reports" }),
   event: deskMail({ subject: "Event request: Holi Night", tag: "event request", title: "Holi Night", facts: ["Main ground", "Sat, 20 Mar, 7:00 pm"], line: "A student wants this up. Check that it's real, then approve it or say no.", button: "Approve or decline", href: "/admin/events", event: ev("Holi Night", "party", 2, "SNU", 90) }),
   digest: deskMail({ subject: "6 things waiting at ResTix", tag: "good morning", title: "waiting on you.", facts: ["2 reports", "3 event requests", "1 college request"], big: "6", bigNote: "in all", line: "Each has waited more than a day.", button: "Open the dashboard", href: "/admin" }),

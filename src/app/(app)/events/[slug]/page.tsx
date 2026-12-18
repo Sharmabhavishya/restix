@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { notFound } from "next/navigation";
 import { CalendarDays, CalendarPlus, MapPin, Users } from "lucide-react";
 import { requireBrowser } from "@/server/auth/viewer";
 import { getEventBySlug } from "@/server/events";
-import { displayStatus, searchListings } from "@/server/listings";
+import { displayStatus, priceCheck, searchListings } from "@/server/listings";
 import { formatDateTime, formatTime } from "@/lib/format";
+import { NumberRoll } from "@/components/ui/number-roll";
 import { formatPaise } from "@/lib/money";
 import { FORMAT_LABEL } from "@/lib/listing-rules";
 import { FORMAT_ICON } from "@/components/format-icon";
@@ -33,7 +34,7 @@ export default async function EventPage({ params }: PageProps<"/events/[slug]">)
   const event = await getEventBySlug(viewer.id, slug);
   if (!event) notFound();
   const { items, total } = await searchListings(viewer.id, { event: slug, sort: "price_asc" });
-  const [want, demand, priv] = await Promise.all([event.iWant ? myWant(viewer.id, event.id) : null, eventDemand(viewer.id, event.id), event.iWant ? privateProfile(viewer.id) : null]);
+  const [want, demand, priv, prices] = await Promise.all([event.iWant ? myWant(viewer.id, event.id) : null, eventDemand(viewer.id, event.id), event.iWant ? privateProfile(viewer.id) : null, priceCheck(viewer.id, event.id)]);
   const resaleOk = event.transferPolicy === "allowed" || event.transferPolicy === "face_value_only";
   const canList = resaleOk && (event.status === "scheduled" || event.status === "postponed") && (event.endsAt ?? event.startsAt) > new Date();
 
@@ -96,9 +97,10 @@ export default async function EventPage({ params }: PageProps<"/events/[slug]">)
           {canList && event.iWant && <WantDetails eventId={event.id} quantity={want?.quantity ?? 1} maxPricePaise={want?.maxPricePaise ?? null} alertsOn={priv?.emailAlerts ?? false} mail={mailOn()} />}
           {canList && demand.people > 0 && <DemandPanel demand={demand} sellHref={`/sell?event=${event.slug}`} />}
           {canList && <EntryRuleCard rule={event.entryRule} note={event.entryNote} host={event.hostCollege ?? null} outsider={Boolean(event.hostCollege)} />}
-          {(event.ticketTypes.length > 1 || (event.ticketTypes.length > 0 && items.length === 0)) && (
+          {event.ticketTypes.length > 0 && (
             <Panel className="p-5">
-              <h2 className="font-semibold">Tickets</h2>
+              <h2 className="font-semibold">Price check</h2>
+              <p className="mt-1 text-[13px] text-muted">What it costs from the organisers, and what people ask here right now. Compare before you pay.</p>
               {event.ticketFormat && (() => {
                 const Icon = FORMAT_ICON[event.ticketFormat];
                 return (
@@ -108,13 +110,24 @@ export default async function EventPage({ params }: PageProps<"/events/[slug]">)
                   </p>
                 );
               })()}
-              <ul className="mt-2 divide-y divide-rule text-sm">
-                {event.ticketTypes.map((t) => (
-                  <li key={t.id} className="flex justify-between gap-4 py-2">
-                    <span>{t.name}</span>
-                    <span className="num text-muted">{t.faceValuePaise !== null ? `face value ${formatPaise(t.faceValuePaise)}` : "—"}</span>
-                  </li>
-                ))}
+              <ul className="mt-3 divide-y divide-rule text-sm">
+                {event.ticketTypes.map((t) => {
+                  const p = prices.find((x) => x.ticketTypeId === t.id);
+                  const face = t.faceValuePaise;
+                  // Said in words, not only a colour: how far the usual ask is from the official price.
+                  const times = face && p?.typicalPaise ? p.typicalPaise / face : null;
+                  return (
+                    <li key={t.id} className="py-3 first:pt-1 last:pb-0">
+                      <p className="font-medium">{t.name}</p>
+                      <dl className="mt-1.5 grid grid-cols-3 gap-2 text-[13px]">
+                        <div><dt className="text-muted">Face value</dt><dd className="num font-semibold">{face !== null ? <NumberRoll rollIn text={formatPaise(face)} /> : "not known"}</dd></div>
+                        <div><dt className="text-muted">Lowest here</dt><dd className="num font-semibold">{p?.lowestPaise != null ? <NumberRoll rollIn text={formatPaise(p.lowestPaise)} /> : "none up"}</dd></div>
+                        <div><dt className="text-muted">{p && p.live > 1 ? `Usual (${p.live} up)` : "Usual"}</dt><dd className="num font-semibold">{p && p.live > 1 && p.typicalPaise != null ? <NumberRoll rollIn text={formatPaise(p.typicalPaise)} /> : "—"}</dd></div>
+                      </dl>
+                      {times !== null && times >= 1.2 && <p className="mt-1.5 text-[13px] font-medium text-price-steep">People here ask about {times >= 2 ? `${Math.round(times * 10) / 10}×` : `${Math.round((times - 1) * 100)}% over`} the face value.</p>}
+                    </li>
+                  );
+                })}
               </ul>
             </Panel>
           )}

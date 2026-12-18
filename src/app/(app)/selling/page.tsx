@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ArrowRight, QrCode } from "lucide-react";
 import { Handoff } from "@/components/handoff";
 import { requireBrowser } from "@/server/auth/viewer";

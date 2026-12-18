@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { notFound } from "next/navigation";
 import { requireModerator } from "@/server/auth/viewer";
 import { person, type PersonListing } from "@/server/admin";
@@ -51,6 +51,7 @@ export default async function PersonPage({ params }: PageProps<"/admin/users/[id
         {p.status !== "active" && <Pill tone="negative">{p.status}</Pill>}
         {p.platform ? <Pill tone="accent">runs ResTix</Pill> : p.role && <Pill tone="accent">{p.role}</Pill>}
         {!p.finishedJoining && <Pill tone="warning">hasn&apos;t finished joining</Pill>}
+        {p.closedAt && <Pill tone="neutral">closed it {formatLongDate(p.closedAt)}</Pill>}
       </div>
       {p.statusReason && p.status !== "active" && <Notice tone="warning" className="mb-5" title={`Why they're ${p.status}`}>{p.statusReason}</Notice>}
 
@@ -139,6 +140,7 @@ export default async function PersonPage({ params }: PageProps<"/admin/users/[id
           {status.length > 0 && <Panel><PanelHeader title="Account status" sub="Restricted: can look, can't list or ask. Suspended: locked out, and their tickets come down." /><div className="px-5 pb-5"><ModForm hidden={{ userId: p.id }} compact ops={status} placeholder="Shown to the person" /></div></Panel>}
           {roles.length > 0 && <Panel><PanelHeader title="Role" sub="Moderators and college admins see only their own college." /><div className="px-5 pb-5"><ModForm hidden={{ userId: p.id }} compact ops={roles} reasonLabel="Reason for the role change" /></div></Panel>}
           {colleges.length > 0 && <Panel><PanelHeader title="Details" /><div className="px-5 pb-5"><EditStudent userId={p.id} collegeId={p.collegeId} hasNumber={Boolean(p.whatsappNumber)} colleges={colleges} /></div></Panel>}
+          {mod.platform && p.closedAt && <Panel><PanelHeader title="Closed account" sub="They closed it themselves. Everything is kept. Open it again so they can sign in." /><div className="px-5 pb-5"><OwnerDecision target={p.id} op="reopen" label="Hold to open it again" /></div></Panel>}
           {mod.platform && !me && !p.platform && <DeletePerson userId={p.id} name={p.displayName} />}
         </div>
       </div>

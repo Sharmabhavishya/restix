@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { Contents, ProsePage } from "@/components/prose-page";
 
 export const metadata: Metadata = {
@@ -170,8 +170,7 @@ export default function TermsPage() {
 
       <h2 id="ending">11. Ending your account</h2>
       <p>
-        You can delete your account at any time from your <Link href="/account">Account page</Link>. If there is an open report about
-        your account, or your account is restricted, it can&apos;t be deleted until that is resolved. What we keep after deletion is
+        You can close your account at any time from your <Link href="/account">Account page</Link>. What we keep after that is
         described in our <Link href="/privacy">Privacy Policy</Link>.
       </p>
       <p>We may restrict, suspend or close accounts that break these Terms or put other users at risk.</p>

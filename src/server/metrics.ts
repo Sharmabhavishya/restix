@@ -38,13 +38,13 @@ export interface Metrics {
 export async function computeMetrics(adminId: string, range: Range): Promise<Metrics> {
   const { from, to } = range;
   return asUser(adminId, async (tx) => {
-    const [accounts] = await tx<{ total: number; verified: number; newInRange: number }[]>`
+    const q0 = tx<{ total: number; verified: number; newInRange: number }[]>`
       select count(*)::int as total,
              count(*) filter (where email_verified_at is not null)::int as verified,
              count(*) filter (where created_at >= ${from} and created_at < ${to})::int as new_in_range
       from restix.profiles`;
 
-    const [usage] = await tx<{ activeUsers: number; repeatUsers: number; searches: number }[]>`
+    const q1 = tx<{ activeUsers: number; repeatUsers: number; searches: number }[]>`
       with days as (
         select user_id, count(distinct occurred_at::date) as d
         from restix.analytics_events
@@ -56,7 +56,7 @@ export async function computeMetrics(adminId: string, range: Range): Promise<Met
              (select count(*)::int from restix.analytics_events
                where name = 'search_performed' and occurred_at >= ${from} and occurred_at < ${to}) as searches`;
 
-    const views = await tx<{ name: string; views: number; uniqueViewers: number }[]>`
+    const q2 = tx<{ name: string; views: number; uniqueViewers: number }[]>`
       select name, count(*)::int as views, count(distinct coalesce(user_id, anon_id))::int as unique_viewers
       from restix.analytics_events
       where name in ('landing_viewed', 'event_viewed', 'listing_viewed') and occurred_at >= ${from} and occurred_at < ${to}
@@ -65,13 +65,13 @@ export async function computeMetrics(adminId: string, range: Range): Promise<Met
     // Listings that count: not on a fixture event.
     const real = tx`restix.ticket_listings l join restix.events e on e.id = l.event_id and not e.is_fixture`;
 
-    const [listings] = await tx<{ createdInRange: number; publishedInRange: number; uniqueEvents: number }[]>`
+    const q3 = tx<{ createdInRange: number; publishedInRange: number; uniqueEvents: number }[]>`
       select count(*) filter (where l.created_at >= ${from} and l.created_at < ${to})::int as created_in_range,
              count(*) filter (where l.published_at >= ${from} and l.published_at < ${to})::int as published_in_range,
              count(distinct l.event_id) filter (where l.created_at >= ${from} and l.created_at < ${to})::int as unique_events
       from ${real}`;
 
-    const statusRows = await tx<{ status: string; count: number }[]>`
+    const q4 = tx<{ status: string; count: number }[]>`
       select case when l.status in ('active', 'paused', 'pending_review', 'draft') and
                        (l.expires_at <= now() or coalesce(e.ends_at, e.starts_at) <= now()) then 'expired'
                   when l.status = 'active' and e.status = 'cancelled' then 'unavailable'
@@ -79,17 +79,17 @@ export async function computeMetrics(adminId: string, range: Range): Promise<Met
              count(*)::int as count
       from ${real} group by 1`;
 
-    const listingsByEvent = await tx<{ name: string; count: number }[]>`
+    const q5 = tx<{ name: string; count: number }[]>`
       select e.name, count(*)::int as count from ${real}
       where l.created_at >= ${from} and l.created_at < ${to}
       group by e.name order by count desc, e.name limit 8`;
 
-    const listingsByFormat = await tx<{ format: string; count: number }[]>`
+    const q6 = tx<{ format: string; count: number }[]>`
       select l.format, count(*)::int as count from ${real}
       where l.created_at >= ${from} and l.created_at < ${to}
       group by l.format order by count desc`;
 
-    const [conversion] = await tx<{ numerator: number; denominator: number; medianHours: number | null }[]>`
+    const q7 = tx<{ numerator: number; denominator: number; medianHours: number | null }[]>`
       with published as (
         select l.id, l.published_at,
                (select min(i.created_at) from restix.inquiries i where i.listing_id = l.id) as first_inquiry
@@ -102,13 +102,13 @@ export async function computeMetrics(adminId: string, range: Range): Promise<Met
                filter (where first_inquiry is not null))::float as median_hours
       from published`;
 
-    const [inquiries] = await tx<{ created: number; accepted: number }[]>`
+    const q8 = tx<{ created: number; accepted: number }[]>`
       select count(*)::int as created, count(*) filter (where i.status in ('accepted', 'closed') and i.responded_at is not null)::int as accepted
       from restix.inquiries i join restix.ticket_listings l on l.id = i.listing_id
       join restix.events e on e.id = l.event_id and not e.is_fixture
       where i.created_at >= ${from} and i.created_at < ${to}`;
 
-    const [reports] = await tx<{ submitted: number; open: number; medianHours: number | null; resolved: number }[]>`
+    const q9 = tx<{ submitted: number; open: number; medianHours: number | null; resolved: number }[]>`
       select count(*) filter (where created_at >= ${from} and created_at < ${to})::int as submitted,
              count(*) filter (where status in ('open', 'in_review'))::int as open,
              (percentile_cont(0.5) within group (order by extract(epoch from (resolved_at - created_at)) / 3600)
@@ -116,19 +116,19 @@ export async function computeMetrics(adminId: string, range: Range): Promise<Met
              count(*) filter (where resolved_at >= ${from} and resolved_at < ${to})::int as resolved
       from restix.reports`;
 
-    const outcomes = await tx<{ party: string; outcome: string; count: number }[]>`
+    const q10 = tx<{ party: string; outcome: string; count: number }[]>`
       select party, outcome, count(*)::int as count from restix.transaction_confirmations
       where created_at >= ${from} and created_at < ${to}
       group by party, outcome order by party, outcome`;
 
-    const [{ both }] = await tx<{ both: number }[]>`
+    const q11 = tx<{ both: number }[]>`
       select count(*)::int as both from (
         select inquiry_id from restix.transaction_confirmations
         where outcome = 'completed' and created_at < ${to}
         group by inquiry_id having count(distinct party) = 2 and max(created_at) >= ${from}
       ) x`;
 
-    const daily = await tx<{ day: string; listings: number; inquiries: number }[]>`
+    const q12 = tx<{ day: string; listings: number; inquiries: number }[]>`
       with days as (
         select generate_series(${from}::timestamptz, ${to}::timestamptz - interval '1 second', interval '1 day') as day
       )
@@ -140,6 +140,8 @@ export async function computeMetrics(adminId: string, range: Range): Promise<Met
                where i.created_at >= d.day and i.created_at < d.day + interval '1 day') as inquiries
       from days d order by d.day`;
 
+    // Sent together on the one connection, not one after the other (the answers don't depend on each other).
+    const [[accounts], [usage], views, [listings], statusRows, listingsByEvent, listingsByFormat, [conversion], [inquiries], [reports], outcomes, [{ both }], daily] = await Promise.all([q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12]);
     return {
       range,
       accounts,

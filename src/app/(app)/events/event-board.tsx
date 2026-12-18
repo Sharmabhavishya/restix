@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { Hand, Search, X } from "lucide-react";
 import { CollegeMark } from "@/components/college-mark";

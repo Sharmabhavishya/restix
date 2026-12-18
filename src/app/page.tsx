@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import Image from "next/image";
+import Link from "@/components/ui/link";
+import Image, { type StaticImageData } from "next/image";
+import smokeRed from "@/assets/photos/own-smoke-red.jpg";
+import stagePurple from "@/assets/photos/own-stage-purple.jpg";
+import { photosFor } from "@/lib/event-photos";
 import { ArrowRight, BadgeCheck, Flag, Lock } from "lucide-react";
 import { getViewer } from "@/server/auth/viewer";
 import { publicColleges, publicUpcomingEvents } from "@/server/events";
@@ -21,7 +24,7 @@ import { TrackView } from "@/components/track";
 import { SiteFooter } from "@/components/site-footer";
 import { CLIPS, MOMENT_PHOTO } from "@/components/landing-photos";
 import { LoopVideo } from "@/components/loop-video";
-import { TicketCard, type TicketData } from "@/components/ticket-card";
+import { type TicketData } from "@/components/ticket-card";
 import { NumberRoll } from "@/components/ui/number-roll";
 import { VelocityTilt } from "@/components/velocity-tilt";
 import { MotionRoot } from "@/components/motion-root";
@@ -29,7 +32,7 @@ import { FormatShowcase } from "@/components/format-showcase";
 import { HowItWorks } from "@/components/how-it-works";
 
 // The tape strip under the hero: the rules, said the way people say them.
-const TAPE = ["spare ticket? sorted", "your number stays private", "₹0 fees. no cap.", "verified college emails only", "no group-chat spam", "wristbands · QR · paper · passes", "check it before you pay", "report anything sus"];
+const TAPE = ["spare ticket? sorted", "your number stays private", "₹0 fees. no cap.", "verified college emails only", "no group-chat spam", "check it before you pay", "report anything sus"];
 
 // One size for every section heading below the hero.
 const H2 = "font-display text-[clamp(2.25rem,4.6vw,3.75rem)] leading-[0.95] font-extrabold tracking-[-0.035em] text-balance";
@@ -101,11 +104,17 @@ const FORMAT_NOTES: Record<string, [string, string]> = {
   token: ["Tokens", "Food coupons, drink tokens, stamp cards. Count them at the handover."],
 };
 
+// The night behind each kind on the showcase.
+const KIND_PHOTOS: Record<string, StaticImageData> = {
+  wristband: stagePurple, paper: photosFor("concert")[0], qr: photosFor("concert")[2], app: photosFor("sports")[0], email: smokeRed, pass: photosFor("other")[2], token: photosFor("other")[1],
+};
+
 const example = (e: (typeof EXAMPLES)[number], i: number): TicketData => ({
   id: `example-${e.format}`,
   eventId: `example-${i * 7 + 3}`,
   eventName: e.eventName,
-  eventStartsAt: new Date(Date.UTC(2026, 10, 7 + i, 13, 30)),
+  // Always a few weeks off, so an example never says it "already happened".
+  eventStartsAt: new Date(Math.floor(Date.now() / 86_400_000) * 86_400_000 + (21 + i * 3) * 86_400_000 + 13.5 * 3_600_000),
   ticketTypeName: e.ticketTypeName,
   format: e.format as TicketFormat,
   quantity: e.quantity,
@@ -143,14 +152,15 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
       <main id="main">
 
       {sp.notice === "deleted" && (
-        <div className="mx-auto max-w-[1200px] px-4 sm:px-6"><Notice tone="success">Your account and its data were deleted. Take care.</Notice></div>
+        <div className="mx-auto max-w-[1200px] px-4 sm:px-6"><Notice tone="success">Your account is closed. Take care.</Notice></div>
       )}
       {sp.notice === "forbidden" && (
         <div className="mx-auto max-w-[1200px] px-4 sm:px-6"><Notice tone="warning">That page is for moderators only.</Notice></div>
       )}
 
       {/* Hero: the line, and a real night on stage carrying the live exchange. */}
-      <section className="mx-auto grid max-w-[1200px] grid-cols-[minmax(0,1fr)] items-center gap-10 px-4 pt-8 pb-14 sm:px-6 md:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] md:pt-14 md:pb-28">
+      {/* One screen on a laptop: the line and the live board side by side, centred in the space above the tape. */}
+      <section className="mx-auto grid max-w-[1200px] grid-cols-[minmax(0,1fr)] items-center gap-10 px-4 pt-6 pb-14 sm:px-6 md:min-h-[min(calc(100svh-72px-5.5rem),760px)] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-14 md:pt-4 md:pb-16">
         <div>
           <h1 className="font-display text-[clamp(3rem,7vw,6.25rem)] leading-[0.88] font-extrabold tracking-[-0.045em]">
             <span className="hero-line" style={{ "--i": 0 } as React.CSSProperties}>spare ticket?</span>
@@ -171,8 +181,8 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
           </div>
         </div>
 
-        <div className="relative md:-mr-[max(0px,calc((100vw-1200px)/2+24px))]">
-          <div className="relative overflow-hidden rounded-[30px] bg-accent px-3 py-5 sm:rounded-[36px] sm:py-10 sm:pr-6 sm:pl-10 md:rounded-r-none md:pr-[max(24px,calc((100vw-1200px)/2+24px))]">
+        <div className="relative">
+          <div className="relative overflow-hidden rounded-[30px] bg-accent px-3 py-5 sm:rounded-[36px] sm:p-8">
             <LoopVideo priority src={CLIPS.stageLights.src} poster={CLIPS.stageLights.poster} className="absolute inset-0" />
             {/* A wash of the accent keeps the panel ours, whatever colour the stage was. */}
             <span aria-hidden className="absolute inset-0 bg-accent opacity-35 mix-blend-multiply" />
@@ -261,7 +271,7 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
       {colleges.length > 1 && (
         <section aria-labelledby="colleges-heading" className="mx-auto grid max-w-[1200px] grid-cols-[minmax(0,1fr)] gap-10 px-4 pt-12 pb-16 sm:px-6 md:pt-16 md:pb-24 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-16">
           <div>
-            <h2 id="colleges-heading" data-reveal className={H2}>{colleges.length} colleges. is yours in?</h2>
+            <h2 id="colleges-heading" data-reveal className={H2}><NumberRoll rollIn text={String(colleges.length)} /> colleges. is yours in?</h2>
             <p data-reveal style={{ "--i": 1 } as React.CSSProperties} className="mt-5 max-w-[40ch] text-lg leading-relaxed text-ink-soft">
               Sign in with your college email and you see your own campus&apos;s events, plus the fests that open up to other colleges.
             </p>
@@ -272,24 +282,25 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
       )}
 
       {/* Every kind of ticket carries its own mark. */}
-      <section aria-labelledby="kinds-heading" className="relative overflow-hidden bg-accent-soft py-16 md:py-28">
-        <div className="mx-auto grid max-w-[1200px] grid-cols-[minmax(0,1fr)] gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-14">
-          <div>
-            <h2 id="kinds-heading" data-reveal className={H2}>wristband, QR, paper, whatever.</h2>
-            <p data-reveal style={{ "--i": 1 } as React.CSSProperties} className="mt-5 max-w-[38ch] text-lg leading-relaxed text-ink-soft">
-              Each kind carries its own mark, prices go green under face value, and real steals get a badge.
-            </p>
-            <p data-reveal style={{ "--i": 2 } as React.CSSProperties} className="mt-4 text-[13px] text-muted">Examples, not real listings.</p>
-          </div>
+      {/* The section is cut like a ticket: perforated top and bottom edges, with a tear line just inside each. */}
+      <section aria-labelledby="kinds-heading" className="perforated relative overflow-hidden bg-accent-soft py-20 md:py-28">
+        <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
           <FormatShowcase
             items={EXAMPLES.map((e, i) => ({
-              key: e.format,
+              key: e.format as TicketFormat,
               label: FORMAT_NOTES[e.format][0],
-              note: FORMAT_NOTES[e.format][1],
-              ticket: <TicketCard listing={example(e, i)} />,
+              rule: FORMAT_NOTES[e.format][1],
+              photo: KIND_PHOTOS[e.format],
               tint: bandStyle(example(e, i).eventId) as React.CSSProperties,
+              price: formatPaise(e.askingPricePaise),
             }))}
-          />
+          >
+            <h2 id="kinds-heading" data-reveal className={H2}>wristband, QR, paper, whatever.</h2>
+            <p data-reveal style={{ "--i": 1 } as React.CSSProperties} className="mt-5 max-w-[34ch] text-lg leading-relaxed text-ink-soft">
+              Every kind, one rule: check it, then pay. Tap one to see how it changes hands.
+            </p>
+            <p data-reveal style={{ "--i": 2 } as React.CSSProperties} className="mt-3 text-[13px] text-muted">Examples, not real listings.</p>
+          </FormatShowcase>
         </div>
       </section>
 

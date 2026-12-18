@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "next build && tsx scripts/release.ts",
+  "regions": ["bom1"],
   "crons": [{ "path": "/api/cron/maintenance", "schedule": "30 4 * * *" }]
 }

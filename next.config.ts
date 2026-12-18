@@ -42,6 +42,8 @@ const nextConfig: NextConfig = {
   // The ticket picture in emails reads these at run time (src/mail/art.tsx), and any action can send one.
   outputFileTracingIncludes: { "/**": ["./src/assets/events/*.jpg", "./src/assets/fonts/*-mail.ttf", "./public/colleges/*.webp"] },
   experimental: {
+    // Going back to a page seen in the last half minute shows it at once. Any change made in the app clears this.
+    staleTimes: { dynamic: 30 },
     // Room for an event cover (shrunk in the browser to ~1600px WebP; capped again on the server).
     serverActions: { bodySizeLimit: "1.5mb" },
   },

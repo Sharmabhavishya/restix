@@ -319,3 +319,9 @@ The owner liked the ideas of the motion pass but found the result tacky. What ch
   "Filters" and the order. With nothing listed, search and filters are hidden and the coming fests show instead, each
   with "I want a ticket".
 - **Joining is one screen**: one optional field, one tick, one button.
+
+## Tapes and logos (18 Dec 2026)
+
+- Two tapes on the landing: rules (ink, up) and moods (raspberry, down), both at 70 px/s. More read as repetition.
+  Other seams use the product's own shape: the kinds section has perforated ticket edges (`.perforated`).
+- College logos are drawn in one colour on the site. Raspberry is for actions, not for other people's crests.

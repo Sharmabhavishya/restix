@@ -67,14 +67,14 @@ test("offer, counter, deal, then WhatsApp with the message already written", asy
 
   // Now the seller gets the buyer's WhatsApp, with their opener written and signed by ResTix...
   const toBuyer = card.getByRole("link", { name: /^WhatsApp Rohan/ });
-  await expect(toBuyer).toHaveAttribute("href", /^https:\/\/wa\.me\/919811122233\?text=Hi%20Rohan!%20I've%20accepted/);
-  await expect(toBuyer).toHaveAttribute("href", /close%20it%20at%20%E2%82%B9720/);
-  await expect(toBuyer).toHaveAttribute("href", /Sent%20via%20ResTix/);
+  await expect(toBuyer).toHaveAttribute("href", /^https:\/\/wa\.me\/919811122233\?text=hey%20Rohan!%20Kabir%20here/);
+  await expect(toBuyer).toHaveAttribute("href", /%E2%82%B9720%20like%20we%20said/);
+  await expect(toBuyer).toHaveAttribute("href", /via%20ResTix/);
 
   // ...and the buyer gets the seller's.
   await buyer.page.reload();
   const chat = mine.getByRole("link", { name: /^WhatsApp Kabir/ });
-  await expect(chat).toHaveAttribute("href", /^https:\/\/wa\.me\/919876543210\?text=Hi%20Kabir!%20You%20accepted/);
-  await expect(chat).toHaveAttribute("href", /close%20it%20at%20%E2%82%B9720/);
+  await expect(chat).toHaveAttribute("href", /^https:\/\/wa\.me\/919876543210\?text=hey%20Kabir!%20/);
+  await expect(chat).toHaveAttribute("href", /%E2%82%B9720%20works%20for%20me/);
   await buyer.context.close();
 });

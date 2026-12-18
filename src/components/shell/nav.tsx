@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { LinkPending } from "@/components/ui/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -47,6 +47,7 @@ function NavLinks({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () 
                 <li key={item.href}>
                   <Link
                     href={item.href}
+                    eager={gi === 0}
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
                     className={`flex h-10 items-center gap-3 rounded-[var(--radius-control)] px-3 text-sm transition-colors duration-150 md:h-8 ${
@@ -55,6 +56,7 @@ function NavLinks({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () 
                   >
                     <Icon className={`size-4 flex-none ${active ? "text-accent-strong" : ""}`} strokeWidth={1.75} aria-hidden />
                     <span className="flex-1 truncate">{item.label}</span>
+                    <LinkPending />
                     {item.count ? (
                       <span className="num min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] leading-5 font-semibold text-white">
                         {item.count}
@@ -187,12 +189,13 @@ export function TabBar({ waiting }: { waiting: number }) {
           const count = t.href === "/inquiries" ? waiting : 0;
           return (
             <li key={t.href}>
-              <Link href={t.href} aria-current={on ? "page" : undefined} className={`flex h-full flex-col items-center justify-center gap-1 text-[12px] font-medium transition-transform duration-150 motion-safe:active:scale-95 ${on ? "text-ink" : "text-muted"}`}>
+              <Link href={t.href} eager aria-current={on ? "page" : undefined} className={`relative flex h-full flex-col items-center justify-center gap-1 text-[12px] font-medium transition-transform duration-150 motion-safe:active:scale-95 ${on ? "text-ink" : "text-muted"}`}>
                 <span aria-hidden className={`relative grid h-7 w-12 place-items-center rounded-full ${sell ? "bg-accent text-white" : on ? "bg-accent-soft text-accent-strong" : ""}`}>
                   <Icon className="size-5" strokeWidth={1.9} />
                   {count > 0 && <span className="num absolute -top-1 right-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1 text-[11px] leading-none font-bold text-white">{count > 9 ? "9+" : count}</span>}
                 </span>
                 {t.label}
+                <span className="absolute top-1 right-2"><LinkPending /></span>
                 {count > 0 && <span className="sr-only">, {count} waiting</span>}
               </Link>
             </li>
