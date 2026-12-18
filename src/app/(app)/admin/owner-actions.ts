@@ -75,7 +75,7 @@ export async function editStudentAction(_prev: ActionState, data: FormData): Pro
   if (!userId || !collegeId) return { error: "Invalid request." };
   const reason = reasonOf(data);
   if (!reason) return needReason(data);
-  return finish(await editStudent(me.id, { userId, collegeId, clearNumber: data.get("clearNumber") === "on", reason }), data);
+  return finish(await editStudent(me.id, { userId, collegeId, name: String(data.get("name") ?? ""), number: String(data.get("number") ?? ""), reason }), data);
 }
 
 /** Deletes someone's account for good. */

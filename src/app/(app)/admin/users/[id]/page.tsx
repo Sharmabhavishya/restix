@@ -139,7 +139,7 @@ export default async function PersonPage({ params }: PageProps<"/admin/users/[id
           {!me && !p.platform && p.role && !status.length && <Panel className="p-5 text-sm text-muted">Only the person who runs ResTix can act on a team member.</Panel>}
           {status.length > 0 && <Panel><PanelHeader title="Account status" sub="Restricted: can look, can't list or ask. Suspended: locked out, and their tickets come down." /><div className="px-5 pb-5"><ModForm hidden={{ userId: p.id }} compact ops={status} placeholder="Shown to the person" /></div></Panel>}
           {roles.length > 0 && <Panel><PanelHeader title="Role" sub="Moderators and college admins see only their own college." /><div className="px-5 pb-5"><ModForm hidden={{ userId: p.id }} compact ops={roles} reasonLabel="Reason for the role change" /></div></Panel>}
-          {colleges.length > 0 && <Panel><PanelHeader title="Details" /><div className="px-5 pb-5"><EditStudent userId={p.id} collegeId={p.collegeId} hasNumber={Boolean(p.whatsappNumber)} colleges={colleges} /></div></Panel>}
+          {colleges.length > 0 && <Panel><PanelHeader title="Details" /><div className="px-5 pb-5"><EditStudent userId={p.id} collegeId={p.collegeId} name={p.displayName} number={p.whatsappNumber ?? null} colleges={colleges} /></div></Panel>}
           {mod.platform && p.closedAt && <Panel><PanelHeader title="Closed account" sub="They closed it themselves. Everything is kept. Open it again so they can sign in." /><div className="px-5 pb-5"><OwnerDecision target={p.id} op="reopen" label="Hold to open it again" /></div></Panel>}
           {mod.platform && !me && !p.platform && <DeletePerson userId={p.id} name={p.displayName} />}
         </div>

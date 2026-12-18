@@ -5,7 +5,7 @@ import { inject } from "vitest";
 import postgres from "postgres";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeOwner } from "../../scripts/owner";
-import { db, makeEvent, makeListing, makeUser, outcome } from "./helpers";
+import { db, giveNumber, makeEvent, makeListing, makeUser, outcome } from "./helpers";
 
 const { asUser, asSystem } = db;
 const admin = () => import("@/server/admin");
@@ -116,7 +116,7 @@ describe("the control room", () => {
     const all = (who: string) => [
       () => o.editListing(who, { listingId: l.listingId, pricePaise: 45000, quantity: 2, clearNotes: false, reason: why }),
       () => o.closeDeal(who, { inquiryId: i.id, reason: why }),
-      () => o.editStudent(who, { userId: seller.id, collegeId: far, clearNumber: true, reason: why }),
+      () => o.editStudent(who, { userId: seller.id, collegeId: far, name: "Seller Moved", number: "", reason: why }),
     ];
     for (const go of all(local.id)) expect((await go()).ok).toBe(false);
     for (const go of all(boss.id)) expect(await go()).toMatchObject({ ok: true });
@@ -127,6 +127,28 @@ describe("the control room", () => {
     expect((await o.deleteListing(boss.id, { listingId: l.listingId, reason: why })).ok).toBe(true);
     const [{ n }] = await asSystem((tx) => tx<{ n: number }[]>`select count(*)::int as n from restix.moderation_actions where actor_id = ${boss.id}`);
     expect(n).toBe(4);
+  });
+
+  it("lets the owner change anyone's name and number, keeping one number per account", async () => {
+    const { editStudent } = await import("@/server/owner");
+    const [boss, local, a, b] = [await makeBoss(), await makeUser({ role: "admin" }), await makeUser(), await makeUser()];
+    const [{ collegeId }] = await asSystem((tx) => tx<{ collegeId: string }[]>`select college_id from restix.profiles where id = ${a.id}`);
+    await giveNumber(b.id, "+919811100301");
+    const edit = (who: string, name: string, number: string) => editStudent(who, { userId: a.id, collegeId, name, number, reason: why });
+    const row = async () => (await asSystem((tx) => tx<{ displayName: string; whatsappNumber: string | null }[]>`
+      select p.display_name, pp.whatsapp_number from restix.profiles p join restix.profile_private pp on pp.user_id = p.id where p.id = ${a.id}`))[0];
+    expect((await edit(local.id, "Riya Sharma", "98111 00302")).ok).toBe(false);
+    expect(await edit(boss.id, "Riya Sharma", "98111 00302")).toMatchObject({ ok: true });
+    expect(await row()).toEqual({ displayName: "Riya Sharma", whatsappNumber: "+919811100302" });
+    expect(await edit(boss.id, "Riya Sharma", "+919811100301")).toMatchObject({ ok: false, error: expect.stringContaining("another ResTix account") });
+    expect(await edit(boss.id, "Riya Sharma", "12345")).toMatchObject({ ok: false, error: expect.stringContaining("isn't a phone number") });
+    expect(await edit(boss.id, "R", "")).toMatchObject({ ok: false, error: expect.stringContaining("2 to 40") });
+    expect(await edit(boss.id, "Riya Sharma", "")).toMatchObject({ ok: true });
+    expect(await row()).toEqual({ displayName: "Riya Sharma", whatsappNumber: null });
+    // Signing in again doesn't put the Google name back over the owner's.
+    const { completeSignIn } = await import("@/server/auth/complete-sign-in");
+    expect(await completeSignIn({ id: a.id, email: a.email, emailVerified: true, fullName: "Google Name" })).toMatchObject({ ok: true });
+    expect((await row()).displayName).toBe("Riya Sharma");
   });
 
   it("opens a whole conversation for the owner only, and logs it once", async () => {

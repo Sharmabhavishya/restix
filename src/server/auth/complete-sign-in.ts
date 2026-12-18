@@ -70,7 +70,7 @@ export async function completeSignIn(identity: ProviderIdentity): Promise<SignIn
     }
     if (existing.closedAt) return { ok: false as const, reason: "closed" as const };
     await tx`update restix.profiles set email_verified_at = coalesce(email_verified_at, now()), last_seen_at = now(),
-               display_name = ${defaultDisplayName(identity)}
+               display_name = case when name_by_owner then display_name else ${defaultDisplayName(identity)} end
              where id = ${identity.id}`;
     await tx`update restix.profile_private set email = ${email} where user_id = ${identity.id}`;
     return { ok: true as const, isNew: false, newlyVerified: existing.emailVerifiedAt === null, onboarded: existing.onboardedAt !== null };

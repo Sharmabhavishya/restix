@@ -752,3 +752,6 @@ original phone files.
   files the owner gave).
 - VIT students sign in with `vitstudent.ac.in` (owner confirmed); added beside `vit.ac.in`. SNU's small tiles use its own lettering stacked ("SHIV" over "NADAR", `snu-mark.webp`).
 - Sign-in emails: at most one per person in 12 hours (was five a day), to save Gmail's daily limit.
+- Owner can change anyone's name and WhatsApp number on the person page (empty removes it). The one-number rule
+  still holds. A name the owner sets stays after the person signs in again (`profiles.name_by_owner`).
+- NSUT logo fixed: the file is keyed by the short name (`nsut.webp`).

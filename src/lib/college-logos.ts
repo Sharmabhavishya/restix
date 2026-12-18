@@ -48,7 +48,7 @@ const SIZES: Record<string, [number, number, number?]> = {
   "vit": [58, 60],
   "nit-trichy": [60, 60],
   "nit-durgapur": [60, 60],
-  "nsut-delhi": [60, 60],
+  "nsut": [60, 60], // short name "NSUT"
   "vnit-nagpur": [54, 60],
   "iiit-delhi": [90, 45],
   "iiit-hyderabad": [90, 53],

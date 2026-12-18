@@ -1,6 +1,7 @@
 import "server-only";
 import { asSystem, pgCode, PG, type Tx, systemQuery } from "./db";
-import { eraseAccount } from "./profile";
+import { eraseAccount, NUMBER_TAKEN } from "./profile";
+import { normalizeWhatsapp } from "@/lib/phone";
 import { audit } from "./moderation";
 import { allow } from "./rate-limit";
 import { forgetSiteSettings, siteSettings, type SiteSettings } from "./site-settings";
@@ -22,6 +23,7 @@ async function asOwner(ownerId: string, fn: (tx: Tx) => Promise<Result>): Promis
       return me ? fn(tx) : { ok: false, error: "Only the person who runs ResTix can do that." };
     });
   } catch (err) {
+    if (pgCode(err) === "RX003") return { ok: false, error: NUMBER_TAKEN };
     if (pgCode(err) === PG.checkViolation) return { ok: false, error: "That breaks a rule of this event or ticket (a price cap or a closed event), so nothing was changed." };
     console.error("owner action failed", err instanceof Error ? err.message : err);
     return { ok: false, error: "That didn't work because of a server error. Nothing was changed." };
@@ -82,17 +84,27 @@ export async function closeDeal(ownerId: string, input: { inquiryId: string; rea
 }
 
 /** Moves someone to another college, or takes the WhatsApp number off their account. */
-export async function editStudent(ownerId: string, input: { userId: string; collegeId: string; clearNumber: boolean; reason: string }): Promise<Result> {
+/**
+ * Changes anyone's name, WhatsApp number or college. A name set here stays when they sign in again. An empty number removes it. The one-number rule still holds:
+ * a number already on another account is refused. The audit log says what changed, not the old or new values.
+ */
+export async function editStudent(ownerId: string, input: { userId: string; collegeId: string; name: string; number: string; reason: string }): Promise<Result> {
+  const name = input.name.trim().replace(/\s+/g, " ");
+  if (name.length < 2 || name.length > 40) return { ok: false, error: "A name needs 2 to 40 characters." };
+  const number = input.number.trim() === "" ? null : normalizeWhatsapp(input.number);
+  if (input.number.trim() !== "" && !number) return { ok: false, error: "That isn't a phone number. Use 10 digits, or + and the country code." };
   return asOwner(ownerId, async (tx) => {
-    const [p] = await tx<{ collegeId: string }[]>`select college_id from restix.profiles where id = ${input.userId} for update`;
+    const [p] = await tx<{ collegeId: string; displayName: string; whatsappNumber: string | null }[]>`
+      select p.college_id, p.display_name, pp.whatsapp_number from restix.profiles p
+      left join restix.profile_private pp on pp.user_id = p.id where p.id = ${input.userId} for update of p`;
     if (!p) return { ok: false, error: "Account not found." };
     const [college] = await tx<{ shortName: string }[]>`select short_name from restix.colleges where id = ${input.collegeId}`;
     if (!college) return { ok: false, error: "Pick a college from the list." };
-    const moves = p.collegeId !== input.collegeId;
-    if (!moves && !input.clearNumber) return { ok: false, error: "Nothing to change. Pick another college or tick the box." };
-    if (moves) await tx`update restix.profiles set college_id = ${input.collegeId} where id = ${input.userId}`;
-    if (input.clearNumber) await tx`update restix.profile_private set whatsapp_number = null where user_id = ${input.userId}`;
-    await audit(tx, ownerId, { action: "edit_user", reason: input.reason, userId: input.userId, metadata: { movedTo: moves ? college.shortName : null, numberCleared: input.clearNumber } });
+    const moves = p.collegeId !== input.collegeId, renames = p.displayName !== name, renumbers = p.whatsappNumber !== number;
+    if (!moves && !renames && !renumbers) return { ok: false, error: "Nothing to change." };
+    if (moves || renames) await tx`update restix.profiles set college_id = ${input.collegeId}, display_name = ${name}, name_by_owner = name_by_owner or ${renames} where id = ${input.userId}`;
+    if (renumbers) await tx`update restix.profile_private set whatsapp_number = ${number} where user_id = ${input.userId}`;
+    await audit(tx, ownerId, { action: "edit_user", reason: input.reason, userId: input.userId, metadata: { movedTo: moves ? college.shortName : null, renamed: renames, number: renumbers ? (number ? "changed" : "removed") : null } });
     return { ok: true, message: "Saved." };
   });
 }

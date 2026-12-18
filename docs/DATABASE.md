@@ -324,3 +324,8 @@ student went from 90 ms to 8 ms; same rows returned.
 - `profiles.closed_at`: set when someone deletes their account from the Account page. Nothing is deleted: the account
   is suspended, its tickets come down, open requests close, alerts stop, and sign-in is refused. The owner can reopen it
   (`reopenAccount`) or erase it for good (`deleteStudent`). `account_activity()` now also returns `closed_at`.
+
+### `profiles.name_by_owner` (20261218120000_owner_names.sql)
+
+`true` once the owner changed a person's name in the admin person page. Sign-in then stops copying the Google
+name over it. No signed-in role can read or write it (no column grant); only the server's owner actions set it.

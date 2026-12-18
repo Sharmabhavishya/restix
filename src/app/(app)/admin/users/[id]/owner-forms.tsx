@@ -4,6 +4,7 @@ import { useFormAction } from "@/lib/use-form-action";
 import { Checkbox, Field, Input, Select, Textarea, describedBy } from "@/components/ui/field";
 import { Notice } from "@/components/ui/bits";
 import { HoldButton } from "@/components/ui/hold-button";
+import { PhoneInput } from "@/components/ui/phone-input";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { editListingAction, editStudentAction, ownerDecision } from "../../owner-actions";
 
@@ -53,14 +54,17 @@ export function OwnerDecision({ target, op, label }: { target: string; op: "dele
 }
 
 /** Move someone to another college, or take their number off. */
-export function EditStudent({ userId, collegeId, hasNumber, colleges }: { userId: string; collegeId: string; hasNumber: boolean; colleges: { id: string; shortName: string }[] }) {
+export function EditStudent({ userId, collegeId, name, number, colleges }: { userId: string; collegeId: string; name: string; number: string | null; colleges: { id: string; shortName: string }[] }) {
   const { state, form } = useFormAction(editStudentAction);
   return (
     <form {...form} className="flex flex-col gap-4">
       <input type="hidden" name="userId" value={userId} />
       <Result state={state} />
       <Field label="College" htmlFor="move-college"><Select id="move-college" name="collegeId" defaultValue={state.values?.collegeId ?? collegeId}>{colleges.map((c) => <option key={c.id} value={c.id}>{c.shortName}</option>)}</Select></Field>
-      {hasNumber && <Checkbox id="clear-number" name="clearNumber" label="Remove their WhatsApp number" />}
+      <Field label="Name" htmlFor="edit-name"><Input id="edit-name" name="name" required minLength={2} maxLength={40} defaultValue={state.values?.name ?? name} /></Field>
+      <Field label="WhatsApp number" htmlFor="edit-number" hint="Leave it empty to remove the number.">
+        <PhoneInput id="edit-number" name="number" defaultValue={state.values?.number ?? number ?? ""} />
+      </Field>
       <Reason id="edit-student-reason" state={state} hint="Goes in the audit log." />
       <div><SubmitButton variant="secondary" pendingLabel="Saving…">Save changes</SubmitButton></div>
     </form>
