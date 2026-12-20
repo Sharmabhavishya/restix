@@ -17,7 +17,7 @@ import { TicketCard } from "@/components/ticket-card";
 import { myInquiryFor } from "@/server/inquiries";
 import { FORMAT_LABEL, HANDOVER_LABEL, STATUS_LABEL, sellerCan, type TicketFormat } from "@/lib/listing-rules";
 import { dealFor, REF_LABEL } from "@/lib/deal";
-import { formatMonthYear, formatDateTime, formatLongDate, relativeTime } from "@/lib/format";
+import { formatMonthYear, formatDateTime, formatEventDateTime, formatLongDate, relativeTime } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { bandStyle } from "@/lib/tint";
 import { ContactForm, OwnerActions, ReportForm } from "./listing-panels";
@@ -92,6 +92,9 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
             <ButtonLink href={`/listings/${listing.id}/edit#askingPrice`} variant="secondary" size="sm">Change price</ButtonLink>
           )}
           {mine && <ButtonLink href="#manage" variant="secondary" size="sm">Manage</ButtonLink>}
+          {viewer.platform && (
+            <ButtonLink href={`/admin/users/${listing.sellerId}`} variant="secondary" size="sm">Owner controls</ButtonLink>
+          )}
           <ShareButton
             path={`/e/${listing.eventSlug}`}
             title={`${listing.eventName} on ResTix`}
@@ -136,7 +139,7 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
             {listing.ticketTypeName} · {listing.quantity} {listing.quantity === 1 ? "ticket" : "tickets"}
           </p>
           <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-[var(--band-ink)]">
-            <li className="flex items-center gap-1.5"><CalendarDays className="size-4" aria-hidden />{formatDateTime(listing.eventStartsAt)}</li>
+            <li className="flex items-center gap-1.5"><CalendarDays className="size-4" aria-hidden />{formatEventDateTime(listing.eventStartsAt, listing.eventDateTentative)}</li>
             {(listing.eventVenue || listing.eventHostCollege) && <li className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{[listing.eventVenue, listing.eventHostCollege].filter(Boolean).join(", ")}</li>}
           </ul>
         </div>
@@ -228,7 +231,7 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
           </Panel>
         </div>
 
-        <aside className="flex flex-col gap-6 max-lg:order-first lg:sticky lg:top-8 lg:self-start">
+        <aside className="flex flex-col gap-6 lg:sticky lg:top-8 lg:self-start">
           <Panel className="p-5 sm:p-6">
             <h2 className="text-[17px] font-semibold">{mine ? "Your listing" : "Seller"}</h2>
             <div className="mt-3 flex items-start gap-3">
@@ -293,7 +296,7 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
                   askingPricePaise={listing.askingPricePaise}
                   eventSlug={listing.eventSlug}
                   eventName={listing.eventName}
-                  alerts={mailOn() ? { on: (await privateProfile(viewer.id))?.emailAlerts ?? false } : null}
+                  alerts={mailOn() ? { on: priv?.emailAlerts ?? false } : null}
                 />
               ) : inquiry && inquiry.status === "accepted" ? (
                 <Notice tone="success" title="The seller said yes">

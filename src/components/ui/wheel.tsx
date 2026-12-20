@@ -120,8 +120,8 @@ export function Wheel({
     // Any hand on the wheel takes over from a programmatic scroll.
     const takeOver = () => { target.current = null; };
     el.addEventListener("scroll", onScroll, { passive: true });
-    el.addEventListener("scrollend", settle);
-    el.addEventListener("pointerdown", takeOver);
+    el.addEventListener("scrollend", settle, { passive: true });
+    el.addEventListener("pointerdown", takeOver, { passive: true });
     el.addEventListener("touchstart", takeOver, { passive: true });
     el.addEventListener("wheel", takeOver, { passive: true });
     return () => {
@@ -141,8 +141,8 @@ export function Wheel({
     <div
       ref={ref}
       tabIndex={-1}
-      className={`wheel relative z-10 snap-y snap-mandatory overflow-y-auto overscroll-contain ${className}`}
-      style={{ height: WHEEL_ROW * (SIDE_ROWS * 2 + 1), paddingBlock: WHEEL_ROW * SIDE_ROWS }}
+      className={`wheel relative z-10 snap-y snap-mandatory overflow-y-auto overscroll-y-contain ${className}`}
+      style={{ height: WHEEL_ROW * (SIDE_ROWS * 2 + 1), paddingBlock: WHEEL_ROW * SIDE_ROWS, overscrollBehaviorY: "contain" }}
     >
       {options.map((o, i) => (
         <div

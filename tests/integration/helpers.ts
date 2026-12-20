@@ -29,7 +29,7 @@ export async function college(): Promise<string> {
   return collegeId;
 }
 
-export async function makeUser(opts: { verified?: boolean; role?: "moderator" | "admin"; status?: string; collegeId?: string } = {}) {
+export async function makeUser(opts: { verified?: boolean; role?: "moderator" | "admin"; platform?: boolean; status?: string; collegeId?: string } = {}) {
   const id = randomUUID();
   const email = `user-${id.slice(0, 8)}@snu.edu.in`;
   const cid = opts.collegeId ?? (await college());
@@ -39,7 +39,7 @@ export async function makeUser(opts: { verified?: boolean; role?: "moderator" | 
              values (${id}, ${cid}, ${"User " + id.slice(0, 4)}, ${opts.verified === false ? null : new Date()},
                      ${opts.status ?? "active"})`;
     await tx`insert into restix.profile_private (user_id, email) values (${id}, ${email})`;
-    if (opts.role) await tx`insert into restix.admin_roles (user_id, role) values (${id}, ${opts.role})`;
+    if (opts.role) await tx`insert into restix.admin_roles (user_id, role, platform) values (${id}, ${opts.role}, ${Boolean(opts.platform)})`;
   });
   return { id, email };
 }

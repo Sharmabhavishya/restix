@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/ui/link";
 import { Callout, Contents, ProsePage } from "@/components/prose-page";
+import { CONTACT_EMAIL } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Safety",
@@ -25,7 +26,7 @@ export default function SafetyPage() {
     <ProsePage
       title="Staying safe"
       intro="ResTix connects you with another student who has a spare ticket. The handover is between the two of you, so here's how to do it safely."
-      updated="28 October 2026"
+      updated="20 December 2026"
     >
       <Callout>
         ResTix never handles payments. Check the ticket first, then pay at the handover. Money sent privately to another user
@@ -134,7 +135,8 @@ export default function SafetyPage() {
       </ul>
       <p>
         Reports are private, and the person you report isn&apos;t told who reported them. Moderators can hide or remove listings,
-        restrict accounts or suspend them. Every action is recorded with a reason, and decisions can be appealed from the{" "}
+        restrict accounts or suspend them, and the platform owner can review the full request transcript (audit-logged) when settling a
+        disputed handover or safety report. Every action is recorded with a reason, and decisions can be appealed from the{" "}
         <Link href="/account">Account page</Link>.
       </p>
 
@@ -160,6 +162,7 @@ export default function SafetyPage() {
         Treat people with respect. Harassment, threats, discrimination, sharing someone&apos;s private details, impersonation, spam,
         scams and retaliation against someone who reported you are not allowed. The full rules are in our{" "}
         <Link href="/terms">Terms of Service</Link>, and how we handle your data is in our <Link href="/privacy">Privacy Policy</Link>.
+        For safety help, appeals or privacy questions, email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
       </p>
     </ProsePage>
   );

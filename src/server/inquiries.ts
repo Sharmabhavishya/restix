@@ -37,6 +37,7 @@ export interface InquiryRow {
   eventPhoto: number | null;
   eventCoverVersion: number | null;
   eventStartsAt: Date;
+  eventDateTentative: boolean;
   ticketTypeName: string;
   format: string;
   askingPricePaise: number;
@@ -102,7 +103,7 @@ export async function inbox(viewerId: string): Promise<InquiryRow[]> {
            i.message, i.quantity_requested, i.status, i.seller_contact_shared, i.seller_whatsapp, i.buyer_whatsapp, i.agreed_price_paise,
            l.price_negotiable, i.created_at, i.responded_at,
            case when i.buyer_id = ${viewerId} and (i.buyer_seen_at is null or i.buyer_seen_at < i.responded_at) then null else coalesce(i.buyer_seen_at, i.created_at) end as buyer_seen_at,
-           e.name as event_name, e.category as event_category, e.photo as event_photo, e.starts_at as event_starts_at,
+           e.name as event_name, e.category as event_category, e.photo as event_photo, e.starts_at as event_starts_at, e.date_tentative as event_date_tentative,
            (select version from restix.event_covers ec where ec.event_id = e.id) as event_cover_version, t.name as ticket_type_name, l.format,
            l.asking_price_paise, l.bulk_min_quantity, l.bulk_price_paise, l.quantity as listing_quantity,
            case when l.status = 'active' and (l.expires_at <= now() or coalesce(e.ends_at, e.starts_at) <= now()) then 'expired'
@@ -153,6 +154,9 @@ export async function respondToInquiry(
   if (!(await allow("respond", viewerId))) return { ok: false, error: "Too many responses in a short time. Wait a few minutes." };
   try {
     const result = await asUser(viewerId, async (tx): Promise<Result & { listingId?: string }> => {
+      // Lock the parent listing row FIRST (matching updateListing/confirmOutcome lock order) so two
+      // concurrent accepts on different pending inquiries for the same listing serialize and never over-promise stock.
+      await tx`select id from restix.ticket_listings where id = (select listing_id from restix.inquiries where id = ${input.inquiryId}) for update`;
       // Stock is the listing's quantity, which already drops as the seller records handovers. Tickets
       // still promised are the accepted requests, minus any whose seller record released them (taken
       // off the quantity already) or says the handover didn't happen or went wrong.

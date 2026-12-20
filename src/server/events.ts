@@ -13,6 +13,7 @@ export interface EventSummary {
   venue: string | null;
   startsAt: Date;
   endsAt: Date | null;
+  dateTentative: boolean;
   status: EventStatus;
   transferPolicy: TransferPolicy;
   policySource: string | null;
@@ -65,7 +66,7 @@ const resaleOk = (tx: Tx) => tx`e.transfer_policy in ('allowed', 'face_value_onl
 /** Upcoming events the student can see (own college, and events open to it) with live availability. */
 export async function listUpcomingEvents(viewerId: string, opts: { includePast?: boolean } = {}): Promise<EventSummary[]> {
   return asUser(viewerId, async (tx) => withWants(tx, viewerId, await tx<EventSummary[]>`
-    select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.status, e.transfer_policy,
+    select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.date_tentative, e.status, e.transfer_policy,
            e.policy_source, e.is_fixture, e.photo, c.version as cover_version, c.blur as cover_blur,
            count(l.id)::int as available_listings,
            coalesce(sum(l.quantity), 0)::int as available_tickets,
@@ -99,7 +100,7 @@ async function publicUpcomingEventsUncached(): Promise<{ events: (EventSummary &
   return asSystem(async (tx) => {
     // Every college's upcoming events, soonest first, each with its college's short name.
     const events = await tx<(EventSummary & { collegeShortName: string })[]>`
-      select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.status, e.transfer_policy,
+      select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.date_tentative, e.status, e.transfer_policy,
              e.policy_source, e.is_fixture, e.photo, null::int as cover_version, null as cover_blur,
              c.short_name as college_short_name,
              count(l.id)::int as available_listings,
@@ -173,7 +174,7 @@ async function publicEventBySlugUncached(slug: string): Promise<(EventSummary & 
   if (!/^[a-z0-9-]{2,80}$/.test(slug)) return null;
   return asSystem(async (tx) => {
     const [event] = await tx<(EventSummary & { collegeId: string; collegeShortName: string; audience: EventAudience })[]>`
-      select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.status, e.transfer_policy,
+      select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.date_tentative, e.status, e.transfer_policy,
              e.policy_source, e.is_fixture, e.photo, null::int as cover_version, null as cover_blur,
              e.college_id, e.audience, (select c.short_name from restix.colleges c where c.id = e.college_id) as college_short_name,
              count(l.id)::int as available_listings,
@@ -193,7 +194,7 @@ async function publicEventBySlugUncached(slug: string): Promise<(EventSummary & 
 export async function getEventBySlug(viewerId: string, slug: string): Promise<EventDetail | null> {
   return asUser(viewerId, async (tx) => {
     const [event] = await tx<EventDetail[]>`
-      select e.id, e.slug, e.name, e.category, e.venue, e.description, e.starts_at, e.ends_at, e.status,
+      select e.id, e.slug, e.name, e.category, e.venue, e.description, e.starts_at, e.ends_at, e.date_tentative, e.status,
              e.transfer_policy, e.policy_source, e.policy_updated_at, e.is_fixture, e.photo, e.ticket_format, e.entry_rule, e.entry_note,
              (select version from restix.event_covers c where c.event_id = e.id) as cover_version,
              (select blur from restix.event_covers c where c.event_id = e.id) as cover_blur,
@@ -228,27 +229,44 @@ export type ListableEvent = EventSummary & {
 
 export async function listableEvents(viewerId: string, include?: string): Promise<ListableEvent[]> {
   return asUser(viewerId, async (tx) => {
-    const events = await tx<ListableEvent[]>`
-      select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.status, e.transfer_policy,
-             e.policy_source, e.is_fixture, e.photo, e.ticket_format, 0 as available_listings, 0 as available_tickets, null as lowest_price_paise,
-             (select ec.version from restix.event_covers ec where ec.event_id = e.id) as cover_version, null as cover_blur, (case when e.college_id = restix.my_college_id() then null else (select hc.short_name from restix.colleges hc where hc.id = e.college_id) end) as host_college
+    const events = await tx<(ListableEvent & { audience: string; collegeId: string })[]>`
+      select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.date_tentative, e.status, e.transfer_policy,
+             e.policy_source, e.is_fixture, e.photo, e.ticket_format, e.audience, e.college_id,
+             0 as available_listings, 0 as available_tickets, null as lowest_price_paise,
+             (select ec.version from restix.event_covers ec where ec.event_id = e.id) as cover_version, null as cover_blur,
+             (case when e.college_id = restix.my_college_id() then null else (select hc.short_name from restix.colleges hc where hc.id = e.college_id) end) as host_college
       from restix.events e
       where coalesce(e.ends_at, e.starts_at) > now()
         and ((e.status in ('scheduled', 'postponed') and ${resaleOk(tx)}) or e.id = ${include ?? null}::uuid)
-      order by e.starts_at`;
+      order by e.starts_at limit 200`;
+    if (!events.length) return [];
     const types = await tx<(TicketType & { eventId: string })[]>`
       select id, event_id, name, face_value_paise from restix.ticket_types
       where event_id = any(${events.map((e) => e.id)}::uuid[]) order by sort_order, name`;
     for (const e of events) e.ticketTypes = types.filter((t) => t.eventId === e.id);
-    const audiences = await tx<{ eventId: string; id: string; shortName: string }[]>`
-      select e.id as event_id, c.id, c.short_name
-      from restix.events e
-      join restix.colleges c on c.id = e.college_id
-        or e.audience = 'all'
-        or (e.audience = 'selected' and exists (select 1 from restix.event_audience_colleges a where a.event_id = e.id and a.college_id = c.id))
-      where e.id = any(${events.map((e) => e.id)}::uuid[])
-      order by c.short_name`;
-    for (const e of events) e.buyerColleges = audiences.filter((a) => a.eventId === e.id).map(({ id, shortName }) => ({ id, shortName }));
+    // Avoid Cartesian join for audience='all' events: fetch all colleges once and only query selected rows.
+    const allColleges = events.some((e) => e.audience === "all")
+      ? await tx<{ id: string; shortName: string }[]>`select id, short_name from restix.colleges order by short_name`
+      : [];
+    const selectedIds = events.filter((e) => e.audience === "selected").map((e) => e.id);
+    const selected = selectedIds.length
+      ? await tx<{ eventId: string; id: string; shortName: string }[]>`
+          select e.id as event_id, c.id, c.short_name
+          from restix.events e
+          join restix.colleges c on c.id = e.college_id
+            or exists (select 1 from restix.event_audience_colleges a where a.event_id = e.id and a.college_id = c.id)
+          where e.id = any(${selectedIds}::uuid[])
+          order by c.short_name`
+      : [];
+    const hostIds = [...new Set(events.filter((e) => e.audience === "college").map((e) => e.collegeId))];
+    const hosts = hostIds.length
+      ? new Map((await tx<{ id: string; shortName: string }[]>`select id, short_name from restix.colleges where id = any(${hostIds}::uuid[])`).map((c) => [c.id, c]))
+      : new Map<string, { id: string; shortName: string }>();
+    for (const e of events) {
+      if (e.audience === "all") e.buyerColleges = allColleges;
+      else if (e.audience === "selected") e.buyerColleges = selected.filter((a) => a.eventId === e.id).map(({ id, shortName }) => ({ id, shortName }));
+      else { const h = hosts.get(e.collegeId); e.buyerColleges = h ? [h] : []; }
+    }
     return withWants(tx, viewerId, events);
   });
 }
@@ -257,7 +275,7 @@ export async function listableEvents(viewerId: string, include?: string): Promis
 /** Just the next event, for the sidebar on every page (one row, no extras). */
 export async function nextUpEvent(viewerId: string): Promise<EventSummary | null> {
   const [row] = await asUser(viewerId, (tx) => tx<EventSummary[]>`
-    select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.status, e.transfer_policy,
+    select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.date_tentative, e.status, e.transfer_policy,
            e.policy_source, e.is_fixture, e.photo, null::int as cover_version, null as cover_blur, 0 as available_listings,
            (select coalesce(sum(l.quantity), 0)::int from restix.ticket_listings l where l.event_id = e.id and ${available(tx)}) as available_tickets,
            null as lowest_price_paise

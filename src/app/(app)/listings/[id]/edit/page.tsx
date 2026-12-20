@@ -20,7 +20,7 @@ export default async function EditListingPage({ params }: PageProps<"/listings/[
   const events = (await listableEvents(viewer.id, listing.eventId)).filter((e) => e.id === listing.eventId);
   if (events.length === 0) redirect(`/listings/${id}`);
   const formEvents = events.map((e) => ({
-    id: e.id, name: e.name, startsAt: e.startsAt.toISOString(), closesAt: eventCloseTime(e).toISOString(), status: e.status,
+    id: e.id, name: e.name, startsAt: e.startsAt.toISOString(), closesAt: eventCloseTime(e).toISOString(), dateTentative: e.dateTentative, status: e.status,
     transferPolicy: e.transferPolicy, policySource: e.policySource, isFixture: e.isFixture, ticketTypes: e.ticketTypes,
     ticketFormat: e.ticketFormat, buyerColleges: e.buyerColleges,
   }));

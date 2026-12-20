@@ -32,6 +32,7 @@ export default async function EditEventPage({ params }: PageProps<"/admin/events
             description: e.description,
             startsAt: toLocalInput(e.startsAt),
             endsAt: toLocalInput(e.endsAt),
+            dateTentative: e.dateTentative,
             status: e.status,
             transferPolicy: e.transferPolicy,
             policySource: e.policySource,

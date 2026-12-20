@@ -24,38 +24,47 @@ export default async function ReviewsPage() {
       {rows.length === 0 ? (
         <EmptyState title="nothing waiting">Listings for events with an unconfirmed policy show up here.</EmptyState>
       ) : (
-        <ul className="flex flex-col gap-4">
-          {rows.map((l) => (
-            <li key={l.id}>
-              <Panel className="grid gap-5 p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">
-                <div className="min-w-0">
-                  <p className="font-semibold">
-                    <Link href={`/listings/${l.id}`} className="hover:underline">{l.eventName}</Link>
-                  </p>
-                  <p className="text-[13px] text-muted">
-                    {l.ticketTypeName} · {FORMAT_LABEL[l.format as TicketFormat]} · ×{l.quantity} · {formatPaise(l.askingPricePaise)}
-                    {l.originalPricePaise !== null ? ` (paid ${formatPaise(l.originalPricePaise)})` : ""} · by {l.sellerName} · {relativeTime(l.createdAt)}
-                  </p>
-                  <p className="mt-2 text-[13px]">
-                    Event policy: <span className="font-medium">{POLICY_LABEL[l.transferPolicy as TransferPolicy]}</span>.{" "}
-                    <Link href={`/admin/events/${l.eventId}`} className="underline">Set the policy</Link>
-                  </p>
-                  {l.sellerNotes && <p className="mt-2 text-sm whitespace-pre-line text-muted">{l.sellerNotes}</p>}
+        <Panel className="overflow-hidden">
+          <ul className="divide-y divide-rule">
+            {rows.map((l) => (
+              <li key={l.id} className="p-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[15px] font-semibold">
+                      <Link href={`/listings/${l.id}`} className="hover:underline">{l.eventName}</Link>
+                    </p>
+                    <p className="mt-0.5 text-[13px] text-muted">
+                      {l.ticketTypeName} · {FORMAT_LABEL[l.format as TicketFormat]} · ×{l.quantity} · <span className="num text-ink">{formatPaise(l.askingPricePaise)}</span>
+                      {l.originalPricePaise !== null ? ` (paid ${formatPaise(l.originalPricePaise)})` : ""} · by {l.sellerName} · {relativeTime(l.createdAt)}
+                    </p>
+                    <p className="mt-1.5 text-[13px] text-muted">
+                      Event policy: <span className="font-medium text-ink">{POLICY_LABEL[l.transferPolicy as TransferPolicy]}</span>.{" "}
+                      <Link href={`/admin/events/${l.eventId}`} className="underline underline-offset-4 hover:text-ink">Set policy</Link>
+                    </p>
+                    {l.sellerNotes && <p className="mt-2 text-sm whitespace-pre-line text-muted">{l.sellerNotes}</p>}
+                  </div>
                 </div>
-                <ModForm
-                  hidden={{ listingId: l.id, version: String(l.version) }}
-                  compact
-                  placeholder="e.g. Organisers confirmed transfers are fine"
-                  quick={["Organisers allow resale", "Organisers don't allow resale", "Couldn't confirm the rule"]}
-                  ops={[
-                    { op: "listing:approve", label: "Approve", tone: "primary" },
-                    { op: "listing:reject", label: "Reject", tone: "danger" },
-                  ]}
-                />
-              </Panel>
-            </li>
-          ))}
-        </ul>
+                <details className="mt-3">
+                  <summary className="inline-flex cursor-pointer list-none items-center rounded-[var(--radius-control)] border border-control bg-surface px-3 py-1.5 text-[13px] font-medium text-ink hover:bg-raised">
+                    Decide
+                  </summary>
+                  <div className="mt-3 max-w-md">
+                    <ModForm
+                      hidden={{ listingId: l.id, version: String(l.version) }}
+                      compact
+                      placeholder="e.g. Organisers confirmed transfers are fine"
+                      quick={["Organisers allow resale", "Organisers don't allow resale", "Couldn't confirm the rule"]}
+                      ops={[
+                        { op: "listing:approve", label: "Approve", tone: "dark" },
+                        { op: "listing:reject", label: "Reject", tone: "danger" },
+                      ]}
+                    />
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </Panel>
       )}
     </>
   );

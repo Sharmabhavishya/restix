@@ -293,9 +293,11 @@ export type UserModAction = "restrict" | "suspend" | "reinstate";
 export async function moderateUser(modId: string, input: { userId: string; action: UserModAction; reason: string; reportId?: string | null }): Promise<Result> {
   if (input.userId === modId) return { ok: false, error: "You can't change your own account status." };
   return guarded(modId, async (tx) => {
-    const [u] = await tx<{ status: string; role: string | null }[]>`
-      select p.status, r.role from restix.profiles p left join restix.admin_roles r on r.user_id = p.id where p.id = ${input.userId}`;
+    const [u] = await tx<{ status: string; role: string | null; closedAt: Date | null }[]>`
+      select p.status, r.role, (select a.closed_at from restix.account_activity(p.id) a) as closed_at
+      from restix.profiles p left join restix.admin_roles r on r.user_id = p.id where p.id = ${input.userId}`;
     if (!u) return { ok: false, error: "Account not found." };
+    if (u.closedAt) return { ok: false, error: "This account was closed by its owner. Only the platform owner can reopen it." };
     if (u.role && !(await isPlatform(tx))) return { ok: false, error: "Moderators and admins can't restrict each other here. An admin must remove the role first." };
     const next = input.action === "restrict" ? "restricted" : input.action === "suspend" ? "suspended" : "active";
     if (u.status === next) return { ok: false, error: `The account is already ${next}.` };
@@ -434,7 +436,10 @@ export async function decideAppeal(modId: string, input: { appealId: string; dec
     await tx`update restix.appeals set status = ${input.decision}, decision_note = ${input.note}, decided_by = ${modId}, decided_at = now()
              where id = ${input.appealId}`;
     if (input.decision === "reversed") {
-      await tx`update restix.profiles set status = 'active', status_reason = null where id = ${a.userId} and status <> 'active'`;
+      const [act] = await tx<{ closedAt: Date | null }[]>`select closed_at from restix.account_activity(${a.userId})`;
+      if (!act?.closedAt) {
+        await tx`update restix.profiles set status = 'active', status_reason = null where id = ${a.userId} and status <> 'active'`;
+      }
     }
     await audit(tx, modId, {
       action: "decide_appeal", reason: input.note, userId: a.userId,
@@ -475,6 +480,7 @@ export async function setRole(adminId: string, input: { userId: string; role: "m
       select p.status, r.role, r.platform from restix.profiles p left join restix.admin_roles r on r.user_id = p.id where p.id = ${input.userId}`;
     if (!target) return { ok: false, error: "Account not found." };
     if (target.platform) return { ok: false, error: "This person runs ResTix. Their role can only be changed from the command line." };
+    if (target.role === "admin" && !(await isPlatform(tx))) return { ok: false, error: "Only the person who runs ResTix can change an admin's role." };
     if (input.role && target.status !== "active") return { ok: false, error: "Only active accounts can be given a role." };
     await tx`delete from restix.admin_roles where user_id = ${input.userId}`;
     if (input.role) {

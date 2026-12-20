@@ -17,7 +17,10 @@ export async function PublicHeader({ hideSignIn = false }: { hideSignIn?: boolea
         <Wordmark className="text-[28px] leading-none" />
       </Link>
       <nav aria-label="Site" className="flex items-center gap-1 rounded-full border border-border bg-surface/70 p-1 backdrop-blur">
-        <Link href="/safety" className="hidden h-9 items-center rounded-full px-4 text-sm font-medium text-ink-soft transition-colors hover:bg-raised hover:text-ink sm:inline-flex">
+        <Link
+          href="/safety"
+          className={`${hideSignIn ? "inline-flex" : "hidden sm:inline-flex"} h-9 items-center rounded-full px-4 text-sm font-medium text-ink-soft transition-colors hover:bg-raised hover:text-ink`}
+        >
           Safety
         </Link>
         {signedIn ? (

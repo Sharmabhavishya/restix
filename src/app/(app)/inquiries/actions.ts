@@ -88,9 +88,11 @@ export async function offer(_prev: ActionState, formData: FormData): Promise<Act
 export async function answerOffer(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const viewer = await getViewer();
   const decision = String(formData.get("decision") ?? "");
-  // Anyone signed in can back out of their own offer; agreeing a price needs a full account.
+  // Restricted accounts may still withdraw or decline offers; suspended/closed/unverified cannot act, and accepting needs a full account.
   const blocked = writeBlockReason(viewer);
-  if (!viewer || (blocked && decision !== "withdraw" && decision !== "decline")) return { error: blocked ?? "Please sign in." };
+  if (!canWindDown(viewer) || (blocked && decision !== "withdraw" && decision !== "decline")) {
+    return { error: blocked ?? "Please sign in." };
+  }
   const offerId = String(formData.get("offerId") ?? "");
   if (!id.safeParse(offerId).success || !["accept", "decline", "withdraw"].includes(decision)) return { error: "Invalid request." };
   const result = await decideOffer(viewer.id, { offerId, decision: decision as "accept" });

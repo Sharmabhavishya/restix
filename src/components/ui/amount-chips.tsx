@@ -45,7 +45,7 @@ export function AmountChips({
             type="button"
             aria-pressed={current === c.paise}
             onClick={() => onPick(paiseToInput(c.paise))}
-            className="chip-pop flex min-h-14 flex-col items-center justify-center rounded-[10px] border border-border bg-surface px-2 py-2 transition-[border-color,background-color,transform] duration-150 hover:border-control-hover active:scale-[0.97] aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent-ink"
+            className="chip-pop flex min-h-14 min-w-0 touch-manipulation flex-col items-center justify-center rounded-[10px] border border-border bg-surface px-1.5 py-2 transition-[border-color,background-color,transform] duration-150 hover:border-control-hover active:scale-[0.97] aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent-ink sm:px-2"
           >
             <span className="text-[12px] font-medium text-muted">{c.label}</span>
             <span className="num text-[16px] leading-tight font-semibold">{formatPaise(c.paise)}</span>
@@ -62,7 +62,7 @@ export function AmountChips({
           type="button"
           aria-pressed={current === c.paise}
           onClick={() => onPick(paiseToInput(c.paise))}
-          className="chip-pop inline-flex h-10 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-[14px] font-medium transition-[border-color,background-color,transform] duration-150 hover:border-control-hover active:scale-[0.97] aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent-ink sm:h-9"
+          className="chip-pop inline-flex min-h-11 touch-manipulation items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-[14px] font-medium transition-[border-color,background-color,transform] duration-150 hover:border-control-hover active:scale-[0.97] aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent-ink sm:min-h-9"
         >
           {c.label} <span className="num text-muted">{formatPaise(c.paise)}</span>
         </button>

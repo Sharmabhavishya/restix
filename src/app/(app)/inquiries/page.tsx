@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { after } from "next/server";
 import Image from "next/image";
 import Link from "@/components/ui/link";
 import type { CSSProperties, ReactNode } from "react";
@@ -10,9 +11,11 @@ import { requireBrowser } from "@/server/auth/viewer";
 import { buyerHandovers, inbox, markRepliesSeen, type InquiryRow } from "@/server/inquiries";
 import { FORMAT_LABEL, STATUS_LABEL, unitPrice, type TicketFormat } from "@/lib/listing-rules";
 import { privateProfile } from "@/server/profile";
-import { countdown, formatDate, formatTime } from "@/lib/format";
+import { countdown, formatDate, formatEventDateTime, formatTime } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { bandStyle } from "@/lib/tint";
+import { asUser } from "@/server/db";
+import type { TransferPolicy } from "@/lib/listing-rules";
 import { CloseAction, Dock, OutcomeForm, SharedContact, WhatsAppButton, type OfferView } from "./inquiry-panels";
 import { Desk, type DeskRow } from "./desk";
 import { offersFor, type Offer } from "@/server/offers";
@@ -70,14 +73,25 @@ export default async function InquiriesPage({ searchParams }: PageProps<"/inquir
   const sp = await searchParams;
   const viewer = await requireBrowser("/inquiries");
   const [rows, priv] = await Promise.all([inbox(viewer.id), privateProfile(viewer.id)]);
-  const [offers, handovers] = await Promise.all([
+  const [offers, handovers, listingMeta] = await Promise.all([
     offersFor(viewer.id, rows.map((r) => r.id)),
     buyerHandovers(viewer.id, rows.filter((r) => r.role === "seller").map((r) => r.counterpartId)),
+    rows.length
+      ? asUser(viewer.id, (tx) => tx<{ id: string; faceValuePaise: number | null; transferPolicy: TransferPolicy }[]>`
+          select i.id, t.face_value_paise, e.transfer_policy
+          from restix.inquiries i
+          join restix.ticket_listings l on l.id = i.listing_id
+          join restix.events e on e.id = l.event_id
+          join restix.ticket_types t on t.id = l.ticket_type_id
+          where i.id = any(${rows.map((r) => r.id)}::uuid[])`).then((list) => new Map(list.map((m) => [m.id, m])))
+      : Promise.resolve(new Map<string, { id: string; faceValuePaise: number | null; transferPolicy: TransferPolicy }>()),
   ]);
   // Answers show in the list as soon as the page is open, so they count as seen (clears the badge).
   // Links that ask for the selling side only leave them unseen.
   const fresh = new Set(rows.filter((r) => r.role === "buyer" && r.respondedAt && (r.status === "accepted" || r.status === "declined") && !r.buyerSeenAt).map((r) => r.id));
-  if (fresh.size > 0 && sp.tab !== "received") await markRepliesSeen(viewer.id);
+  if (fresh.size > 0 && sp.tab !== "received") {
+    try { after(() => markRepliesSeen(viewer.id)); } catch { await markRepliesSeen(viewer.id); }
+  }
 
   const desk: DeskRow[] = rows.map((r) => {
     const mine = offers.get(r.id) ?? [];
@@ -85,14 +99,28 @@ export default async function InquiriesPage({ searchParams }: PageProps<"/inquir
     const done = isFinished(r);
     const yours = !done && isYourMove(r, open, viewer.id);
     const line = says(r, open, viewer.id);
+    const meta = listingMeta.get(r.id);
     return {
       id: r.id,
       side: r.role === "seller" ? "selling" : "buying",
       group: done ? "done" : yours ? "you" : "them",
       who: r.counterpartName,
+      faceValuePaise: meta?.faceValuePaise ?? null,
+      transferPolicy: meta?.transferPolicy ?? "allowed",
       label: `${r.counterpartName}, ${r.eventName}: ${line}${fresh.has(r.id) ? ", new" : ""}`,
       face: <Face row={r} line={line} tone={done ? "quiet" : yours ? "hot" : "calm"} isNew={fresh.has(r.id)} />,
-      pane: <Deal row={r} offers={mine} me={viewer.id} myName={viewer.displayName} hasWhatsapp={Boolean(priv?.whatsappNumber)} handovers={r.role === "seller" ? handovers.get(r.counterpartId) ?? 0 : null} />,
+      pane: (
+        <Deal
+          row={r}
+          offers={mine}
+          me={viewer.id}
+          myName={viewer.displayName}
+          hasWhatsapp={Boolean(priv?.whatsappNumber)}
+          handovers={r.role === "seller" ? handovers.get(r.counterpartId) ?? 0 : null}
+          faceValuePaise={meta?.faceValuePaise ?? null}
+          transferPolicy={meta?.transferPolicy ?? "allowed"}
+        />
+      ),
     };
   });
   const waiting = desk.filter((d) => d.group === "you").length;
@@ -161,7 +189,10 @@ function Face({ row: r, line, tone, isNew }: { row: InquiryRow; line: string; to
 const STEPS = ["Asked", "Said yes", "Handed over"];
 
 /** One open deal: the night across the top, the conversation, and the next step always in reach at the bottom. */
-function Deal({ row: r, offers: all, me, myName, hasWhatsapp, handovers }: { row: InquiryRow; offers: Offer[]; me: string; myName: string; hasWhatsapp: boolean; handovers: number | null }) {
+function Deal({ row: r, offers: all, me, myName, hasWhatsapp, handovers, faceValuePaise, transferPolicy }: {
+  row: InquiryRow; offers: Offer[]; me: string; myName: string; hasWhatsapp: boolean; handovers: number | null;
+  faceValuePaise: number | null; transferPolicy: TransferPolicy;
+}) {
   const over = isOver(r);
   const accepted = r.status === "accepted";
   // A recorded outcome (from either side) ends the bargaining: the deal already happened or didn't.
@@ -182,7 +213,8 @@ function Deal({ row: r, offers: all, me, myName, hasWhatsapp, handovers }: { row
     format: r.format as TicketFormat, site: new URL(env().APP_URL).host,
   };
   const chat = accepted ? (r.role === "buyer" ? buyerOpener(deal) : sellerOpener(deal)) : null;
-  const href = chat ? waLink(r.role === "buyer" ? r.sellerWhatsapp : r.buyerWhatsapp, chat) : null;
+  const counterpartWhatsapp = r.role === "buyer" ? r.sellerWhatsapp : r.buyerWhatsapp;
+  const href = chat ? waLink(counterpartWhatsapp, chat) : null;
   const at = r.myOutcome === "completed" ? 3 : accepted || saidYes(r) ? 2 : 1;
   const stopped = r.status === "declined" || r.status === "withdrawn" || r.myOutcome === "not_completed" || r.myOutcome === "disputed";
   const price = r.agreedPricePaise ?? each;
@@ -192,7 +224,7 @@ function Deal({ row: r, offers: all, me, myName, hasWhatsapp, handovers }: { row
       <div style={bandStyle(r.eventId) as CSSProperties} className="deal-top">
         <span aria-hidden className="deal-photo"><Photo row={r} sizes="(min-width: 1024px) 760px, 100vw" /></span>
         <Link href={`/listings/${r.listingId}`} className="group relative min-w-0 flex-1">
-          <span className="block text-[13px] font-semibold text-[var(--band-ink)]">{formatDate(r.eventStartsAt)}, {formatTime(r.eventStartsAt)}{over ? "" : ` · ${countdown(r.eventStartsAt)}`}</span>
+          <span className="block text-[13px] font-semibold text-[var(--band-ink)]">{r.eventDateTentative ? formatEventDateTime(r.eventStartsAt, true) : `${formatDate(r.eventStartsAt)}, ${formatTime(r.eventStartsAt)}${over ? "" : ` · ${countdown(r.eventStartsAt)}`}`}</span>
           <span className="mt-1 block font-display text-[clamp(1.6rem,3.4vw,2.6rem)] leading-[0.98] font-extrabold tracking-[-0.04em] [overflow-wrap:anywhere]">{r.eventName} <ArrowUpRight className="inline size-5 align-baseline opacity-60 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden /></span>
           <span className="mt-1.5 block text-[13.5px] text-[var(--band-ink)]">{r.ticketTypeName} · {FORMAT_LABEL[r.format as TicketFormat]}{r.listingStatus !== "active" && r.listingStatus !== "paused" && !over ? ` · listing ${STATUS_LABEL[r.listingStatus].toLowerCase()}` : ""}</span>
         </Link>
@@ -238,12 +270,14 @@ function Deal({ row: r, offers: all, me, myName, hasWhatsapp, handovers }: { row
             // A new offer or answer starts the dock fresh.
             key={all.map((o) => `${o.id}${o.status}`).join()}
             inquiryId={r.id} role={r.role} otherName={r.counterpartName} hasWhatsapp={hasWhatsapp} offers={views}
-            agreedPricePaise={r.agreedPricePaise} askingPricePaise={each} canOffer={canOffer}
+            agreedPricePaise={r.agreedPricePaise} askingPricePaise={each}
+            faceValuePaise={faceValuePaise} transferPolicy={transferPolicy}
+            canOffer={canOffer}
             canAccept={r.listingStatus === "active" || r.listingStatus === "paused"} canWithdraw={live}
           />
         ) : accepted && !over && !r.myOutcome ? (
           <div className="flex flex-col gap-3">
-            {href && chat ? <WhatsAppButton href={href} preview={chat} name={first} /> : (
+            {href && chat ? <WhatsAppButton href={href} preview={chat} name={first} phone={counterpartWhatsapp} /> : (
               <p className="text-[14px] text-muted">{r.role === "seller" ? `${first} didn't share a WhatsApp number, so they'll message you using what you shared.` : r.sellerContactShared ? `How to reach ${first} is in the conversation above.` : `${first} hasn't shared a WhatsApp number.`}</p>
             )}
             {r.role === "buyer" && <p className="text-[13px] text-muted">Meet somewhere public, or get it sent first. Check the ticket before you pay. ResTix can&apos;t recover money sent in advance.</p>}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/ui/link";
 import { Contents, ProsePage } from "@/components/prose-page";
+import { CONTACT_EMAIL } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -26,7 +27,7 @@ export default function PrivacyPage() {
     <ProsePage
       title="Privacy Policy"
       intro="We collect only what we need to run the exchange. We don't sell your data, and we don't use advertising or third-party tracking."
-      updated="16 December 2026"
+      updated="20 December 2026"
     >
       <Contents items={SECTIONS} />
 
@@ -54,7 +55,7 @@ export default function PrivacyPage() {
           <tr>
             <td>Your name and email address</td>
             <td>Your Google account, when you sign in with Google</td>
-            <td>To confirm you have an approved college email and to create your account. Your name is refreshed from Google each time you sign in.</td>
+            <td>To confirm you have an approved college email and to create your account. Your name is refreshed from Google when you sign in, unless the ResTix owner has locked a corrected name on your account.</td>
           </tr>
           <tr>
             <td>WhatsApp number (optional)</td>
@@ -81,8 +82,8 @@ export default function PrivacyPage() {
             <td>You, with the switch on your account page or beside a request</td>
             <td>
               To email you about requests, replies, offers and tickets you want. On when you join, until you turn it off; accounts made before 16
-              December 2026 have it off until they turn it on. Separately, we email you
-              a welcome and each time you sign in, so you would notice a sign-in that wasn&apos;t you.
+              December 2026 have it off until they turn it on. Separately, we send a welcome email when you first join and a sign-in
+              confirmation email at most once every 7 days (subject to daily email limits), so you would notice a sign-in that wasn&apos;t you.
             </td>
           </tr>
           <tr>
@@ -142,9 +143,13 @@ export default function PrivacyPage() {
           <strong>No other student sees your email address.</strong>
         </li>
         <li>
-          <strong>The ResTix team</strong> (our admin and moderators) can see account details such as names and email addresses, and what an
-          account did (its listings, requests, agreed prices and reports), to run the service and keep it safe. Only the admin can see WhatsApp numbers on accounts and export account details for our
-          records. The people who run ResTix can also change or remove a ticket, stop a deal, and move or delete an account. They can read the messages in a request when they need to settle a problem or show what happened. Every such change, every conversation they open and every export is logged, and exported details are never sold or used for advertising.
+          <strong>The ResTix team</strong> (our platform owner and college moderators) can see account details such as names and email addresses, and what an
+          account did (its listings, requests, agreed prices and reports), to run the service and keep it safe. College moderators stay
+          scoped to their own college. Only the platform owner can see WhatsApp numbers on accounts, export account details for our
+          records, change or remove any ticket, stop a deal, and move, reopen or delete an account. When settling a dispute or problem, the
+          platform owner can also open the full conversation transcript (messages, offers, shared numbers and outcomes) on{" "}
+          <code>/admin/deals</code>. Every such change, every export and every transcript review is recorded in our moderation audit log
+          (transcript views are logged at most once every 10 minutes per deal), and exported details are never sold or used for advertising.
         </li>
         <li>
           Saved listings are visible only to you. &quot;I want a ticket&quot; marks are only ever shown as a count, never with names.
@@ -177,8 +182,9 @@ export default function PrivacyPage() {
         </li>
         <li>with Google, when you choose to sign in with your Google account;</li>
         <li>
-          with the email provider that delivers our emails (Google, through Gmail): your address and the time for the sign-in email,
-          and, while alerts are on, the event, price and first name in the alert. Emails never contain a phone number or the text of a message;
+          with the email provider that delivers our emails (Google, through Gmail): your address and the time for welcome or throttled
+          sign-in confirmation emails, and, while alerts are on, the event, price and first name in the alert. Emails never contain a
+          phone number or the text of a message;
         </li>
         <li>
           when the law requires it, or when it is reasonably necessary to protect someone&apos;s safety or to stop fraud or abuse.
@@ -211,7 +217,7 @@ export default function PrivacyPage() {
 
       <h2 id="retention">7. How long we keep it</h2>
       <ul>
-        <li>Account information, listings, requests and messages: for as long as your account exists, and after you close it, for as long as we may need them to deal with problems, reports or legal requests about it.</li>
+        <li>Account information, listings, requests and messages: for as long as your account exists, and after you close it, for as long as we may need them to deal with problems, reports or legal requests about it. A closed account&apos;s WhatsApp number stays locked to that closed record so it cannot be reused on another account unless the owner reopens or permanently deletes the account.</li>
         <li>Usage events: 18 months, then deleted automatically.</li>
         <li>Rate-limit counters: deleted automatically after two days.</li>
         <li>The record of alerts sent: 60 days.</li>
@@ -227,13 +233,15 @@ export default function PrivacyPage() {
         <li>
           <strong>See and update your details.</strong> Your <Link href="/account">Account page</Link> shows your details and lets you
           change or remove your WhatsApp number. Your name comes from your Google account, so to change it, change it there and sign in
-          again.
+          again (unless the ResTix owner has set a locked display name on your account; in that case, email{" "}
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>).
         </li>
         <li>
           <strong>Delete your account.</strong> From your Account page, type &quot;delete my account&quot;. Your account is closed
           at once: you are signed out, your listings come down, open requests close and our emails stop. We keep its records
-          (account details, listings, requests, messages, offers and outcomes) so that problems, reports and legal requests about it
-          can still be handled. To open it again, write to us from the same email address.
+          (account details, listings, requests, messages, offers, outcomes and your WhatsApp number) so that problems, reports and legal
+          requests about it can still be handled and the same number stays locked against reuse. To reopen or permanently erase a closed
+          account, write to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> from the same email address.
         </li>
         <li>
           <strong>Browse without the analytics cookie</strong> by turning on Global Privacy Control or Do Not Track in your browser.
@@ -265,9 +273,11 @@ export default function PrivacyPage() {
         notice or consent for a change, we will give it.
       </p>
       <p>
-        To manage or delete your data, use your <Link href="/account">Account page</Link>. To raise a concern about a listing or another
-        user, use Report on the listing. To challenge a moderation decision, use Appeal on your Account page. See also our{" "}
-        <Link href="/terms">Terms of Service</Link> and <Link href="/safety">Safety guidelines</Link>.
+        For privacy questions, account reopening, permanent deletion or other requests, email us at{" "}
+        <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. To manage your details or close your account, use your{" "}
+        <Link href="/account">Account page</Link>. To raise a concern about a listing or another user, use Report on the listing. To
+        challenge a moderation decision, use Appeal on your Account page. See also our <Link href="/terms">Terms of Service</Link> and{" "}
+        <Link href="/safety">Safety guidelines</Link>.
       </p>
     </ProsePage>
   );

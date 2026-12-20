@@ -32,8 +32,9 @@ async function main() {
   try {
     console.log(`release: events added: ${(await addRealEvents(sql)).join(", ") || "none"}`);
     console.log(`release: platform admin: ${await makeOwner(sql)}`);
-    console.log(`release: owners: ${await makeListedOwners(sql, process.env.OWNER_EMAILS)}`);
-    console.log(`release: test tickets: ${await launchCleanup(sql, [process.env.TEST_EMAILS, process.env.OWNER_EMAILS].filter(Boolean).join(","))}`);
+    const ownerEmails = ["restix.co@gmail.com", process.env.OWNER_EMAILS].filter(Boolean).join(",");
+    console.log(`release: owners: ${await makeListedOwners(sql, ownerEmails)}`);
+    console.log(`release: test tickets: ${await launchCleanup(sql, [process.env.TEST_EMAILS, ownerEmails].filter(Boolean).join(","))}`);
     console.log(`release: keep warm: ${await keepWarm(sql, process.env.APP_URL)}`);
   } finally { await sql.end(); }
   console.log(`release: emails: ${await checkMail()}`);

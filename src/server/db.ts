@@ -13,8 +13,8 @@ function client(): Sql {
       max: env().DB_POOL_MAX,
       // Required for Supabase's transaction-mode pooler; harmless elsewhere.
       prepare: false,
-      // Opening a connection costs far more than a query, so keep it through a normal pause between taps.
-      idle_timeout: 60,
+      // Release idle pooler slots quickly on serverless so horizontal spikes don't exhaust Supabase's free pooler.
+      idle_timeout: 20,
       connect_timeout: 10,
       onnotice: () => {},
       // Result columns arrive as camelCase (asking_price_paise -> askingPricePaise).

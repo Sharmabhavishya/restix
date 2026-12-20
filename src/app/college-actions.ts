@@ -13,7 +13,7 @@ export async function askForCollege(_prev: ActionState, formData: FormData): Pro
   });
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error), values: formValues(formData) };
   const h = await headers();
-  const ip = h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
+  const ip = h.get("x-real-ip")?.trim() || h.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "unknown";
   const result = await requestCollege(parsed.data, ip);
   return result.ok ? { ok: true } : { error: result.error, values: formValues(formData) };
 }

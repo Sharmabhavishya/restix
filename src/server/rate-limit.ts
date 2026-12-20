@@ -17,6 +17,7 @@ export const LIMITS = {
   collegeRequest: { limit: 3, windowSeconds: 24 * 3600 },
   collegeRequestAll: { limit: 150, windowSeconds: 24 * 3600 },
   errorAlert: { limit: 1, windowSeconds: 3600 },
+  testAlert: { limit: 5, windowSeconds: 3600 },
   moderation: { limit: 300, windowSeconds: 3600 },
 } as const;
 

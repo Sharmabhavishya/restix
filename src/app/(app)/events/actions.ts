@@ -44,6 +44,7 @@ export async function suggest(_prev: ActionState, formData: FormData): Promise<A
   const result = await suggestEvent(viewer!.id, parsed.data, cover);
   if (!result.ok) return { error: result.error, values: formValues(formData) };
   revalidatePath("/events");
+  revalidatePath("/sell");
   revalidatePath("/admin/events");
   return { ok: true, message: `sent. an admin checks it, and once it's approved it shows up for ${parsed.data.audience === "all" ? "every college" : parsed.data.audience === "selected" ? "the colleges you picked" : "your college"} and you can list your ticket.` };
 }
@@ -66,6 +67,8 @@ export async function decide(_prev: ActionState, formData: FormData): Promise<Ac
   const result = await decideSuggestion(viewer.id, { id, status, note });
   if (!result.ok) return { error: result.error };
   revalidatePath("/admin/events");
+  revalidatePath("/events");
+  revalidatePath("/sell");
   return { ok: true, message: "Declined." };
 }
 

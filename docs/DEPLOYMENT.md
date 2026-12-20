@@ -25,7 +25,7 @@ See `.env.example`. Production values:
 | `AUTH_MODE` | `supabase` |
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://<ref>.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the project's publishable key (`sb_publishable_...`) |
-| `ALLOWED_EMAIL_DOMAINS` | the verified institutional domains: `snu.edu.in` (exact) and `*.iitm.ac.in` (a domain family: the domain and addresses under it, never `alumni.*`). The full list for SNU, the 23 IITs and the 3 BITS campuses is in `.env.example` |
+| `ALLOWED_EMAIL_DOMAINS` | the verified institutional domains: `snu.edu.in` (exact) and `*.iitm.ac.in` (a domain family: the domain and addresses under it, never `alumni.*`). The full 94-college allowlist (SNU, 23 IITs, 3 BITS campuses, NITs, IIITs, IIMs, and universities) is synced in `.env.example` |
 | `DEFAULT_COLLEGE_SLUG` | e.g. `snu` (the college that `TEST_EMAILS` testers join) |
 | `OWNER_EMAILS` | comma-separated exact addresses that run the whole site. They may sign in and become platform admins when they do. Taking one off stops new grants, not the role: use `npm run admin:grant -- <email> none` |
 | `CRON_SECRET` | 32+ random characters. |
@@ -48,8 +48,10 @@ refused whenever `NODE_ENV=production` or `VERCEL` is set, as a second guard.
    ```
 4. **Data API:** Settings > API > Exposed schemas must NOT include `restix` (default is
    `public, graphql_public`). This keeps the tables unreachable with the public key.
-5. Register the colleges. Migration `20261214090000` already adds the 23 IITs and the three BITS
-   Pilani campuses (Pilani, Goa, Hyderabad). Add others with the script:
+5. Register the colleges. Migrations `20261214090000`, `20261218100000`, and `20261220110000` already add 94 verified
+   colleges (SNU, 23 IITs, 3 BITS campuses, major NITs, top IIITs, top IIMs/management schools, and universities).
+   Keep Vercel `ALLOWED_EMAIL_DOMAINS` synced with `.env.example` (`*.nits.ac.in,*.nith.ac.in,*.nitj.ac.in,*.nitjsr.ac.in,*.nitrr.ac.in,*.nitp.ac.in,*.nitgoa.ac.in,*.nitdelhi.ac.in,*.nita.ac.in,*.iiitdm.ac.in,*.iiitl.ac.in,*.iiitp.ac.in,*.iiitm.ac.in,*.iiitdmj.ac.in,*.iima.ac.in,*.iimb.ac.in,*.iimcal.ac.in,*.iiml.ac.in,*.iimidr.ac.in,*.iimk.ac.in,*.xlri.ac.in,*.mdi.ac.in,*.spjimr.org,*.iift.edu,*.iift.ac.in,*.ashoka.edu.in,*.flame.edu.in,*.krea.edu.in,*.plaksha.edu.in,*.du.ac.in,*.srcc.edu,*.ststephens.edu,*.hinducollege.ac.in,*.lsr.edu.in,*.hansrajcollege.ac.in,*.dtu.ac.in,*.jadavpuruniversity.in,*.coeptech.ac.in,*.vjti.ac.in,*.annauniv.edu,*.pec.edu.in,*.pec.ac.in,*.rvce.edu.in,*.pes.edu,*.bmsce.ac.in,*.daiict.ac.in,*.lnmiit.ac.in,*.srmist.edu.in,*.siu.edu.in,*.sibmpune.edu.in,*.sitpune.edu.in,*.scmspune.ac.in,*.sibm.edu,*.christuniversity.in,*.nmims.edu.in,*.nmims.edu,*.snuchennai.edu.in` appended to the existing 49-college list).
+   Add any additional colleges later with the script:
    ```bash
    DATABASE_URL=... npm run college:add -- --slug snu --name "Shiv Nadar University" --short SNU --domain snu.edu.in
    DATABASE_URL=... npm run college:add -- --slug some-college --name "Full Name" --short "Short" --domain college.ac.in --subdomains

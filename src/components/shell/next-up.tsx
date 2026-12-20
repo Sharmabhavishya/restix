@@ -1,7 +1,7 @@
 import Link from "@/components/ui/link";
 import type { CSSProperties } from "react";
 import type { EventSummary } from "@/server/events";
-import { countdown, TIME_ZONE } from "@/lib/format";
+import { countdown, formatMonthYear, TIME_ZONE } from "@/lib/format";
 import { bandStyle } from "@/lib/tint";
 
 const day = new Intl.DateTimeFormat("en-IN", { timeZone: TIME_ZONE, day: "numeric" });
@@ -18,7 +18,7 @@ export function NextUp({ event }: { event: EventSummary }) {
     >
       <div className="min-w-0 flex-1 bg-[var(--band)] px-3 py-2.5">
         <p className="text-[12px] text-[var(--band-ink)]">
-          next up · <span className="font-semibold">{countdown(event.startsAt)}</span>
+          next up · <span className="font-semibold">{event.dateTentative ? `Expected · ${formatMonthYear(event.startsAt)}` : countdown(event.startsAt)}</span>
         </p>
         <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm font-semibold text-ink">
           <span className="truncate">{event.name}</span>
@@ -27,7 +27,7 @@ export function NextUp({ event }: { event: EventSummary }) {
         <p className="num text-[12px] text-[var(--band-ink)]">{tickets > 0 ? `${tickets} ${tickets === 1 ? "ticket" : "tickets"} up` : "none up yet"}</p>
       </div>
       <div className="flex w-12 flex-none flex-col items-center justify-center border-l-2 border-dashed border-[color-mix(in_oklab,var(--band-ink)_30%,transparent)] bg-[var(--band-strong)] leading-none">
-        <span className="num font-display text-lg font-extrabold">{day.format(event.startsAt)}</span>
+        <span className={`num font-display font-extrabold ${event.dateTentative ? "text-xs" : "text-lg"}`}>{event.dateTentative ? "TBA" : day.format(event.startsAt)}</span>
         <span className="text-[11px] text-[var(--band-ink)]">{month.format(event.startsAt)}</span>
       </div>
     </Link>

@@ -12,7 +12,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/event-cover/[id]">)
   return new Response(new Uint8Array(cover.image), {
     headers: {
       "Content-Type": "image/webp",
-      "Cache-Control": "private, max-age=31536000, immutable",
+      "Cache-Control": "public, max-age=31536000, s-maxage=31536000, immutable",
       "X-Content-Type-Options": "nosniff",
     },
   });

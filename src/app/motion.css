@@ -7,7 +7,7 @@
 /* --- Ticket piles (components/stack-grid.tsx) -----------------------------------------------------
    A neat pile: two more tickets showing as slivers below the first, each a little narrower and
    darker. The opening and closing moves are measured in the component. */
-.stk { padding-bottom: 18px; }
+.stk { padding-bottom: 18px; touch-action: manipulation; }
 .stk-sheet { position: absolute; inset: auto 0 18px; height: 5rem; border-radius: 20px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--band-ink) 16%, transparent); transform-origin: 50% 100%; }
 .stk-a { background: color-mix(in oklab, var(--band-strong) 74%, var(--color-ground)); transform: translateY(9px) scaleX(0.95); }
 .stk-b { background: color-mix(in oklab, var(--band-strong) 46%, var(--color-ground)); transform: translateY(18px) scaleX(0.9); }
@@ -27,11 +27,11 @@
 /* --- A tile that lifts and grows (components/lift.tsx) --------------------------------------------
    No filters, masks or blurs in here: they are what makes a moving layer expensive. */
 .lift, .lift-flat { --lift-bg: color-mix(in oklab, var(--band, var(--color-raised)) 38%, var(--color-ground)); color: var(--color-ink); }
-.lift { margin: auto; width: min(68rem, calc(100vw - 1.5rem)); max-width: none; height: min(54rem, calc(100dvh - 3rem)); max-height: none; padding: 0; border: 0; overflow: visible; background: transparent; will-change: transform; }
+.lift { margin: auto; width: min(68rem, calc(100vw - 1.5rem)); max-width: none; height: min(54rem, calc(100dvh - 3rem)); max-height: none; padding: 0; border: 0; overflow: hidden; border-radius: 28px; background: transparent; will-change: transform, opacity; }
 .lift:focus-visible { outline: none; }
-.lift::backdrop { background: rgb(0 0 0 / 0.74); }
-.lift-clip { width: 100%; height: 100%; overflow: hidden; border-radius: 28px; will-change: transform; }
-.lift-in { position: relative; width: 100%; height: 100%; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--color-control) transparent; background: var(--lift-bg); will-change: transform; }
+.lift::backdrop { background: rgb(0 0 0 / 0.72); }
+.lift-clip { width: 100%; height: 100%; overflow: hidden; border-radius: 28px; }
+.lift-in { position: relative; width: 100%; height: 100%; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--color-control) transparent; background: var(--lift-bg); }
 .lift-flat { overflow: hidden; border-radius: 28px; background: var(--lift-bg); }
 .lift-face { position: absolute; z-index: 5; margin: 0; pointer-events: none; }
 .lift-top { position: relative; display: flex; min-height: 10rem; align-items: flex-end; overflow: hidden; padding: 1.25rem 1rem 0.25rem; }
@@ -83,10 +83,10 @@
 }
 
 /* --- Skeleton handoff (components/handoff.tsx) ------------------------------------------------------ */
-::view-transition-old(.skel-out) { animation: skel-out 260ms var(--ease-out-quart) both; }
-::view-transition-new(.page-in) { animation: page-in 380ms var(--ease-out-quart) both; }
-@keyframes skel-out { to { opacity: 0; filter: blur(6px); } }
-@keyframes page-in { from { opacity: 0; filter: blur(8px); } }
+::view-transition-old(.skel-out) { animation: skel-out 240ms var(--ease-glide) both; }
+::view-transition-new(.page-in) { animation: page-in 320ms var(--ease-glide) both; }
+@keyframes skel-out { to { opacity: 0; transform: translateY(-4px); } }
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
 
 /* --- Button to progress bar (ui/submit-button.tsx) --------------------------------------------------
    Nobody knows how long the server takes, so the bar runs quickly at first and keeps slowing down:
@@ -109,10 +109,8 @@
 @media (prefers-reduced-motion: no-preference) {
   .pop-menu { animation: grow-from 260ms var(--ease-glide); }
   @media (min-width: 640px) { dialog.sheet[open] { animation: grow-from 380ms var(--ease-out-expo); } }
-  .menu-in { animation: menu-open 420ms var(--ease-out-expo) both !important; }
 }
 @keyframes grow-from { from { opacity: 0; transform: scale(0.9); } }
-@keyframes menu-open { from { clip-path: circle(22px at calc(100% - 30px) 24px); } to { clip-path: circle(150% at calc(100% - 30px) 24px); } }
 
 /* --- Search that opens (ui/search-expand.tsx) -------------------------------------------------------- */
 .sx { position: relative; flex: none; display: flex; width: 2.75rem; height: 2.75rem; max-width: 100%; overflow: hidden; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-surface); }
@@ -159,6 +157,7 @@
 .deal-photo { position: absolute; inset: 0; z-index: -1; }
 .deal-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, var(--band) 4%, color-mix(in oklab, var(--band) 78%, #0000) 48%, color-mix(in oklab, var(--band) 12%, #0000)); }
 .deal-dock { flex: none; padding: 0.9rem 1rem max(1rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--color-rule); background: var(--color-surface); max-height: 62dvh; overflow-y: auto; overscroll-behavior: contain; }
+.deal-dock:has([data-offer-open]) { max-height: 82dvh; }
 @media (min-width: 640px) { .deal-top { min-height: 12rem; padding: 1.5rem 1.5rem 1.25rem; } .deal-dock { padding-inline: 1.5rem; } }
 @media (min-width: 1024px) {
   .desk { display: grid; grid-template-columns: minmax(0, 21.5rem) minmax(0, 1fr); gap: 1.25rem; height: max(34rem, calc(100dvh - 9.75rem)); }

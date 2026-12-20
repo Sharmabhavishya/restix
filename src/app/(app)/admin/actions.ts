@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { decideCollegeRequest } from "@/server/college-requests";
 import { sendTestAlert } from "@/server/alerts";
+import { allow } from "@/server/rate-limit";
 import { fieldErrors, formValues, type ActionState } from "@/lib/action-state";
 import { cleanText } from "@/lib/validation";
 import { getViewer, type Viewer } from "@/server/auth/viewer";
@@ -80,10 +81,10 @@ export async function moderate(_prev: ActionState, formData: FormData): Promise<
   return { ok: true, message: result.message ?? "Done. Logged in the audit trail." };
 }
 
-/** Marks a college request added or declined. Admins only. */
+/** Marks a college request added or declined. Platform owner only. */
 export async function decideCollege(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const mod = await moderator();
-  if (mod?.role !== "admin") return { error: "Admins only." };
+  if (!mod?.platform) return { error: "Only the person who runs ResTix can decide college requests." };
   const id = String(formData.get("id") ?? "");
   const status = formData.get("status");
   if (!uuid.safeParse(id).success || (status !== "added" && status !== "declined")) return { error: "Invalid request." };
@@ -93,10 +94,11 @@ export async function decideCollege(_prev: ActionState, formData: FormData): Pro
   return { ok: true };
 }
 
-/** Sends one alert email to the admin address, to check that email works. */
+/** Sends one alert email to the admin address, to check that email works. Platform owner only, rate limited. */
 export async function testAlert(): Promise<{ ok: boolean; error?: string }> {
   const mod = await moderator();
-  if (mod?.role !== "admin") return { ok: false, error: "Admins only." };
+  if (!mod?.platform) return { ok: false, error: "Only the person who runs ResTix can do that." };
+  if (!(await allow("testAlert", mod.id))) return { ok: false, error: "Too many test emails. Try again in an hour." };
   return sendTestAlert();
 }
 
@@ -118,6 +120,7 @@ export async function saveEventAction(_prev: ActionState, formData: FormData): P
     description: formData.get("description") ?? undefined,
     startsAt: formData.get("startsAt") ?? "",
     endsAt: formData.get("endsAt") || undefined,
+    dateTentative: formData.get("dateTentative") ?? false,
     status: formData.get("status"),
     transferPolicy: formData.get("transferPolicy"),
     ticketFormat: formData.get("ticketFormat") ?? undefined,

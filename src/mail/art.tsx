@@ -26,7 +26,9 @@ export interface Art {
 const W = 1200;
 const TICKET = "M4 0H24A4 4 0 0 1 28 4V5.8A3.2 3.2 0 0 0 28 12.2V14A4 4 0 0 1 24 18H4A4 4 0 0 1 0 14V12.2A3.2 3.2 0 0 0 0 5.8V4A4 4 0 0 1 4 0Z";
 const KINDS = new Set(["fest", "concert", "party", "prom", "workshop", "sports", "other"]);
-const asset = (...p: string[]) => join(process.cwd(), ...p);
+const fontAsset = (file: string) => join(/*turbopackIgnore: true*/ process.cwd(), "src", "assets", "fonts", file);
+const eventAsset = (file: string) => join(/*turbopackIgnore: true*/ process.cwd(), "src", "assets", "events", file);
+const publicAsset = (rel: string) => join(/*turbopackIgnore: true*/ process.cwd(), "public", rel);
 const uri = (b: Buffer, type: string) => `data:${type};base64,${b.toString("base64")}`;
 
 let fonts: Promise<[Buffer, Buffer]> | undefined;
@@ -48,18 +50,18 @@ function Logo({ px }: { px: number }) {
 const titleSize = (t: string) => (t.length <= 12 ? 208 : t.length <= 22 ? 172 : t.length <= 34 ? 140 : t.length <= 52 ? 112 : 88);
 
 export async function drawArt(a: Art): Promise<Buffer> {
-  fonts ??= Promise.all([readFile(asset("src/assets/fonts/bricolage-800-mail.ttf")), readFile(asset("src/assets/fonts/dm-sans-500-mail.ttf"))]);
+  fonts ??= Promise.all([readFile(fontAsset("bricolage-800-mail.ttf")), readFile(fontAsset("dm-sans-500-mail.ttf"))]);
   const [display, body] = await fonts;
   const H = a.event ? 1180 : 940, STUB = 290, TOP = H - STUB;
   let photo: string | null = null, mark: { src: string; w: number; h: number } | null = null;
   if (a.event) {
     const kind = KINDS.has(a.event.category) ? a.event.category : "other";
-    const raw = a.event.cover ?? await readFile(asset("src/assets/events", `${kind}-${photoIndex(a.event.id, a.event.photo)}.jpg`));
+    const raw = a.event.cover ?? await readFile(eventAsset(`${kind}-${photoIndex(a.event.id, a.event.photo)}.jpg`));
     photo = uri(await sharp(raw).resize(W, TOP, { fit: "cover" }).modulate({ saturation: 1.12 }).jpeg({ quality: 82 }).toBuffer(), "image/jpeg");
     const logo = a.event.college ? collegeLogo(a.event.college) : null;
     if (logo) {
       const h = logo.hasName ? 96 : 132, w = Math.round((logo.width / logo.height) * h);
-      const shape = await sharp(asset("public", logo.src)).resize(w, h, { fit: "contain", background: "#0000" }).ensureAlpha().extractChannel("alpha").toBuffer();
+      const shape = await sharp(publicAsset(logo.src.replace(/^\/+/, ""))).resize(w, h, { fit: "contain", background: "#0000" }).ensureAlpha().extractChannel("alpha").toBuffer();
       mark = { src: uri(await sharp({ create: { width: w, height: h, channels: 3, background: "#fff" } }).joinChannel(shape).png().toBuffer(), "image/png"), w, h };
     }
   }

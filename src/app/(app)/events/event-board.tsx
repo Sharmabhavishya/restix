@@ -7,11 +7,10 @@ import { CollegeMark } from "@/components/college-mark";
 import { EventPhoto } from "@/components/event-photo";
 import { Lift } from "@/components/lift";
 import { EventWords, PileTickets, type PileTicket } from "@/components/stack-grid";
-import { dateParts } from "@/components/ticket-card";
 import { Glide } from "@/components/ui/glide";
 import { WantButton } from "@/components/want-button";
 import { matchesSearch } from "@/lib/event-search";
-import { countdown, daysUntil, formatTime, TIME_ZONE } from "@/lib/format";
+import { countdown, daysUntil, eventDateBlock, formatEventDateRange, formatMonthYear, formatTime, TIME_ZONE } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { playTap } from "@/lib/sound";
 import { bandStyle } from "@/lib/tint";
@@ -19,7 +18,7 @@ import { isStalePage } from "@/lib/stale-page";
 import { eventTickets } from "./actions";
 
 export interface BoardEvent {
-  id: string; slug: string; name: string; category: string; college: string; venue: string | null; startsAt: Date; status: string; isFixture: boolean;
+  id: string; slug: string; name: string; category: string; college: string; venue: string | null; startsAt: Date; endsAt?: Date | null; dateTentative?: boolean; status: string; isFixture: boolean;
   tickets: number; listings: number; fromPaise: number | null; photo: number | null; cover: number | null; wants: number; iWant: boolean;
 }
 
@@ -58,7 +57,7 @@ export function EventBoard({ events, start = "" }: { events: BoardEvent[]; start
   const groups = useMemo(() => {
     const out: { title: string; events: BoardEvent[] }[] = [];
     for (const e of rest) {
-      const title = e.status === "cancelled" ? "cancelled" : daysUntil(e.startsAt) <= 7 ? "this week" : MONTH.format(e.startsAt).toLowerCase();
+      const title = e.status === "cancelled" ? "cancelled" : !e.dateTentative && daysUntil(e.startsAt) <= 7 ? "this week" : MONTH.format(e.startsAt).toLowerCase();
       if (out.at(-1)?.title === title) out.at(-1)!.events.push(e); else out.push({ title, events: [e] });
     }
     return out;
@@ -107,7 +106,7 @@ export function EventBoard({ events, start = "" }: { events: BoardEvent[]; start
         <Lift key={current.id} label={current.name} style={bandStyle(current.id) as CSSProperties} onClosed={() => pick(null)}
           tile={() => wall.current?.querySelector<HTMLElement>(`[data-event="${CSS.escape(current.id)}"] [data-front]`) ?? null}
           photo={<EventPhoto id={current.id} category={current.category} picked={current.photo} cover={current.cover} sizes="(min-width: 1180px) 1120px, 100vw" />}
-          words={<EventWords name={current.name} startsAt={current.startsAt} college={current.college} line={`${current.venue ? `${current.venue} · ` : ""}${formatTime(current.startsAt)} · ${countdown(current.startsAt)}`} />}>
+          words={<EventWords name={current.name} startsAt={current.startsAt} endsAt={current.endsAt} dateTentative={current.dateTentative} college={current.college} line={`${current.venue ? `${current.venue} · ` : ""}${current.dateTentative ? `Expected · ${formatMonthYear(current.startsAt)} (dates TBA)` : `${formatEventDateRange(current.startsAt, current.endsAt, current.dateTentative)} · ${formatTime(current.startsAt)} · ${countdown(current.startsAt)}`}`} />}>
           <Inside e={current} />
         </Lift>
       )}
@@ -117,8 +116,9 @@ export function EventBoard({ events, start = "" }: { events: BoardEvent[]; start
 
 /** One event as a poster. The whole of it is the button. */
 function Poster({ e, big = false, onOpen }: { e: BoardEvent; big?: boolean; onOpen: () => void }) {
-  const [weekday, day, month] = dateParts(e.startsAt);
-  const soon = daysUntil(e.startsAt) <= 7;
+  const db = eventDateBlock(e.startsAt, e.endsAt, e.dateTentative);
+  const rangeText = formatEventDateRange(e.startsAt, e.endsAt, e.dateTentative);
+  const soon = !e.dateTentative && daysUntil(e.startsAt) <= 7;
   const warm = () => void load(e.slug);
   return (
     <div data-event={e.id} className="relative h-full">
@@ -126,17 +126,17 @@ function Poster({ e, big = false, onOpen }: { e: BoardEvent; big?: boolean; onOp
         <span aria-hidden className="absolute inset-0 -z-20"><EventPhoto id={e.id} category={e.category} picked={e.photo} cover={e.cover} priority={big} sizes={big ? "(min-width: 1180px) 1120px, 100vw" : "(min-width: 1280px) 280px, (min-width: 768px) 33vw, 50vw"} className="poster-img" /></span>
         <span aria-hidden className="poster-shade" />
         <span className="flex items-start justify-between gap-2">
-          <span aria-hidden className={`flex flex-col items-center justify-center rounded-[14px] bg-white leading-none text-[#111827] ${big ? "px-4 py-3" : "px-2.5 py-2"}`}>
-            <span className={`num font-display font-extrabold tracking-[-0.04em] ${big ? "text-[34px]" : "text-[22px]"}`}>{day}</span>
-            <span className={`mt-0.5 font-bold ${big ? "text-[13px]" : "text-[11px]"}`}>{month}</span>
+          <span aria-hidden className={`flex flex-col items-center justify-center rounded-[14px] bg-surface/95 leading-none text-ink ${big ? "px-4 py-3" : "px-2.5 py-2"}`}>
+            <span className={`num font-display font-extrabold tracking-[-0.04em] ${e.dateTentative || db.multi ? (big ? "text-[22px]" : "text-[15px]") : (big ? "text-[34px]" : "text-[22px]")}`}>{db.top}</span>
+            <span className={`mt-0.5 font-bold ${big ? "text-[13px]" : "text-[11px]"}`}>{db.mid}</span>
           </span>
           <CollegeMark shortName={e.college} onPhoto className={big ? "h-12 sm:h-16" : "h-9 sm:h-11"} />
         </span>
         <span className="block">
-          {(soon || e.status === "cancelled" || e.status === "postponed") && <span className={`mb-2 inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-bold ${e.status === "cancelled" ? "bg-[#c4242a] text-white" : e.status === "postponed" ? "bg-[#b45309] text-white" : "bg-sticker text-sticker-ink"}`}>{e.status === "scheduled" ? countdown(e.startsAt) : e.status}</span>}
+          {(soon || e.dateTentative || e.status === "cancelled" || e.status === "postponed") && <span className={`mb-2 inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-bold ${e.status === "cancelled" ? "bg-[#c4242a] text-white" : e.status === "postponed" ? "bg-[#b45309] text-white" : e.dateTentative ? "bg-surface/90 text-ink" : "bg-sticker text-sticker-ink"}`}>{e.status !== "scheduled" ? e.status : e.dateTentative ? "Dates TBA" : countdown(e.startsAt)}</span>}
           <span className={`block font-display font-extrabold tracking-[-0.04em] [overflow-wrap:anywhere] ${big ? "text-[clamp(2.4rem,7vw,5rem)] leading-[0.9]" : "line-clamp-3 text-[clamp(1.25rem,2.3vw,1.75rem)] leading-[0.98]"}`}>{e.name}</span>
           <span className={`mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-white/90 ${big ? "text-[15px]" : "text-[12.5px] sm:text-[13.5px]"}`}>
-            <span className="sr-only">{weekday} {day} {month}, {e.college}. </span>
+            <span className="sr-only">{rangeText}, {e.college}. </span>
             {e.tickets > 0 ? <span>{e.tickets} {e.tickets === 1 ? "ticket" : "tickets"} from <b className="num text-white">{formatPaise(e.fromPaise!)}</b></span> : <span>No tickets yet</span>}
             {e.wants > 0 && <span className="inline-flex items-center gap-1 text-sticker"><Hand className="size-3.5" aria-hidden /><span className="num">{e.wants}</span><span className="sr-only"> looking</span></span>}
             {e.isFixture && <span className="rounded-full bg-black/55 px-2 py-0.5 text-[11px]">sample</span>}

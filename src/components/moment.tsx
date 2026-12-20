@@ -61,9 +61,9 @@ export function MomentHost() {
           </span>
           <p aria-hidden className="moment-text mt-8 font-display text-[clamp(2rem,7vw,3rem)] leading-[1] font-extrabold tracking-[-0.035em]">{moment.title}</p>
           <p aria-hidden className="moment-text mt-3 max-w-[34ch] text-[16px] leading-relaxed text-ink-soft" style={{ "--i": 1 } as React.CSSProperties}>{moment.text}</p>
-          <div className="absolute inset-x-0 bottom-6 flex items-center justify-center gap-6 text-muted">
+          <div className="absolute inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] flex items-center justify-center gap-6 text-muted">
             <SoundToggle />
-            <button type="button" onClick={close} className="min-h-11 text-[13px] font-medium text-ink underline">Close</button>
+            <button type="button" onClick={close} className="min-h-11 touch-manipulation text-[13px] font-medium text-ink underline">Close</button>
           </div>
         </div>
       )}

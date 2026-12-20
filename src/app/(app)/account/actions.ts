@@ -49,7 +49,7 @@ export async function saveProfile(_prev: ActionState, formData: FormData): Promi
   const result = await updateProfile(viewer.id, { ...parsed.data, finishOnboarding: onboarding });
   if (!result.ok) return { error: result.error, values: formValues(formData) };
   if (onboarding) redirect(safeNext(formData.get("next")));
-  revalidatePath("/", "layout");
+  revalidatePath("/account");
   return { ok: true, message: "Saved." };
 }
 

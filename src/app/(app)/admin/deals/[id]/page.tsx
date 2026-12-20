@@ -7,6 +7,7 @@ import { TIME_ZONE } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { KeyValue, PageTitle, Panel, PanelHeader, Pill } from "@/components/ui/bits";
 import { PrintButton } from "./print-button";
+import { StopDealForm } from "./stop-deal-form";
 
 export const metadata: Metadata = { title: "Conversation" };
 
@@ -49,7 +50,16 @@ export default async function DealPage({ params }: PageProps<"/admin/deals/[id]"
           </ol>
           <p className="mt-7 border-t border-rule pt-4 text-[13px] text-muted">Times are in India time. What they wrote to each other on WhatsApp isn&apos;t on ResTix. Opening this page is in the audit log.</p>
         </Panel>
-        <div className="flex flex-col gap-5"><Person title="Buyer" p={d.buyer} /><Person title="Seller" p={d.seller} /></div>
+        <div className="flex flex-col gap-5">
+          <Person title="Buyer" p={d.buyer} />
+          <Person title="Seller" p={d.seller} />
+          {(d.status === "pending" || d.status === "accepted") && (
+            <Panel className="p-5">
+              <h2 className="mb-3 text-[16px] font-semibold">Owner action</h2>
+              <StopDealForm inquiryId={d.id} />
+            </Panel>
+          )}
+        </div>
       </div>
     </>
   );

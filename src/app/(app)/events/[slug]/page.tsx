@@ -5,7 +5,7 @@ import { CalendarDays, CalendarPlus, MapPin, Users } from "lucide-react";
 import { requireBrowser } from "@/server/auth/viewer";
 import { getEventBySlug } from "@/server/events";
 import { displayStatus, priceCheck, searchListings } from "@/server/listings";
-import { formatDateTime, formatTime } from "@/lib/format";
+import { eventDateBlock, formatDateTime, formatEventDateRange, formatEventDateTime, formatTime } from "@/lib/format";
 import { NumberRoll } from "@/components/ui/number-roll";
 import { formatPaise } from "@/lib/money";
 import { FORMAT_LABEL } from "@/lib/listing-rules";
@@ -51,7 +51,7 @@ export default async function EventPage({ params }: PageProps<"/events/[slug]">)
         <EventPoster event={event} size="hero">
           {canList && <WantButton eventId={event.id} wanted={Boolean(event.iWant)} count={event.wantCount ?? 0} />}
           {canList && (
-            <Link href={`/sell?event=${event.slug}`} className="inline-flex h-10 items-center rounded-full bg-white px-3.5 text-[13px] font-semibold text-[#111827] transition-transform motion-safe:hover:scale-[1.03] sm:h-8">
+            <Link href={`/sell?event=${event.slug}`} className="inline-flex h-10 items-center rounded-full bg-surface/95 px-3.5 text-[13px] font-semibold text-ink transition-transform motion-safe:hover:scale-[1.03] sm:h-8">
               Sell yours
             </Link>
           )}
@@ -60,7 +60,11 @@ export default async function EventPage({ params }: PageProps<"/events/[slug]">)
           <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-muted">
             <li className="flex items-center gap-1.5">
               <CalendarDays className="size-4" aria-hidden />
-              {formatDateTime(event.startsAt)}{event.endsAt ? ` – ${formatTime(event.endsAt)}` : ""}
+              {event.dateTentative
+                ? formatEventDateTime(event.startsAt, true)
+                : eventDateBlock(event.startsAt, event.endsAt, false).multi
+                  ? `${formatEventDateRange(event.startsAt, event.endsAt, false)} · ${formatTime(event.startsAt)}`
+                  : `${formatDateTime(event.startsAt)}${event.endsAt ? ` – ${formatTime(event.endsAt)}` : ""}`}
             </li>
             {event.venue && <li className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{event.venue}{event.hostCollege ? `, ${event.hostCollege}` : ""}</li>}
             {!event.venue && event.hostCollege && <li className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{event.hostCollege}</li>}
@@ -71,8 +75,8 @@ export default async function EventPage({ params }: PageProps<"/events/[slug]">)
               </li>
             )}
           </ul>
-          {/* Real events only: the .ics route reads the same public lookup as /e/[slug], which never serves sample events. */}
-          {canList && !event.isFixture && (
+          {/* Real events only: the .ics route reads the same public lookup as /e/[slug], which never serves sample or tentative events. */}
+          {canList && !event.isFixture && !event.dateTentative && (
             <a href={`/e/${event.slug}/calendar.ics`} download={`${event.slug}.ics`} className={buttonClass("secondary", "sm")}>
               <CalendarPlus className="size-4" aria-hidden />
               Add to calendar

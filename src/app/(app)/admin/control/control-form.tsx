@@ -26,7 +26,7 @@ export function ControlForm({ now }: { now: SiteSettings }) {
     <form {...form} className="flex flex-col gap-5">
       {state.error && <Notice tone="error">{state.error}</Notice>}
       {state.ok && <Notice tone="success">{state.message}</Notice>}
-      <Panel className="rounded-[24px]! px-5 sm:px-6">
+      <Panel className="px-5 sm:px-6">
         <ul className="divide-y divide-rule">
           {SWITCHES.map(([name, key, title, yes, no]) => (
             <li key={key} className="flex min-h-20 items-center justify-between gap-5 py-4">
@@ -40,7 +40,7 @@ export function ControlForm({ now }: { now: SiteSettings }) {
           ))}
         </ul>
       </Panel>
-      <Panel className="rounded-[24px]! p-5 sm:p-6">
+      <Panel className="p-5 sm:p-6">
         <Field label="Message on every page" htmlFor="notice" optional error={state.fieldErrors?.notice} hint={`Everyone sees it at the top, signed in or not. Empty it to take it down. ${notice.length}/200`}>
           <Input id="notice" name="notice" maxLength={200} autoComplete="off" value={notice} onChange={(e) => setNotice(e.target.value)} placeholder="Saarang passes: check the name on the ticket" {...describedBy("notice", state.fieldErrors?.notice, true)} />
         </Field>

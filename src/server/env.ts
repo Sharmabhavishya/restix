@@ -5,7 +5,7 @@ import { parseDomainList, parseEmailList } from "@/lib/email-domain";
 const schema = z
   .object({
     DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
-    DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(5),
+    DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(3),
     APP_URL: z.url().default("http://localhost:3000"),
     AUTH_MODE: z.enum(["supabase", "dev"]).default("supabase"),
     NEXT_PUBLIC_SUPABASE_URL: z.string().optional(),
@@ -46,11 +46,13 @@ export function env(): Env {
     const issues = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     throw new Error(`Invalid server configuration: ${issues}`);
   }
+  // The site owner's permanent address always gets platform-owner access alongside any extra OWNER_EMAILS env entries.
+  const owners = parseEmailList(["restix.co@gmail.com", parsed.data.OWNER_EMAILS].filter(Boolean).join(","));
   cached = {
     ...parsed.data,
     allowedDomains: parseDomainList(parsed.data.ALLOWED_EMAIL_DOMAINS),
-    testEmails: parseEmailList([parsed.data.TEST_EMAILS, parsed.data.OWNER_EMAILS].filter(Boolean).join(",")),
-    ownerEmails: parseEmailList(parsed.data.OWNER_EMAILS),
+    testEmails: parseEmailList([parsed.data.TEST_EMAILS, ...owners].filter(Boolean).join(",")),
+    ownerEmails: owners,
   };
   return cached;
 }

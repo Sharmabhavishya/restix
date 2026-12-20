@@ -70,6 +70,15 @@ export const listedMail = (e: MailEvent, pricePaise: number, listingId: string):
   button: "See your ticket", href: `/listings/${listingId}`,
 });
 
+/** To the student who asked for an event, once a moderator puts it up. */
+export const eventApprovedMail = (e: MailEvent, slug: string): Mail => ({
+  subject: `${e.name} is up on ResTix`,
+  preview: "Your event request was approved. List your ticket now.",
+  art: { tag: "event approved", title: `${e.name}. it's up.`, event: art(e), facts: ["Your event request is live", formatDateTime(e.startsAt)] },
+  lines: ["The event you asked for is now live on ResTix.", "You can put your ticket up straight away, or share it with others on campus."],
+  button: "Sell your ticket", href: `/sell?event=${slug}`,
+});
+
 /** The morning after the night, to both people in a deal: did the handover happen? */
 export const afterMail = (d: MailDeal, asSeller: boolean): Mail => ({
   subject: `${d.event.name}: did the handover happen?`,
@@ -83,12 +92,13 @@ export const afterMail = (d: MailDeal, asSeller: boolean): Mail => ({
 });
 
 const NOT_YOU = "If this wasn't you, change your Google password and reply to this email.";
-/** The first sign-in. Says what ResTix is, and that alerts are on. */
+/** The first sign-in. Says what ResTix is, and that alerts are on. Static art so it caches across sign-ins. */
 export const welcomeMail = (at: Date): Mail => ({
   subject: "Welcome to ResTix. You're in.",
   preview: "Spare ticket? Sell it. Missed out? Find one.",
-  art: { tag: "welcome", title: "you're in.", facts: ["Your account is ready", `${formatDateTime(at)}, India time`, "With your Google account"] },
+  art: { tag: "welcome", title: "you're in.", facts: ["Your account is ready", "Verified campus Google account"] },
   lines: [
+    `Joined on ${formatDateTime(at)} (India time).`,
     "Spare fest ticket? Put it up. Missed out? Find one from another student.",
     "You pay each other directly, never through ResTix. So look at the ticket first, then pay.",
     "We'll email you when someone asks for your ticket or answers you. You can switch that off in Account.",
@@ -98,14 +108,14 @@ export const welcomeMail = (at: Date): Mail => ({
   why: "You get this once, because you just joined.",
 });
 
-/** Every later sign-in. Goes to everyone, switch or not: it is how a person notices a sign-in that wasn't theirs. */
+/** Every later sign-in. Static art so it caches cleanly; exact time stays in the text. */
 export const signInMail = (at: Date): Mail => ({
   subject: "You signed in to ResTix",
   preview: "Was this you? Then you're all set.",
-  art: { tag: "signed in", title: "you're back.", facts: ["New sign-in", `${formatDateTime(at)}, India time`, "With your Google account"] },
-  lines: ["Was this you? Then you're all set.", NOT_YOU],
+  art: { tag: "signed in", title: "you're back.", facts: ["New sign-in", "With your Google account"] },
+  lines: [`Signed in on ${formatDateTime(at)} (India time). Was this you? Then you're all set.`, NOT_YOU],
   button: "See what's up", href: "/tickets",
-  why: "You get this each time you sign in, to keep your account safe.",
+  why: "You get this to help notice an unexpected sign-in.",
 });
 
 /** For the people running ResTix: something needs a decision. Says what kind, never the details. */

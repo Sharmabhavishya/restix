@@ -13,16 +13,35 @@ export function StickyRequest({ target, price, unit }: { target: string; price: 
   useEffect(() => {
     const el = document.getElementById(target);
     if (!el) return;
-    // Show while the form is still below the screen; hide once it's visible or behind us.
-    const io = new IntersectionObserver(([entry]) => setShow(!entry.isIntersecting && entry.boundingClientRect.top > 0), { threshold: 0.05 });
+    const isSent = () =>
+      el.dataset.sent === "true" ||
+      Boolean(el.querySelector('[data-sent="true"]')) ||
+      !el.querySelector("form");
+    if (isSent()) return;
+    let below = false;
+    // Show while the form is still below the screen; hide once it's visible, behind us, or already sent.
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        below = !entry.isIntersecting && entry.boundingClientRect.top > 0;
+        setShow(!isSent() && below);
+      },
+      { threshold: 0.05 },
+    );
+    const mo = new MutationObserver(() => {
+      if (isSent()) setShow(false);
+    });
     io.observe(el);
-    return () => io.disconnect();
+    mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-sent"] });
+    return () => {
+      io.disconnect();
+      mo.disconnect();
+    };
   }, [target]);
 
   return (
     <div
       inert={!show}
-      className={`fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden motion-safe:transition-transform motion-safe:duration-300 ${
+      className={`fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden motion-safe:transition-transform motion-safe:duration-300 ${
         show ? "translate-y-0" : "translate-y-full"
       }`}
     >

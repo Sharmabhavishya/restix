@@ -49,6 +49,15 @@ export async function editListing(ownerId: string, input: { listingId: string; p
       select seller_id, asking_price_paise as price_paise, quantity, status, bulk_price_paise as bulk from restix.ticket_listings where id = ${input.listingId} for update`;
     if (!l) return { ok: false, error: "Listing not found." };
     if (!["active", "paused", "pending_review", "draft"].includes(l.status)) return { ok: false, error: "This ticket is closed. Restore it first." };
+    const [{ promised }] = await tx<{ promised: number }[]>`
+      select coalesce(sum(a.quantity_requested), 0)::int as promised from restix.inquiries a
+      where a.listing_id = ${input.listingId} and a.status = 'accepted'
+        and not exists (select 1 from restix.transaction_confirmations c
+                         where c.inquiry_id = a.id and c.user_id = ${l.sellerId}
+                           and (c.outcome in ('not_completed', 'disputed') or c.stock_released))`;
+    if (input.quantity < promised) {
+      return { ok: false, error: `${promised} ${promised === 1 ? "ticket is" : "tickets are"} already promised in open deals. Stop a deal first or set quantity to at least ${promised}.` };
+    }
     // The group price was set against the old price and number, so it goes rather than end up higher than one ticket.
     await tx`update restix.ticket_listings set asking_price_paise = ${input.pricePaise}, quantity = ${input.quantity},
                bulk_min_quantity = null, bulk_price_paise = null, seller_notes = case when ${input.clearNotes} then null else seller_notes end,
@@ -161,6 +170,66 @@ export interface DealProof {
   buyer: DealSide; seller: DealSide;
   /** Everything that happened between them, oldest first. */
   steps: { at: Date; by: "buyer" | "seller"; kind: "message" | "reply" | "offer" | "result"; text: string | null; amountPaise: number | null; state: string | null }[];
+}
+
+export interface DealSummaryRow {
+  id: string;
+  status: string;
+  event: string;
+  type: string;
+  quantity: number;
+  askingPaise: number;
+  agreedPaise: number | null;
+  message: string;
+  createdAt: Date;
+  respondedAt: Date | null;
+  buyerId: string;
+  buyerName: string;
+  buyerEmail: string | null;
+  buyerCollege: string;
+  sellerId: string;
+  sellerName: string;
+  sellerEmail: string | null;
+  sellerCollege: string;
+  offerCount: number;
+}
+
+/** Platform-wide conversations explorer (owner only). Searches across every college, student, event, phone and message. */
+export async function listAllDeals(ownerId: string, opts: { q?: string; status?: string } = {}): Promise<DealSummaryRow[]> {
+  return asSystem(async (tx) => {
+    const [me] = await tx`select 1 from restix.admin_roles r join restix.profiles p on p.id = r.user_id
+      where r.user_id = ${ownerId} and r.role = 'admin' and r.platform and p.status = 'active' and p.closed_at is null`;
+    if (!me) return [];
+    const q = (opts.q ?? "").trim();
+    const pattern = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const disputed = opts.status === "disputed";
+    const status = !disputed && opts.status && ["pending", "accepted", "declined", "closed", "withdrawn"].includes(opts.status) ? opts.status : null;
+    return tx<DealSummaryRow[]>`
+      select i.id, i.status, e.name as event, t.name as type, i.quantity_requested as quantity,
+             l.asking_price_paise as asking_paise, i.agreed_price_paise as agreed_paise,
+             i.message, i.created_at, i.responded_at,
+             i.buyer_id, bp.display_name as buyer_name, bpp.email as buyer_email, bc.short_name as buyer_college,
+             i.seller_id, sp.display_name as seller_name, spp.email as seller_email, sc.short_name as seller_college,
+             (select count(*)::int from restix.offers o where o.inquiry_id = i.id) as offer_count
+      from restix.inquiries i
+      join restix.ticket_listings l on l.id = i.listing_id
+      join restix.events e on e.id = l.event_id
+      join restix.ticket_types t on t.id = l.ticket_type_id
+      join restix.profiles bp on bp.id = i.buyer_id join restix.colleges bc on bc.id = bp.college_id
+      left join restix.profile_private bpp on bpp.user_id = i.buyer_id
+      join restix.profiles sp on sp.id = i.seller_id join restix.colleges sc on sc.id = sp.college_id
+      left join restix.profile_private spp on spp.user_id = i.seller_id
+      where (${status}::text is null or i.status = ${status})
+        and (${!disputed}::boolean or exists (select 1 from restix.transaction_confirmations c where c.inquiry_id = i.id and c.outcome = 'disputed'))
+        and (${q === ""}::boolean or (
+          e.name ilike ${pattern}
+          or bp.display_name ilike ${pattern} or bpp.email ilike ${pattern} or coalesce(bpp.whatsapp_number, '') ilike ${pattern}
+          or sp.display_name ilike ${pattern} or spp.email ilike ${pattern} or coalesce(spp.whatsapp_number, '') ilike ${pattern}
+          or i.message ilike ${pattern}
+        ))
+      order by i.created_at desc
+      limit 100`;
+  });
 }
 
 /**

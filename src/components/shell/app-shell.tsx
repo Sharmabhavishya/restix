@@ -10,6 +10,7 @@ import Link from "@/components/ui/link";
 import { MomentHost } from "../moment";
 import { SiteNotice } from "../site-notice";
 import { SeenPages } from "../seen-pages";
+import { SoundToggle } from "../sound-toggle";
 import { VelocityTilt } from "../velocity-tilt";
 
 function navFor(viewer: Viewer, counts: NavCounts, q: Awaited<ReturnType<typeof shellData>>["queues"]): NavGroup[] {
@@ -31,22 +32,29 @@ function navFor(viewer: Viewer, counts: NavCounts, q: Awaited<ReturnType<typeof 
     },
   ];
   if (viewer.role && viewer.access === "ok") {
+    const queueTotal = q ? q.open + q.pendingListings + q.openAppeals : 0;
     groups.push({
       label: "Moderation",
       items: [
         { href: "/admin", label: "Dashboard", icon: "dash", exact: true },
-        ...(viewer.platform ? [{ href: "/admin/control", label: "Control room", icon: "control" as const }] : []),
-        { href: "/admin/reports", label: q?.open ? "Reports to review" : "Reports", icon: "flag", count: q ? q.open : 0 },
-        { href: "/admin/reviews", label: q?.pendingListings ? "Listings to check" : "Listing checks", icon: "review", count: q?.pendingListings ?? 0 },
-        { href: "/admin/appeals", label: q?.openAppeals ? "Appeals to decide" : "Appeals", icon: "gavel", count: q?.openAppeals ?? 0 },
-        { href: "/admin/events", label: q?.openSuggestions ? "Event requests" : "Events", icon: "calendar", count: q?.openSuggestions ?? 0 },
+        { href: "/admin/reports", label: "Queues", icon: "flag", count: queueTotal },
+        { href: "/admin/events", label: "Manage events", icon: "calendar", count: q?.openSuggestions ?? 0 },
         { href: "/admin/users", label: "Students", icon: "users" },
+        ...(viewer.role === "admin" ? [{ href: "/admin/team", label: "Team", icon: "team" as const }] : []),
         { href: "/admin/audit", label: "Audit log", icon: "log" },
-        ...(viewer.role === "admin"
-          ? [{ href: "/admin/colleges", label: "College requests", icon: "college" as const }, { href: "/admin/team", label: "Team", icon: "team" as const }, { href: "/admin/analytics", label: "Analytics", icon: "chart" as const }]
-          : []),
       ],
     });
+    if (viewer.platform) {
+      groups.push({
+        label: "Owner",
+        items: [
+          { href: "/admin/control", label: "Control room", icon: "control" },
+          { href: "/admin/deals", label: "Conversations", icon: "deals" },
+          { href: "/admin/colleges", label: "College requests", icon: "college" },
+          { href: "/admin/analytics", label: "Analytics", icon: "chart" },
+        ],
+      });
+    }
   }
   return groups;
 }
@@ -62,7 +70,7 @@ function UserFooter({ viewer }: { viewer: Viewer }) {
         <p className="truncate text-[12px] text-muted">{viewer.platform ? "Runs ResTix" : viewer.role ? (viewer.role === "admin" ? "Admin" : "Moderator") : "Student"}</p>
       </div>
       <form action={signOut}>
-        <button className="flex size-9 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-raised hover:text-ink" title="Sign out">
+        <button className="flex size-11 touch-manipulation items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-raised hover:text-ink md:size-9" title="Sign out">
           <LogOut className="size-4" aria-hidden />
           <span className="sr-only">Sign out</span>
         </button>
@@ -82,11 +90,14 @@ export async function AppShell({ viewer, children }: { viewer: Viewer; children:
     <div className="flex flex-col gap-4">
       {next && <NextUp event={next} />}
       <UserFooter viewer={viewer} />
-      <p className="flex flex-wrap gap-x-3 px-1 text-[12px] text-muted">
-        <Link href="/safety" className="tap hover:text-ink hover:underline">Staying safe</Link>
-        <Link href="/privacy" className="tap hover:text-ink hover:underline">Privacy</Link>
-        <Link href="/terms" className="tap hover:text-ink hover:underline">Terms</Link>
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 text-[12px] text-muted">
+        <p className="flex flex-wrap gap-x-3">
+          <Link href="/safety" className="tap hover:text-ink hover:underline">Staying safe</Link>
+          <Link href="/privacy" className="tap hover:text-ink hover:underline">Privacy</Link>
+          <Link href="/terms" className="tap hover:text-ink hover:underline">Terms</Link>
+        </p>
+        <SoundToggle className="text-[12px] text-muted hover:text-ink md:min-h-8" />
+      </div>
     </div>
   );
   return (

@@ -11,9 +11,11 @@ const MAX = 2.4;
  */
 export function VelocityTilt() {
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const fine = window.matchMedia("(pointer: fine)");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (!fine.matches || reduced.matches) return;
     const moving = new Map<HTMLElement, { angle: number; speed: number; pull: number }>();
-    let frame = 0, lastX = 0, lastT = 0, lastY = window.scrollY, lastS = 0;
+    let frame = 0, lastX = 0, lastT = 0;
     const tick = () => {
       for (const [el, m] of moving) {
         // A damped spring toward the pull, which itself fades.
@@ -38,22 +40,9 @@ export function VelocityTilt() {
       const el = (e.target as Element | null)?.closest?.<HTMLElement>("[data-tilt]");
       if (el) push(el, v * 1.3);
     };
-    const touch = window.matchMedia("(pointer: coarse)").matches;
-    const onScroll = (e: Event) => {
-      const dt = e.timeStamp - lastS, v = dt > 0 && dt < 120 ? (window.scrollY - lastY) / dt : 0;
-      lastY = window.scrollY; lastS = e.timeStamp;
-      if (Math.abs(v) < 0.6) return;
-      let i = 0;
-      for (const el of document.querySelectorAll<HTMLElement>("[data-tilt]")) {
-        const r = el.getBoundingClientRect();
-        if (r.bottom > 0 && r.top < innerHeight) push(el, v * 0.3 * (i++ % 2 ? -1 : 1));
-      }
-    };
     document.addEventListener("pointermove", onMove, { passive: true });
-    if (touch) window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       document.removeEventListener("pointermove", onMove);
-      window.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(frame);
       for (const el of moving.keys()) el.style.rotate = "";
     };

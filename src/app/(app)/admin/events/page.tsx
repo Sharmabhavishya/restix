@@ -9,7 +9,7 @@ import { testEventCount } from "@/server/admin";
 import { otherColleges } from "@/server/events";
 import { TestEvents } from "./test-events";
 import { DecideSuggestion } from "../../events/suggest-form";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatEventDateTime } from "@/lib/format";
 import { FORMAT_LABEL, type TransferPolicy } from "@/lib/listing-rules";
 import { FixtureTag, PolicyPill } from "@/components/listing-bits";
 import { QueueBar } from "../queue-bar";
@@ -56,12 +56,12 @@ export default async function AdminEventsPage({ searchParams }: PageProps<"/admi
       {suggestions.length > 0 && (
         <Panel className="mb-6">
           <h2 className="px-5 pt-5 pb-1 text-[17px] font-semibold">Event requests from students ({suggestions.length})</h2>
-          <p className="px-5 text-[13px] text-muted">Nobody sees these until you approve. “Approve &amp; publish” puts the event live as sent; “Edit first” opens it in the editor.</p>
+          <p className="px-5 text-[13px] text-muted">Nobody sees these until you approve. Approving notifies the student and puts the event live; “Edit first” opens it in the editor.</p>
           <ul className="mt-2 divide-y divide-rule">
             {suggestions.map((s) => (
               <li key={s.id} className="grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,1fr)_minmax(0,340px)]">
                 <div className="flex min-w-0 gap-4">
-                <span className="relative aspect-[4/5] w-20 shrink-0 self-start overflow-hidden rounded-[12px] bg-sunken sm:w-24">
+                <span className="relative aspect-[4/5] w-20 shrink-0 self-start overflow-hidden rounded-[12px] bg-raised sm:w-24">
                   {s.hasCover
                     // eslint-disable-next-line @next/next/no-img-element -- private picture, served per request
                     ? <img src={`/event-cover/request/${s.id}`} alt={`Picture sent for ${s.name}`} className="absolute inset-0 size-full object-cover" />
@@ -109,7 +109,7 @@ export default async function AdminEventsPage({ searchParams }: PageProps<"/admi
                       <span className="[overflow-wrap:anywhere]">{e.name}</span>
                       {e.isFixture && <FixtureTag />}
                     </p>
-                    <p className="text-[13px] text-muted">{formatDateTime(e.startsAt)} · {e.activeListings} live · {e.pendingListings} waiting for review</p>
+                    <p className="text-[13px] text-muted">{formatEventDateTime(e.startsAt, e.dateTentative)} · {e.activeListings} live · {e.pendingListings} waiting for review</p>
                   </div>
                   <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:pl-24">
                     {e.status !== "scheduled" && <Pill tone={e.status === "cancelled" ? "negative" : "warning"}>{e.status}</Pill>}

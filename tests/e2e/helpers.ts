@@ -11,7 +11,7 @@ export async function signIn(page: Page, email: string, name?: string, opts: { u
 
 /** A fresh browser context signed in as a seeded fixture user. */
 export async function asFixture(browser: Browser, who: "Asha K" | "Rohan M" | "Meera (moderator)") {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
   const page = await context.newPage();
   await page.goto("/sign-in");
   await page.getByRole("button", { name: new RegExp(`^${who.replace(/[()]/g, "\\$&")}`) }).click();

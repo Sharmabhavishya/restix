@@ -15,7 +15,7 @@ import {
 } from "@/lib/listing-rules";
 import { dealFor, TIER_LABEL } from "@/lib/deal";
 import { cleanRupeesTyping, formatPaise, paiseToInput, parseRupees } from "@/lib/money";
-import { formatDateTime, fromLocalInput, toLocalInput } from "@/lib/format";
+import { formatDateTime, formatEventDateRange, formatEventDateTime, fromLocalInput, toLocalInput } from "@/lib/format";
 import { DateTimeQuick, type DateChip } from "@/components/event-fields";
 import { addDays, joinLocal } from "@/lib/quick-dates";
 import type { PriceTier } from "@/lib/deal";
@@ -37,7 +37,9 @@ export interface FormEvent {
   id: string;
   name: string;
   startsAt: string;
+  endsAt?: string | null;
   closesAt: string;
+  dateTentative?: boolean;
   status: string;
   transferPolicy: TransferPolicy;
   policySource: string | null;
@@ -203,7 +205,7 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
   const capped = event?.transferPolicy === "face_value_only";
   const deal = pricePaise !== null ? dealFor({ askingPricePaise: pricePaise, faceValuePaise: faceValue }) : null;
   const blocked = event?.status === "cancelled" || event?.transferPolicy === "prohibited";
-  const needsPaid = capped && faceValue === null;
+  const needsPaid = capped;
 
   const formatSettled = Boolean(event?.ticketFormat) && format === event?.ticketFormat && !changingFormat && !rawFe.format;
   const opened = (keys: string[], hasDefault = false) => keys.some((k) => rawFe[k]) || hasDefault || undefined;
@@ -239,6 +241,7 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
               eventId: event?.id ?? "preview",
               eventName: event?.name ?? "Your event",
               eventStartsAt: event ? new Date(event.startsAt) : placeholderDate,
+              eventDateTentative: event?.dateTentative,
               eventIsFixture: event?.isFixture,
               eventCategory: event ? event.category ?? "other" : undefined,
               eventPhoto: event?.photo,
@@ -274,6 +277,12 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
       onChange={(e) => {
         const t: EventTarget = e.target;
         if ((t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement) && t.name) touch(t.name);
+      }}
+      onFocusCapture={(e) => {
+        const t = e.target;
+        if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) {
+          t.scrollIntoView({ block: "nearest" });
+        }
       }}
       className={editing ? "flex flex-col gap-8" : "grid scroll-mt-16 grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-12"}
       noValidate
@@ -570,7 +579,7 @@ export function ListingForm({ events, defaults = {}, editing = false }: { events
       {!editing && step === last && event && (
         <dl className="divide-y divide-rule overflow-hidden rounded-[24px] border border-border bg-surface">
           {([
-            [0, "Event", `${event.name} · ${formatDateTime(new Date(event.startsAt))}`],
+            [0, "Event", `${event.name} · ${event.endsAt ? formatEventDateRange(new Date(event.startsAt), new Date(event.endsAt), event.dateTentative) : formatEventDateTime(new Date(event.startsAt), event.dateTentative)}`],
             [1, "Ticket", `${event.ticketTypes.length > 1 ? `${ticketType?.name} · ` : ""}${FORMAT_LABEL[format]}`],
             [2, "Price", `${quantity} × ${pricePaise !== null ? formatPaise(pricePaise) : "—"}${negotiable ? " · open to offers" : " · fixed"}`],
             [3, "Handover", `${HANDOVER_LABEL[defaults.handoverMethod && handovers.includes(defaults.handoverMethod) ? defaults.handoverMethod : defaultHandover(format)]}${meetup ? ` · ${meetup}` : ""}`],

@@ -1,10 +1,31 @@
 import { cookies } from "next/headers";
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { CLIENT_EVENTS, track } from "@/server/analytics";
 import { getViewer } from "@/server/auth/viewer";
-import { allow } from "@/server/rate-limit";
 import { env } from "@/server/env";
+
+// Lightweight per-instance fixed-window limiter so analytics beacons never contend on a shared Postgres
+// rate_limits row (e.g. hundreds of students behind one campus Wi-Fi NAT IP).
+const WINDOW_MS = 3_600_000;
+const IP_LIMIT = 2_000;
+const ACTOR_LIMIT = 180;
+const buckets = new Map<string, { n: number; reset: number }>();
+
+function hitLocal(key: string, limit: number): boolean {
+  const now = Date.now();
+  const cur = buckets.get(key);
+  if (!cur || cur.reset <= now) {
+    if (buckets.size > 4_000) {
+      for (const [k, v] of buckets) if (v.reset <= now) buckets.delete(k);
+    }
+    buckets.set(key, { n: 1, reset: now + WINDOW_MS });
+    return true;
+  }
+  if (cur.n >= limit) return false;
+  cur.n++;
+  return true;
+}
 
 // Page-view style events reported by the browser. The account comes from the session,
 // never from the body; only a fixed set of events is accepted, and the only properties kept
@@ -51,20 +72,26 @@ export async function POST(request: NextRequest) {
   // Anonymous visitors only ever produce landing page views.
   if (!userId && parsed.data.name !== "landing_viewed") return new NextResponse(null, { status: 204 });
 
-  // Anonymous ids are client-held, so anonymous traffic is also limited per network address.
-  // x-real-ip is set by the platform (Vercel); a client-supplied x-forwarded-for is only a fallback.
-  const ip = request.headers.get("x-real-ip")?.trim() || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!(await allow("track", userId ?? `ip:${ip}`)) || (anonId && !(await allow("track", anonId)))) {
+  // Anonymous ids are client-held, so anonymous traffic is also limited per network address (campus-NAT safe).
+  const ip = request.headers.get("x-real-ip")?.trim() || request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "unknown";
+  const actorKey = userId ? `u:${userId}` : `a:${anonId}`;
+  if ((!userId && !hitLocal(`ip:${ip}`, IP_LIMIT)) || !hitLocal(actorKey, ACTOR_LIMIT)) {
     return new NextResponse(null, { status: 429 });
   }
 
   const props = parsed.data.name === "search_performed" ? searchProps.safeParse(parsed.data.props) : null;
-  await track(parsed.data.name, {
+  const payload = {
     userId,
     anonId,
     listingId: userId ? parsed.data.listingId ?? null : null,
     eventId: userId ? parsed.data.eventId ?? null : null,
     props: props?.success ? props.data : undefined,
-  });
+  };
+  // Write after responding so page views return 204 immediately without holding a serverless request open.
+  try {
+    after(() => track(parsed.data.name, payload));
+  } catch {
+    await track(parsed.data.name, payload);
+  }
   return new NextResponse(null, { status: 204 });
 }

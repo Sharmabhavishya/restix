@@ -14,7 +14,7 @@ const shellSafe = (s: string) => s.replace(/[^\p{L}\p{N} .,&()'-]/gu, "");
 
 export default async function CollegesPage() {
   const mod = await requireModerator();
-  if (mod.role !== "admin") redirect("/admin?notice=admins-only");
+  if (!mod.platform) redirect("/admin?notice=admins-only");
   const all = await collegeRequests(mod.id);
   const open = all.filter((r) => r.status === "open");
   const done = all.filter((r) => r.status !== "open");

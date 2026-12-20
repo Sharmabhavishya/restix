@@ -22,6 +22,7 @@ export interface ListingCard {
   eventName: string;
   eventStartsAt: Date;
   eventEndsAt: Date | null;
+  eventDateTentative: boolean;
   eventStatus: EventFacts["status"];
   transferPolicy: EventFacts["transferPolicy"];
   eventIsFixture: boolean;
@@ -101,7 +102,7 @@ export function displayStatus(l: ListingCard, now = new Date()): ListingStatus {
 
 const CARD_COLUMNS = (tx: Tx) => tx`
   l.id, l.event_id, e.slug as event_slug, e.name as event_name, e.starts_at as event_starts_at,
-  e.ends_at as event_ends_at, e.status as event_status, e.transfer_policy, e.is_fixture as event_is_fixture,
+  e.ends_at as event_ends_at, e.date_tentative as event_date_tentative, e.status as event_status, e.transfer_policy, e.is_fixture as event_is_fixture,
   t.name as ticket_type_name, t.face_value_paise, l.format, l.quantity, l.asking_price_paise, l.original_price_paise,
   l.price_negotiable, l.bulk_min_quantity, l.bulk_price_paise, case when l.price_dropped_at > now() - interval '7 days' then l.previous_price_paise end as previous_price_paise,
   l.confirmed_at, e.entry_rule, e.entry_note, l.handover_method, l.meetup_area, l.status, l.expires_at, l.published_at, l.created_at,
@@ -366,7 +367,7 @@ export async function myListings(viewerId: string): Promise<(ListingCard & { ope
            (select count(*)::int from restix.inquiries i where i.listing_id = l.id and i.status = 'pending'
               and e.starts_at >= now() - interval '24 hours') as open_inquiries
     from ${CARD_FROM(tx)} ${MARKET_JOIN(tx)} where l.seller_id = ${viewerId}
-    order by l.updated_at desc`);
+    order by l.updated_at desc limit 200`);
 }
 
 // ---------------------------------------------------------------------------
@@ -409,9 +410,8 @@ async function setBuyerColleges(tx: Tx, listingId: string, eventId: string, want
   const keep = [...new Set(wanted)].filter((id) => allowed.has(id));
   await tx`delete from restix.listing_buyer_colleges where listing_id = ${listingId}`;
   if (keep.length === 0 || keep.length === allowed.size) return;
-  for (const collegeId of keep) {
-    await tx`insert into restix.listing_buyer_colleges (listing_id, college_id) values (${listingId}, ${collegeId})`;
-  }
+  await tx`insert into restix.listing_buyer_colleges (listing_id, college_id)
+    select ${listingId}, unnest(${keep}::uuid[])`;
 }
 
 function defaultExpiry(event: EventFacts): Date {

@@ -8,7 +8,7 @@ import { requireBrowser } from "@/server/auth/viewer";
 import { displayStatus, myListings, soldTotal } from "@/server/listings";
 import { FORMAT_LABEL, sellerCan, STATUS_LABEL, type ListingStatus, type TicketFormat } from "@/lib/listing-rules";
 import { photosFor } from "@/lib/event-photos";
-import { countdown, formatDate, formatDateTime } from "@/lib/format";
+import { countdown, formatDate, formatDateTime, formatEventDateTime } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { bandStyle } from "@/lib/tint";
 import { CollegeMark } from "@/components/college-mark";
@@ -112,13 +112,13 @@ function Big({ l, college }: { l: Mine; college: string }) {
           <div className="flex min-w-0 flex-1 basis-56 items-start gap-3.5">
             <div className="min-w-0">
               <Link href={`/listings/${l.id}`} className="font-display text-[clamp(1.6rem,3.6vw,2.3rem)] leading-[0.98] font-extrabold tracking-[-0.04em] [overflow-wrap:anywhere] hover:underline">{l.eventName}</Link>
-              <p className="mt-2 text-[14.5px] text-[var(--band-ink)]">{formatDate(l.eventStartsAt)} · {countdown(l.eventStartsAt)}<br />{l.ticketTypeName} · {FORMAT_LABEL[l.format as TicketFormat]}</p>
+              <p className="mt-2 text-[14.5px] text-[var(--band-ink)]">{l.eventDateTentative ? formatEventDateTime(l.eventStartsAt, true) : `${formatDate(l.eventStartsAt)} · ${countdown(l.eventStartsAt)}`}<br />{l.ticketTypeName} · {FORMAT_LABEL[l.format as TicketFormat]}</p>
             </div>
             <CollegeMark shortName={college} className="mt-0.5 h-11" />
           </div>
           <PriceEdit listingId={l.id} version={l.version} pricePaise={l.askingPricePaise} quantity={l.quantity} canEdit={sellerCan("edit", l.shown)} />
         </div>
-        {active && needsConfirm(l.eventStartsAt, l.confirmedAt ?? l.publishedAt ?? l.createdAt) && <StillHaveIt listingId={l.id} version={l.version} />}
+        {active && !l.eventDateTentative && needsConfirm(l.eventStartsAt, l.confirmedAt ?? l.publishedAt ?? l.createdAt) && <StillHaveIt listingId={l.id} version={l.version} />}
         <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-3 border-t-2 border-dotted border-[color-mix(in_oklab,var(--band-ink)_35%,transparent)] pt-4">
           {(active || paused) ? <LiveSwitch listingId={l.id} version={l.version} live={active} /> : <span className="text-[14px] font-semibold text-[var(--band-ink)]">{l.shown === "draft" ? "Draft, only you see it" : "A moderator is checking it"}</span>}
           {(active || paused) && <span className="text-[13px] text-[var(--band-ink)] max-sm:order-last max-sm:w-full">comes down {formatDateTime(l.expiresAt)}</span>}
@@ -157,7 +157,7 @@ function FirstOne() {
       <Image src={photosFor("fest")[0]} alt="" fill placeholder="blur" sizes="(min-width: 1180px) 1120px, 100vw" className="-z-20 object-cover transition-transform duration-[1200ms] ease-[var(--ease-glide)] motion-safe:group-hover:scale-[1.03]" />
       <span aria-hidden className="poster-shade" />
       <span className="font-display text-[clamp(2.4rem,7vw,4.75rem)] leading-[0.9] font-extrabold tracking-[-0.045em]">got one<br />you can&apos;t use?</span>
-      <span className="mt-4 inline-flex h-14 items-center gap-2 self-start rounded-[18px] bg-white px-6 text-[16px] font-semibold text-[#111827]">List it in a minute <ArrowRight className="size-4" aria-hidden /></span>
+      <span className="mt-4 inline-flex h-14 items-center gap-2 self-start rounded-[18px] border border-control bg-surface px-6 text-[16px] font-semibold text-ink transition-colors group-hover:bg-raised">List it in a minute <ArrowRight className="size-4" aria-hidden /></span>
     </Link>
   );
 }

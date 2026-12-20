@@ -39,13 +39,13 @@ const QUESTIONS = ["what's it called?", "when is it?", "where is it?", "what kin
  * next question, never to the server: nothing can be sent until the name, the time, the place and the
  * kind are there. Every answer stays in the page, so going back (or a failed send) loses nothing.
  */
-export function SuggestForm({ ownCollege, colleges }: { ownCollege: string; colleges: CollegeOption[] }) {
+export function SuggestForm({ ownCollege, colleges, initialName = "", autoOpen = false }: { ownCollege: string; colleges: CollegeOption[]; initialName?: string; autoOpen?: boolean }) {
   const { state, form, rev } = useFormAction(suggestWithTick);
   const { ref } = form;
   const [step, setStep] = useState(0);
   const [far, setFar] = useState(0);
   const [miss, setMiss] = useState<{ step: number; text: string; n: number } | null>(null);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialName);
   const [startsAt, setStartsAt] = useState("");
   const [venue, setVenue] = useState("");
   const [kind, setKind] = useState<string | null>(null);
@@ -74,6 +74,12 @@ export function SuggestForm({ ownCollege, colleges }: { ownCollege: string; coll
     const top = ref.current;
     if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [step, ref]);
+  // When arriving from /sell?suggest=1, scroll the suggestion section smoothly into view without forcing mobile keyboard open.
+  useEffect(() => {
+    if (!autoOpen) return;
+    const section = ref.current?.closest("#suggest") ?? ref.current;
+    section?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [autoOpen, ref]);
 
   /** What's missing in a question, in the words the person needs, or null. */
   const missing = (s: number): string | null => {
@@ -110,6 +116,9 @@ export function SuggestForm({ ownCollege, colleges }: { ownCollege: string; coll
         <div>
           <p className="font-display text-[26px] leading-tight font-extrabold tracking-[-0.03em]">it&apos;s with the admins.</p>
           <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">{state.message}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link href="/sell" className={buttonClass("secondary", "md")}>Back to Sell</Link>
+          </div>
         </div>
       </div>
     );
@@ -122,7 +131,18 @@ export function SuggestForm({ ownCollege, colleges }: { ownCollege: string; coll
     </div>
   );
   return (
-    <form {...form} onKeyDown={onKey} noValidate className="grid scroll-mt-20 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,19rem)] lg:gap-8">
+    <form
+      {...form}
+      onKeyDown={onKey}
+      onFocusCapture={(e) => {
+        const t = e.target;
+        if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) {
+          t.scrollIntoView({ block: "nearest" });
+        }
+      }}
+      noValidate
+      className="grid scroll-mt-20 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,19rem)] lg:gap-8"
+    >
       <div className="flex min-w-0 flex-col gap-5">
         <ol aria-label="Questions" className="grid grid-cols-6 gap-1.5">
           {QUESTIONS.map((q, i) => (

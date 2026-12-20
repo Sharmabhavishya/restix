@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "@/components/ui/link";
 import { requireAdmin } from "@/server/auth/viewer";
 import { team } from "@/server/admin";
 import { findUsers } from "@/server/moderation";
@@ -16,7 +17,7 @@ const CAN = [
   "Restrict, suspend and reinstate students",
   "Add and edit events, and approve event requests",
 ];
-const ADMIN_ONLY = ["Delete events", "Add or remove moderators", "Export accounts", "See analytics"];
+const ADMIN_ONLY = ["Delete events", "Add or remove moderators", "Export accounts"];
 
 export default async function TeamPage({ searchParams }: PageProps<"/admin/team">) {
   const sp = await searchParams;
@@ -38,15 +39,16 @@ export default async function TeamPage({ searchParams }: PageProps<"/admin/team"
                 <li key={m.id} className="grid gap-4 py-4 first:pt-0 last:pb-0 md:grid-cols-[minmax(0,1fr)_minmax(0,300px)]">
                   <div className="min-w-0">
                     <p className="flex flex-wrap items-center gap-2 font-semibold">
-                      {m.displayName} <Pill tone={m.role === "admin" ? "accent" : "neutral"}>{m.role}</Pill>
+                      <Link href={`/admin/users/${m.id}`} className="underline-offset-4 hover:underline">{m.displayName}</Link>
+                      <Pill tone={m.role === "admin" ? "accent" : "neutral"}>{m.role}</Pill>
                     </p>
                     <p className="mt-0.5 text-[13px] break-all text-muted">{m.email}</p>
                     <p className="mt-1 text-[13px] text-muted">Since {formatLongDate(m.grantedAt)}</p>
                   </div>
                   {m.id === admin.id ? (
                     <p className="text-sm text-muted">That&apos;s you.</p>
-                  ) : m.role === "moderator" ? (
-                    <ModForm hidden={{ userId: m.id }} compact ops={[{ op: "role:none", label: "Remove moderator", tone: "danger" }]} reasonLabel="Reason" />
+                  ) : m.role === "moderator" || admin.platform ? (
+                    <ModForm hidden={{ userId: m.id }} compact ops={[{ op: "role:none", label: `Remove ${m.role}`, tone: "danger" }]} reasonLabel="Reason" />
                   ) : null}
                 </li>
               ))}

@@ -1,6 +1,6 @@
 import "server-only";
 import { formatDateTime } from "@/lib/format";
-import { deskMail } from "@/mail/mails";
+import { deskMail, eventApprovedMail, type MailEvent } from "@/mail/mails";
 import { z } from "zod";
 import { cleanText, containsContactDetails } from "@/lib/validation";
 import { parseRupees } from "@/lib/money";
@@ -8,7 +8,7 @@ import { fromLocalInput } from "@/lib/format";
 import { asUser, pgCode, PG, type Tx } from "./db";
 import type { Cover } from "./event-covers";
 import { allow } from "./rate-limit";
-import { alertAdmin } from "./alerts";
+import { alertAdmin, alertStudent } from "./alerts";
 import type { EntryRule } from "@/lib/entry-rules";
 import { FORMATS, type TicketFormat } from "@/lib/listing-rules";
 import { parseLevels, SINGLE_LEVEL } from "@/lib/ticket-levels";
@@ -37,6 +37,7 @@ export const eventInput = z
       if (!d) { ctx.addIssue({ code: "custom", message: "Enter a valid end time." }); return z.NEVER; }
       return d;
     }),
+    dateTentative: z.preprocess((v) => v === "on" || v === true || v === "true", z.boolean()).default(false),
     status: z.enum(["scheduled", "postponed", "cancelled", "completed"]),
     // The kind of ticket the whole event uses. Optional: blank means sellers pick for themselves.
     ticketFormat: z.preprocess((v) => v || null, z.enum(FORMATS as [TicketFormat, ...TicketFormat[]]).nullable()),
@@ -64,7 +65,7 @@ export const eventInput = z
     reason: z.string().transform(cleanText).pipe(z.string().min(3, "Say briefly why (it goes in the moderation log).").max(1000)),
     // Who can see the event and buy tickets: own college (default), every college, or chosen ones.
     audience: z.preprocess((v) => v || "college", z.enum(["college", "all", "selected"])),
-    audienceCollegeIds: z.array(z.uuid("Choose colleges from the list.")).max(60).optional().default([]),
+    audienceCollegeIds: z.array(z.uuid("Choose colleges from the list.")).max(250).optional().default([]),
   })
   .refine((v) => !v.endsAt || v.endsAt > v.startsAt, { path: ["endsAt"], message: "The end must be after the start." })
   .refine((v) => v.audience !== "selected" || v.audienceCollegeIds.length > 0, {
@@ -73,7 +74,8 @@ export const eventInput = z
   });
 export type EventInput = z.output<typeof eventInput>;
 /** An event write; without audience an edit keeps the event's current audience. */
-export type EventWrite = Omit<EventInput, "audience" | "audienceCollegeIds" | "entryRule" | "entryNote" | "photo"> & {
+export type EventWrite = Omit<EventInput, "audience" | "audienceCollegeIds" | "entryRule" | "entryNote" | "photo" | "dateTentative"> & {
+  dateTentative?: boolean;
   photo?: number | null;
   entryRule?: EntryRule;
   entryNote?: string | null;
@@ -106,7 +108,7 @@ export async function saveEvent(modId: string, hostId: string, input: EventWrite
         audience = input.audience ?? (prev.audience as typeof audience);
         await tx`update restix.events set name = ${input.name}, slug = ${input.slug}, category = ${input.category},
                    venue = ${input.venue}, description = ${input.description}, starts_at = ${input.startsAt},
-                   ends_at = ${input.endsAt}, status = ${input.status}, transfer_policy = ${input.transferPolicy},
+                   ends_at = ${input.endsAt}, date_tentative = case when ${input.dateTentative === undefined} then date_tentative else ${Boolean(input.dateTentative)} end, status = ${input.status}, transfer_policy = ${input.transferPolicy},
                    ticket_format = ${input.ticketFormat}, audience = ${audience},
                    photo = case when ${input.photo === undefined} then photo else ${input.photo ?? null} end,
                    entry_rule = coalesce(${input.entryRule ?? null}, entry_rule),
@@ -117,10 +119,10 @@ export async function saveEvent(modId: string, hostId: string, input: EventWrite
                  where id = ${id}`;
       } else {
         const [row] = await tx<{ id: string }[]>`
-          insert into restix.events (college_id, slug, name, category, venue, description, starts_at, ends_at, status,
+          insert into restix.events (college_id, slug, name, category, venue, description, starts_at, ends_at, date_tentative, status,
                                      transfer_policy, policy_source, policy_updated_at, ticket_format, audience, entry_rule, entry_note, photo, created_by)
           values (${collegeId}, ${input.slug}, ${input.name}, ${input.category}, ${input.venue}, ${input.description},
-                  ${input.startsAt}, ${input.endsAt}, ${input.status}, ${input.transferPolicy}, ${input.policySource},
+                  ${input.startsAt}, ${input.endsAt}, ${Boolean(input.dateTentative)}, ${input.status}, ${input.transferPolicy}, ${input.policySource},
                   ${input.policySource ? new Date() : null}, ${input.ticketFormat}, ${audience}, ${input.entryRule ?? "unconfirmed"}, ${input.entryNote ?? null}, ${input.photo ?? null}, ${modId})
           returning id`;
         id = row.id;
@@ -134,17 +136,28 @@ export async function saveEvent(modId: string, hostId: string, input: EventWrite
                    select ${id!}, c.id from restix.colleges c where c.id = ${c}`;
         }
       }
-      // If the event no longer includes some colleges: their sellers' live listings are paused (they
-      // can't sell for it any more), and waiting requests from their students are closed. Deals
-      // already agreed stay as they are.
+      // If the event no longer includes some colleges: their sellers' live listings are paused, any
+      // listing whose college filter has no invited colleges left is paused (so it isn't black-holed),
+      // excluded colleges are pruned from listing_buyer_colleges, and waiting requests from excluded
+      // buyers OR for excluded sellers are closed. Deals already agreed stay as they are.
       await tx`update restix.ticket_listings l
                set status = 'paused', status_reason = 'Paused: this event is no longer open to your college', version = version + 1
                where l.event_id = ${id!} and l.status in ('active', 'pending_review')
                  and not restix.college_sees_event(l.event_id, restix.user_college(l.seller_id))`;
+      await tx`update restix.ticket_listings l
+               set status = 'paused', status_reason = 'Paused: the colleges you limited this listing to can no longer see this event', version = version + 1
+               where l.event_id = ${id!} and l.status in ('active', 'pending_review')
+                 and exists (select 1 from restix.listing_buyer_colleges b where b.listing_id = l.id)
+                 and not exists (select 1 from restix.listing_buyer_colleges b where b.listing_id = l.id and restix.college_sees_event(l.event_id, b.college_id))`;
+      await tx`delete from restix.listing_buyer_colleges b
+               using restix.ticket_listings l
+               where b.listing_id = l.id and l.event_id = ${id!}
+                 and not restix.college_sees_event(l.event_id, b.college_id)`;
       await tx`update restix.inquiries i set status = 'closed'
                where i.status = 'pending'
                  and i.listing_id in (select l.id from restix.ticket_listings l where l.event_id = ${id!})
-                 and not restix.college_can_buy(i.listing_id, restix.user_college(i.buyer_id))`;
+                 and (not restix.college_can_buy(i.listing_id, restix.user_college(i.buyer_id))
+                      or not restix.college_sees_event(${id!}, restix.user_college(i.seller_id)))`;
       // Ticket types: add new names, update face values; never delete one that listings use.
       for (const [i, t] of input.ticketTypes.entries()) {
         await tx`insert into restix.ticket_types (event_id, name, face_value_paise, sort_order)
@@ -163,17 +176,19 @@ export async function saveEvent(modId: string, hostId: string, input: EventWrite
       } else if (input.transferPolicy === "unknown") {
         await tx`update restix.ticket_listings set status = 'pending_review', version = version + 1
                  where event_id = ${id!} and status = 'active'`;
-      } else if (input.transferPolicy === "face_value_only" && eventId && before.transferPolicy !== "face_value_only") {
-        // Newly capped at face value. The database won't hold a listing above the cap, so those go back to the
-        // seller as drafts to reprice; ones with no face value on record to check against go to a moderator.
+      } else if (input.transferPolicy === "face_value_only" && eventId) {
+        // Capped at face value (including when a moderator lowers a ticket type's face value). Listings above
+        // the cap go back to draft to reprice; ones with no face value on record go to review when newly capped.
         await tx`update restix.ticket_listings l set status = 'draft', published_at = null, version = version + 1,
-                   status_reason = 'The organisers now cap resale at face value. Lower the price to list it again.'
+                   status_reason = 'The organisers cap resale at face value. Lower the price to list it again.'
                  where l.event_id = ${id!} and l.status in ('active', 'paused', 'pending_review')
                    and (l.original_price_paise is null or l.asking_price_paise > l.original_price_paise
                         or l.asking_price_paise > coalesce((select t.face_value_paise from restix.ticket_types t where t.id = l.ticket_type_id), 2147483647))`;
-        await tx`update restix.ticket_listings l set status = 'pending_review', version = version + 1
-                 where l.event_id = ${id!} and l.status = 'active'
-                   and (select t.face_value_paise from restix.ticket_types t where t.id = l.ticket_type_id) is null`;
+        if (before.transferPolicy !== "face_value_only") {
+          await tx`update restix.ticket_listings l set status = 'pending_review', version = version + 1
+                   where l.event_id = ${id!} and l.status = 'active'
+                     and (select t.face_value_paise from restix.ticket_types t where t.id = l.ticket_type_id) is null`;
+        }
       }
       await tx`insert into restix.moderation_actions (actor_id, action, reason, event_id, metadata)
                values (${modId}, ${eventId ? "update_event" : "create_event"}, ${input.reason}, ${id!},
@@ -193,10 +208,10 @@ export async function eventForEdit(modId: string, id: string) {
   return asUser(modId, async (tx) => {
     const [e] = await tx<{
       id: string; name: string; slug: string; category: string; venue: string | null; description: string | null;
-      startsAt: Date; endsAt: Date | null; status: string; transferPolicy: string; policySource: string | null; isFixture: boolean;
+      startsAt: Date; endsAt: Date | null; dateTentative: boolean; status: string; transferPolicy: string; policySource: string | null; isFixture: boolean;
       coverVersion: number | null; listings: number; ticketFormat: TicketFormat | null;
       audience: "college" | "all" | "selected"; audienceCollegeIds: string[]; entryRule: EntryRule; entryNote: string | null; photo: number | null; collegeId: string; hostCollege: string;
-    }[]>`select id, name, slug, category, venue, description, starts_at, ends_at, status, transfer_policy, policy_source, is_fixture,
+    }[]>`select id, name, slug, category, venue, description, starts_at, ends_at, date_tentative, status, transfer_policy, policy_source, is_fixture,
            ticket_format, audience, entry_rule, entry_note, photo, college_id,
            (select hc.short_name from restix.colleges hc where hc.id = e.college_id) as host_college,
            coalesce((select array_agg(a.college_id) from restix.event_audience_colleges a where a.event_id = e.id), '{}') as audience_college_ids,
@@ -214,10 +229,10 @@ export async function eventForEdit(modId: string, id: string) {
 
 export async function allEvents(modId: string) {
   return asUser(modId, (tx) => tx<{
-    id: string; name: string; slug: string; startsAt: Date; status: string; transferPolicy: string; isFixture: boolean; category: string; coverVersion: number | null; photo: number | null; hostCollege: string;
+    id: string; name: string; slug: string; startsAt: Date; dateTentative: boolean; status: string; transferPolicy: string; isFixture: boolean; category: string; coverVersion: number | null; photo: number | null; hostCollege: string;
     activeListings: number; pendingListings: number;
   }[]>`
-    select e.id, e.name, e.slug, e.starts_at, e.status, e.transfer_policy, e.is_fixture, e.category, e.photo,
+    select e.id, e.name, e.slug, e.starts_at, e.date_tentative, e.status, e.transfer_policy, e.is_fixture, e.category, e.photo,
            (select hc.short_name from restix.colleges hc where hc.id = e.college_id) as host_college,
            (select version from restix.event_covers ec where ec.event_id = e.id) as cover_version,
            (select count(*)::int from restix.ticket_listings l where l.event_id = e.id and l.status = 'active' and l.expires_at > now()) as active_listings,
@@ -256,7 +271,7 @@ export const suggestionInput = z.object({
   category: z.enum(Object.keys(EVENT_CATEGORIES) as [keyof typeof EVENT_CATEGORIES, ...(keyof typeof EVENT_CATEGORIES)[]], { error: "What kind of event is it? Pick one." }),
   photo: z.preprocess((v) => (v ? Number(v) : null), z.number().int().min(1).max(3).nullable()),
   audience: z.preprocess((v) => v || "college", z.enum(["college", "all", "selected"])),
-  audienceCollegeIds: z.array(z.uuid("Choose colleges from the list.")).max(60).default([]),
+  audienceCollegeIds: z.array(z.uuid("Choose colleges from the list.")).max(250).default([]),
   details: z.string().transform(cleanText).pipe(z.string().max(1000)).optional().transform((v) => v || null).refine(noContact, NOPE_MSG),
   // What kind of ticket the event has, and its levels (e.g. Normal, Fan pit). Both optional.
   ticketFormat: z.preprocess((v) => v || null, z.enum(FORMATS as [TicketFormat, ...TicketFormat[]]).nullable()),
@@ -308,6 +323,7 @@ export interface Suggestion {
   moderatorNote: string | null;
   suggestedByName: string | null;
   createdAt: Date;
+  eventSlug: string | null;
   photo: number | null;
   audience: "college" | "all" | "selected";
   audienceCollegeIds: string[];
@@ -325,15 +341,16 @@ const SUGGESTION_EXTRAS = (tx: Tx) => tx`s.photo, s.audience, s.audience_college
 export async function mySuggestions(viewerId: string): Promise<Suggestion[]> {
   return asUser(viewerId, (tx) => tx<Suggestion[]>`
     select s.id, s.name, s.starts_at, s.venue, s.category, to_char(s.happens_on, 'YYYY-MM-DD') as happens_on, s.details, s.ticket_format, s.ticket_types,
-           s.status, s.moderator_note, null as suggested_by_name, s.created_at, ${SUGGESTION_EXTRAS(tx)}
-    from restix.event_suggestions s where s.suggested_by = ${viewerId}
+           s.status, s.moderator_note, null as suggested_by_name, s.created_at, e.slug as event_slug, ${SUGGESTION_EXTRAS(tx)}
+    from restix.event_suggestions s left join restix.events e on e.id = s.event_id
+    where s.suggested_by = ${viewerId}
     order by s.created_at desc limit 10`);
 }
 
 export async function openSuggestions(modId: string): Promise<Suggestion[]> {
   return asUser(modId, (tx) => tx<Suggestion[]>`
     select s.id, s.name, s.starts_at, s.venue, s.category, to_char(s.happens_on, 'YYYY-MM-DD') as happens_on, s.details, s.ticket_format, s.ticket_types,
-           s.status, s.moderator_note, p.display_name as suggested_by_name, s.created_at, ${SUGGESTION_EXTRAS(tx)}
+           s.status, s.moderator_note, p.display_name as suggested_by_name, s.created_at, null as event_slug, ${SUGGESTION_EXTRAS(tx)}
     from restix.event_suggestions s left join restix.profiles p on p.id = s.suggested_by
     where s.status = 'open' and (s.college_id = (select restix.my_college_id()) or (select restix.is_platform()))
     order by s.created_at limit 50`);
@@ -380,12 +397,12 @@ export function slugFor(name: string): string {
  */
 export async function approveSuggestion(modId: string, id: string, note: string | null): Promise<{ ok: true; slug: string } | { ok: false; error: string }> {
   try {
-    return await asUser(modId, async (tx) => {
+    const out = await asUser(modId, async (tx) => {
       const [sg] = await tx<{
-        collegeId: string; name: string; startsAt: Date | null; happensOn: string | null; venue: string | null; category: string | null;
+        collegeId: string; suggestedBy: string | null; name: string; startsAt: Date | null; happensOn: string | null; venue: string | null; category: string | null;
         details: string | null; status: string; ticketFormat: TicketFormat | null; ticketTypes: string[]; photo: number | null; audience: string; audienceCollegeIds: string[];
       }[]>`
-        select college_id, name, starts_at, to_char(happens_on, 'YYYY-MM-DD') as happens_on, venue, category, details, status,
+        select college_id, suggested_by, name, starts_at, to_char(happens_on, 'YYYY-MM-DD') as happens_on, venue, category, details, status,
                ticket_format, ticket_types, photo, audience, audience_college_ids
         from restix.event_suggestions where id = ${id} for update`;
       if (!sg) return { ok: false as const, error: "Request not found." };
@@ -415,8 +432,27 @@ export async function approveSuggestion(modId: string, id: string, note: string 
       await tx`insert into restix.moderation_actions (actor_id, action, reason, event_id, metadata)
                values (${modId}, 'create_event', ${"Approved a student's event request"}, ${ev.id},
                        ${tx.json({ suggestionId: id } as never)})`;
-      return { ok: true as const, slug };
+      let mailEvent: MailEvent | null = null;
+      if (sg.suggestedBy) {
+        const [meta] = await tx<{ college: string | null; cover: Buffer | null }[]>`
+          select (select c.short_name from restix.colleges c where c.id = ${sg.collegeId}) as college,
+                 (select ec.image from restix.event_covers ec where ec.event_id = ${ev.id}) as cover`;
+        mailEvent = {
+          id: ev.id,
+          name: sg.name,
+          category: sg.category ?? "other",
+          photo: sg.photo,
+          cover: meta?.cover ? Buffer.from(meta.cover) : null,
+          college: meta?.college ?? null,
+          startsAt,
+        };
+      }
+      return { ok: true as const, slug, eventId: ev.id, suggestedBy: sg.suggestedBy, mailEvent };
     });
+    if (out.ok && out.suggestedBy && out.mailEvent) {
+      await alertStudent(out.suggestedBy, "event_approved", out.eventId, eventApprovedMail(out.mailEvent, out.slug));
+    }
+    return out.ok ? { ok: true, slug: out.slug } : out;
   } catch (err) {
     if (pgCode(err) === PG.insufficientPrivilege) return { ok: false, error: "You don't have permission to do that." };
     console.error("approve suggestion failed", err instanceof Error ? err.message : err);
@@ -441,21 +477,47 @@ export async function suggestionCover(viewerId: string, id: string): Promise<Buf
 
 /** Marks a request done once a moderator has published it through the full event editor. */
 export async function linkSuggestion(modId: string, id: string, eventId: string, keepPicture = true): Promise<void> {
-  await asUser(modId, async (tx) => {
-    const rows = await tx`
+  const linked = await asUser(modId, async (tx) => {
+    const [row] = await tx<{ id: string; suggestedBy: string | null }[]>`
       update restix.event_suggestions set status = 'added', event_id = ${eventId}, decided_by = ${modId}, decided_at = now()
-      where id = ${id} and status = 'open' returning id`;
-    if (!rows.length) return;
+      where id = ${id} and status = 'open' returning id, suggested_by`;
+    if (!row) return null;
     if (!keepPicture) await tx`delete from restix.suggestion_covers where suggestion_id = ${id}`;
     else await moveSuggestionCover(tx, id, eventId, modId); // unless the moderator set another
+    if (!row.suggestedBy) return null;
+    const [ev] = await tx<{
+      id: string; slug: string; name: string; category: string; photo: number | null;
+      startsAt: Date; college: string | null; cover: Buffer | null;
+    }[]>`
+      select e.id, e.slug, e.name, e.category, e.photo, e.starts_at,
+             (select c.short_name from restix.colleges c where c.id = e.college_id) as college,
+             (select ec.image from restix.event_covers ec where ec.event_id = e.id) as cover
+      from restix.events e where e.id = ${eventId}`;
+    if (!ev) return null;
+    return {
+      suggestedBy: row.suggestedBy,
+      slug: ev.slug,
+      mailEvent: {
+        id: ev.id,
+        name: ev.name,
+        category: ev.category,
+        photo: ev.photo,
+        cover: ev.cover ? Buffer.from(ev.cover) : null,
+        college: ev.college,
+        startsAt: ev.startsAt,
+      } satisfies MailEvent,
+    };
   });
+  if (linked) {
+    await alertStudent(linked.suggestedBy, "event_approved", eventId, eventApprovedMail(linked.mailEvent, linked.slug));
+  }
 }
 
 export async function suggestionById(modId: string, id: string): Promise<Suggestion | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const [row] = await asUser(modId, (tx) => tx<Suggestion[]>`
     select s.id, s.name, s.starts_at, s.venue, s.category, to_char(s.happens_on, 'YYYY-MM-DD') as happens_on, s.details, s.ticket_format, s.ticket_types,
-           s.status, s.moderator_note, null as suggested_by_name, s.created_at, ${SUGGESTION_EXTRAS(tx)}
+           s.status, s.moderator_note, null as suggested_by_name, s.created_at, null as event_slug, ${SUGGESTION_EXTRAS(tx)}
     from restix.event_suggestions s where s.id = ${id}`);
   return row ?? null;
 }

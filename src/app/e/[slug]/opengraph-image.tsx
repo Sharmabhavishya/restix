@@ -4,7 +4,7 @@ import { ImageResponse } from "next/og";
 import { publicEventBySlug } from "@/server/events";
 import { formatPaise } from "@/lib/money";
 import { eventHue } from "@/lib/tint";
-import { TIME_ZONE } from "@/lib/format";
+import { formatMonthYear, TIME_ZONE } from "@/lib/format";
 
 // The preview card when an event link is shared: name, when and where, and what's up for grabs.
 export const alt = "An event on ResTix";
@@ -23,13 +23,17 @@ function whenText(d: Date) {
   return `${p.weekday} ${p.day} ${p.month}, ${time}`;
 }
 
+let fontBuf: Promise<Buffer> | undefined;
+
 export default async function EventShareImage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const event = await publicEventBySlug(slug).catch(() => null);
-  const display = await readFile(join(process.cwd(), "src/assets/fonts/bricolage-800-og.ttf"));
+  fontBuf ??= readFile(join(process.cwd(), "src/assets/fonts/bricolage-800-og.ttf"));
+  const display = await fontBuf;
   const h = event ? eventHue(event.id) : 330;
   const name = (event && plain(event.name)) || "An event on ResTix";
-  const meta = event ? [whenText(event.startsAt), event.venue ? plain(event.venue) : ""].filter(Boolean).join(", ") : "Student to student tickets";
+  const whenLabel = event ? (event.dateTentative ? `Expected ${formatMonthYear(event.startsAt)}, dates TBA` : whenText(event.startsAt)) : "";
+  const meta = event ? [whenLabel, event.venue ? plain(event.venue) : ""].filter(Boolean).join(", ") : "Student to student tickets";
   const stock = event && event.availableTickets > 0
     ? `${event.availableTickets} ${event.availableTickets === 1 ? "ticket" : "tickets"} up, from ${formatPaise(event.lowestPricePaise ?? 0)}`
     : "Be first when a ticket comes up";
@@ -57,6 +61,10 @@ export default async function EventShareImage({ params }: { params: Promise<{ sl
         </div>
       </div>
     ),
-    { ...size, fonts: [{ name: "Bricolage", data: display, weight: 800, style: "normal" }] },
+    {
+      ...size,
+      fonts: [{ name: "Bricolage", data: display, weight: 800, style: "normal" }],
+      headers: { "Cache-Control": "public, max-age=300, s-maxage=300, stale-while-revalidate=3600" },
+    },
   );
 }

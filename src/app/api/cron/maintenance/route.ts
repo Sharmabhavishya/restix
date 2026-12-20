@@ -5,6 +5,8 @@ import { morningRun } from "@/server/alerts";
 
 // Daily housekeeping: expire listings, purge analytics older than 18 months and old
 // rate-limit rows, then the morning emails (server/alerts.ts). 10 am in India. Vercel Cron sends `Authorization: Bearer $CRON_SECRET`.
+export const maxDuration = 60;
+
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
   const given = request.headers.get("authorization") ?? "";

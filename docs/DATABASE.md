@@ -7,7 +7,7 @@ Postgres. Source of truth: `supabase/migrations/*.sql`, applied in filename orde
 
 | Table | Purpose | Notes |
 | --- | --- | --- |
-| `colleges` | One row per institution | SNU, 23 IITs, 3 BITS campuses (migration 20261214090000) |
+| `colleges` | One row per institution | SNU, 23 IITs, 3 BITS campuses, NITs, IIITs, IIMs, and universities (migrations 20261214090000, 20261218100000, 20261220110000) |
 | `college_email_domains` | Domain -> college; `include_subdomains` makes it a family | A domain must ALSO be in `ALLOWED_EMAIL_DOMAINS` to sign in; the longest match picks the college |
 | `profiles` | Public profile: display name, college, `email_verified_at`, status | PK = `auth.users.id` (cascade delete) |
 | `profile_private` | Email, optional WhatsApp | Owner and moderators only |
@@ -329,3 +329,34 @@ student went from 90 ms to 8 ms; same rows returned.
 
 `true` once the owner changed a person's name in the admin person page. Sign-in then stops copying the Google
 name over it. No signed-in role can read or write it (no column grant); only the server's owner actions set it.
+
+## Launch hardening and hot indexes (20261220090000_launch_hardening_and_indexes.sql)
+
+- **Hot-table indexes**: `listings_expiring`, `listings_active_market`, `listings_active_published`,
+  `profiles_college_created`, `events_upcoming`, `reports_reported_user`, `reports_reporter`,
+  `alert_log_user_kind_time`, `rate_limits_window`, and `inquiries_created`.
+- **`ticket_listings.has_buyer_filter`**: maintained by `sync_listing_buyer_filter()` on
+  `listing_buyer_colleges` (`restix.sync_buyer_filter` internal GUC flag so `guard_listing_update()`
+  does not bump `version`), allowing `listings_read` to short-circuit `listing_open_to()` when unset.
+- **Closed-account & peer-admin guards**: `is_eligible()`, `can_browse()`, `is_platform()`, `moderates(uuid)`,
+  and `administers(uuid)` all require `closed_at is null`. `profile_status_reason(uuid)` is scoped to self
+  or `moderates(college_id)`. `college_requests` and `analytics_events` are restricted to `is_platform()`.
+  `guard_peer_admin_role()` blocks non-platform college admins from creating, changing, or deleting `admin`
+  rows. `guard_closed_profile()` prevents non-platform users from changing status on closed accounts.
+- **Concurrency-safe WhatsApp uniqueness**: `guard_one_number()` takes `pg_advisory_xact_lock(hashtext(new.whatsapp_number))`
+  so concurrent sign-ups/edits cannot race past the one-number check while closed accounts keep their number held.
+
+## Offers RLS & trigger hardening (20261220100000_offers_rls_and_security.sql)
+
+- **`offers_update` RLS**: requires `restix.can_browse() and restix.is_inquiry_party(inquiry_id)` in `USING`
+  and `WITH CHECK`, plus `(status <> 'accepted' or restix.is_eligible())`, blocking `suspended`, `closed`,
+  and `unverified` accounts from mutating offers while letting `restricted` accounts withdraw or decline.
+- **`offers_insert` RLS**: re-affirms `from_user = auth.uid()`, `status = 'open'`, `decided_at is null`,
+  `restix.is_eligible()`, and `restix.is_inquiry_party(inquiry_id)`.
+- **`guard_offer_update()`**: enforces `restix.can_browse()` for any authenticated offer update and
+  `restix.is_eligible()` for transitions to `'accepted'`.
+
+## Verified colleges & tentative events (20261220110000_verified_colleges_and_tentative_events.sql)
+
+- **45 verified institutions**: remaining major NITs, top IIITs, top IIMs/management schools, and liberal arts, central, state, and private universities with `include_subdomains = true` on `college_email_domains` (`on conflict do nothing` preserves existing 49 colleges).
+- **`events.date_tentative boolean not null default false`**: marks fests whose exact days/times are still expected / TBA (e.g. `spring-fest-2027` and recurring Spring 2027 fests before official schedule release). When `true`, UI surfaces show `Expected · MMM YYYY` instead of unconfirmed day/time/countdown, hide the "Add to calendar" link, and `/e/[slug]/calendar.ics` returns `404`.

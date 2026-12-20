@@ -20,7 +20,7 @@ export function LivePoster({ name, startsAt, venue, category, photo, host, class
         ? <img key={photo.url} src={photo.url} alt="" className="poster-swap absolute inset-0 -z-20 size-full object-cover" />
         : <Image key={src.src} src={src} alt="" fill placeholder="blur" sizes="480px" className="poster-swap -z-20 object-cover" />}
       <span className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,rgb(0_0_0/0.9),rgb(0_0_0/0.55)_42%,rgb(0_0_0/0.1)_74%,rgb(0_0_0/0.3))]" />
-      <span className="flex min-h-14 w-16 flex-col items-center justify-center self-start rounded-[14px] bg-white py-2 leading-none text-[#111827]">
+      <span className="flex min-h-14 w-16 flex-col items-center justify-center self-start rounded-[14px] bg-surface/95 py-2 leading-none text-ink">
         <span key={d ?? "?"} className="pop num font-display text-[26px] font-extrabold tracking-[-0.03em]">{d ? Number(d) : "?"}</span>
         <span className="mt-0.5 text-[12px] font-semibold">{month || "when"}</span>
       </span>

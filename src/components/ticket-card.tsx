@@ -5,7 +5,7 @@ import { ViewTransition, type CSSProperties, type ReactNode } from "react";
 import { CheckCircle2, Clock, Flame, HandCoins, Sparkles } from "lucide-react";
 import { FORMAT_LABEL, type ListingStatus, type TicketFormat } from "@/lib/listing-rules";
 import { dealFor, REF_LABEL, type PriceTier } from "@/lib/deal";
-import { countdown, daysUntil, formatDate, TIME_ZONE } from "@/lib/format";
+import { countdown, daysUntil, formatEventDate, TIME_ZONE } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { confirmedLabel } from "@/lib/confirmed";
 import { bandStyle } from "@/lib/tint";
@@ -19,6 +19,7 @@ export interface TicketData {
   eventId: string;
   eventName: string;
   eventStartsAt: Date;
+  eventDateTentative?: boolean;
   eventIsFixture?: boolean;
   ticketTypeName: string;
   format: TicketFormat;
@@ -108,7 +109,7 @@ export function TicketCard({
   // Said in words too: a price well over the odds shouldn't only be a colour.
   const above = live && !pricePending && face !== null && listing.askingPricePaise > face ? listing.askingPricePaise - face : 0;
   // How soon, only when it's within a week (real dates, so the nudge is honest).
-  const until = showEvent && live ? countdown(listing.eventStartsAt) : null;
+  const until = showEvent && live && !listing.eventDateTentative ? countdown(listing.eventStartsAt) : null;
   const soon = until && until !== "happening now" && daysUntil(listing.eventStartsAt) <= 7 ? until : null;
   const [weekday, day, month] = dateParts(listing.eventStartsAt);
   const pic = showEvent && Boolean(listing.eventCategory || listing.eventCoverVersion);
@@ -126,9 +127,9 @@ export function TicketCard({
       <div className="tix-body">
         {showEvent ? (
           <span className="tix-date" aria-hidden>
-            <span className="tix-date-day num">{day}</span>
+            <span className={`tix-date-day num ${listing.eventDateTentative ? "text-[1rem]! tracking-normal" : ""}`}>{listing.eventDateTentative ? "TBA" : day}</span>
             <span className="tix-date-month">{month}</span>
-            <span className="tix-date-week">{weekday}</span>
+            <span className="tix-date-week">{listing.eventDateTentative ? "Expected" : weekday}</span>
           </span>
         ) : (
           <span aria-hidden className="tix-date">
@@ -139,13 +140,14 @@ export function TicketCard({
           {/* Only the title makes room for the heart; the lines under it use the full width. */}
           <p className={`line-clamp-2 text-[16px] leading-snug font-semibold tracking-[-0.015em] [overflow-wrap:anywhere] text-ink ${save ? "pr-11" : ""}`}>{title}</p>
           <p className="text-[13px] text-[var(--band-ink)]">
-            {showEvent && <span className="sr-only">{formatDate(listing.eventStartsAt)} · </span>}
+            {showEvent && <span className="sr-only">{formatEventDate(listing.eventStartsAt, listing.eventDateTentative)} · </span>}
             {meta.join(" · ")}
           </p>
           <p className="flex min-w-0 flex-wrap gap-1.5 pt-1">
             <span className="tk-chip"><Mark className="size-3" aria-hidden />{FORMAT_LABEL[f]}</span>
             {live && confirmedLabel(listing.confirmedAt) && <span className="tk-chip text-positive"><CheckCircle2 className="size-3" aria-hidden />{confirmedLabel(listing.confirmedAt)}</span>}
             {soon && <span className="tk-chip tix-soon"><Clock className="size-3" aria-hidden />{soon}</span>}
+            {showEvent && listing.eventDateTentative && <span className="tk-chip">Dates TBA</span>}
             {listing.eventIsFixture && <FixtureTag />}
             {dropped && <span className="tk-chip text-price-low">↓ was {formatPaise(listing.previousPricePaise!)}</span>}
             {bulk && <span className="tk-chip text-price-low">{bulk}</span>}

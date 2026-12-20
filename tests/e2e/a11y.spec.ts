@@ -2,7 +2,7 @@
 // Automated tools catch roughly a third of issues; keyboard and screen-reader checks are separate.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { asFixture } from "./helpers";
+import { asFixture, signIn, uniqueEmail } from "./helpers";
 
 async function scan(page: Page, path: string) {
   // Reduced motion keeps scroll-entrance content visible, so axe checks the whole page.
@@ -44,6 +44,20 @@ test("dark mode has no white slabs", async ({ page, browser }) => {
     expect(await brightShare(student), path).toBeLessThan(0.04);
   }
   await context.close();
+
+  // /selling empty state (fresh user with 0 listings) in dark mode has no white slabs.
+  const emptyCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark" });
+  const emptyPage = await emptyCtx.newPage();
+  await emptyPage.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await signIn(emptyPage, uniqueEmail("e2e.bright"), "Empty Seller");
+  await expect(emptyPage).toHaveURL(/\/welcome/);
+  await emptyPage.getByLabel(/I'll only list tickets I own/).check();
+  await emptyPage.getByRole("button", { name: "Let's go" }).click();
+  await expect(emptyPage).toHaveURL(/\/tickets/);
+  await emptyPage.goto("/selling");
+  await expect(emptyPage.getByRole("link", { name: /List it in a minute/ })).toBeVisible();
+  expect(await brightShare(emptyPage), "/selling empty state").toBeLessThan(0.04);
+  await emptyCtx.close();
 });
 
 test("asking for a college keeps the whole name, not the first letters that missed", async ({ page }) => {
@@ -108,3 +122,20 @@ test.describe("dark mode", () => {
     await context.close();
   });
 });
+
+for (const scheme of ["dark", "light"] as const) {
+  test.describe(`mobile (390x844) ${scheme} mode`, () => {
+    test.use({ viewport: { width: 390, height: 844 }, colorScheme: scheme });
+
+    test(`axe-core scans core routes in ${scheme} mode`, async ({ page, browser }) => {
+      for (const path of ["/", "/sign-in"]) await scan(page, path);
+      const { page: student, context } = await asFixture(browser, "Asha K");
+      await student.setViewportSize({ width: 390, height: 844 });
+      await student.emulateMedia({ colorScheme: scheme });
+      for (const path of ["/tickets", "/events", "/sell", "/selling", "/inquiries"]) {
+        await scan(student, path);
+      }
+      await context.close();
+    });
+  });
+}

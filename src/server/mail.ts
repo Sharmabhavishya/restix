@@ -24,6 +24,9 @@ export async function sendMail({ picture, ...m }: { to: string; subject: string;
   const e = env();
   const local = e.SMTP_HOST === "127.0.0.1" || e.SMTP_HOST === "localhost";
   transport ??= (await import("nodemailer")).default.createTransport({
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 50,
     host: e.SMTP_HOST,
     port: e.SMTP_PORT,
     secure: e.SMTP_PORT === 465,

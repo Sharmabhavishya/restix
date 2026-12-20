@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countdown, daysUntil, formatDateTime, fromLocalInput, toLocalInput } from "./format";
+import { countdown, daysUntil, formatDateTime, formatEventDate, fromLocalInput, toLocalInput } from "./format";
 
 describe("campus time", () => {
   it("parses datetime-local input as IST regardless of the server's zone", () => {
@@ -37,5 +37,25 @@ describe("countdown", () => {
     expect(countdown(new Date("2026-11-10T13:30:00Z"), now)).toBe("in 5 days");
     expect(countdown(new Date("2026-12-03T13:30:00Z"), now)).toBe("in 4 weeks");
     expect(countdown(new Date("2026-11-05T04:00:00Z"), now)).toBe("happening now");
+  });
+});
+
+describe("formatEventDate", () => {
+  it("formats confirmed vs tentative event dates", () => {
+    const d = new Date("2026-12-12T13:30:00Z"); // Sat, 12 Dec 2026, 7:00 pm IST
+    expect(formatEventDate(d, false)).toBe("Sat, 12 Dec");
+    expect(formatEventDate(d)).toBe("Sat, 12 Dec");
+    expect(formatEventDate(d, true)).toBe("Expected · Dec 2026");
+  });
+
+  it("uses IST across month and year boundaries", () => {
+    // 23:59 IST on 31 Dec 2026 vs 00:00 IST on 1 Jan 2027
+    expect(formatEventDate(new Date("2026-12-31T18:29:00Z"), true)).toBe("Expected · Dec 2026");
+    expect(formatEventDate(new Date("2026-12-31T18:29:00Z"), false)).toBe("Thu, 31 Dec");
+    expect(formatEventDate(new Date("2026-12-31T18:30:00Z"), true)).toBe("Expected · Jan 2027");
+    expect(formatEventDate(new Date("2026-12-31T18:30:00Z"), false)).toBe("Fri, 1 Jan");
+    // 20:00 UTC on 31 Jan 2027 is 01:30 IST on 1 Feb 2027
+    expect(formatEventDate(new Date("2027-01-31T20:00:00Z"), true)).toBe("Expected · Feb 2027");
+    expect(formatEventDate(new Date("2027-01-31T20:00:00Z"), false)).toBe("Mon, 1 Feb");
   });
 });

@@ -126,7 +126,7 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
               <SlidersHorizontal className="size-3.5" aria-hidden /> Filters{deep ? ` (${deep})` : ""}
               <ChevronDown aria-hidden className="size-3.5 flex-none text-muted transition-transform duration-300 group-open:rotate-180" />
             </summary>
-            <div className="mt-3 rounded-[20px] border border-border bg-surface px-5 pt-5 pb-6"><FilterForm f={f} events={events} dateInput={dateInput} /></div>
+            <div className="mt-3 rounded-[20px] border border-border bg-surface px-4 pt-4 pb-5 sm:px-5 sm:pt-5 sm:pb-6"><FilterForm f={f} events={events} dateInput={dateInput} /></div>
           </details>
           {result.total > 0 && <Menu label="Sort" icon={<ArrowUpDown className="size-3.5" aria-hidden />} items={Object.entries(SORTS).map(([key, label]) => ({ label, on: f.sort === key, href: `/tickets${withParams(sp, { sort: key === "newest" ? undefined : key, page: undefined })}` }))} />}
         </div>
@@ -250,8 +250,8 @@ function FilterForm({
       </Field>
       <fieldset className="grid grid-cols-2 gap-3">
         <legend className="mb-2 text-sm font-medium">Price per ticket (₹)</legend>
-        <Input aria-label="Minimum price in rupees" name="min" inputMode="numeric" placeholder="Min" defaultValue={f.minPaise !== undefined ? paiseToInput(f.minPaise) : ""} />
-        <Input aria-label="Maximum price in rupees" name="max" inputMode="numeric" placeholder="Max" defaultValue={f.maxPaise !== undefined ? paiseToInput(f.maxPaise) : ""} />
+        <Input aria-label="Minimum price in rupees" name="min" inputMode="numeric" placeholder="Min" className="min-w-0" defaultValue={f.minPaise !== undefined ? paiseToInput(f.minPaise) : ""} />
+        <Input aria-label="Maximum price in rupees" name="max" inputMode="numeric" placeholder="Max" className="min-w-0" defaultValue={f.maxPaise !== undefined ? paiseToInput(f.maxPaise) : ""} />
       </fieldset>
       <DayFilter from={dateInput(f.from)} to={dateInput(f.to, true)} today={toLocalInput(new Date()).slice(0, 10)} />
       <div className="flex items-end pb-2">

@@ -303,14 +303,16 @@ describe("reports and moderation", () => {
 });
 
 describe("analytics, rate limits and expiry", () => {
-  it("lets only admins read analytics", async () => {
+  it("lets only platform admins read analytics", async () => {
     await asSystem((tx) => tx`insert into restix.analytics_events (name) values ('landing_viewed')`);
     const user = await makeUser();
     const mod = await makeUser({ role: "moderator" });
-    const admin = await makeUser({ role: "admin" });
+    const collegeAdmin = await makeUser({ role: "admin" });
+    const platformAdmin = await makeUser({ role: "admin", platform: true });
     expect(await asUser(user.id, (tx) => tx`select id from restix.analytics_events`)).toHaveLength(0);
     expect(await asUser(mod.id, (tx) => tx`select id from restix.analytics_events`)).toHaveLength(0);
-    expect((await asUser(admin.id, (tx) => tx`select id from restix.analytics_events`)).length).toBeGreaterThan(0);
+    expect(await asUser(collegeAdmin.id, (tx) => tx`select id from restix.analytics_events`)).toHaveLength(0);
+    expect((await asUser(platformAdmin.id, (tx) => tx`select id from restix.analytics_events`)).length).toBeGreaterThan(0);
     expect(await outcome(asUser(user.id, (tx) => tx`insert into restix.analytics_events (name) values ('landing_viewed')`))).toBe("42501");
   });
 

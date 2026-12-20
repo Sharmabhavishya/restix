@@ -14,26 +14,42 @@ export function MotionRoot({ selector }: { selector?: string } = {}) {
     if (selector) for (const el of document.querySelectorAll<HTMLElement>(selector)) el.dataset.reveal ??= "soft";
     const root = document.documentElement;
     const els = Array.from(document.querySelectorAll<HTMLElement>("[data-reveal]"));
-    // Anything already on screen shows at once; only what's below the fold waits for its turn.
+    // Anything already within/above the viewport shows at once; only what's below the fold waits for its turn.
     const vh = window.innerHeight;
-    for (const el of els) if (el.getBoundingClientRect().top > vh * 0.92) el.classList.add("reveal-wait");
+    for (const el of els) if (el.getBoundingClientRect().top >= vh) el.classList.add("reveal-wait");
     root.classList.add("js-motion");
+    const timers: number[] = [];
+    const reveal = (el: HTMLElement) => {
+      if (!el.classList.contains("reveal-wait")) return;
+      el.classList.replace("reveal-wait", "reveal-run");
+      io.unobserve(el);
+      const i = Number(getComputedStyle(el).getPropertyValue("--i")) || 0;
+      timers.push(window.setTimeout(() => el.classList.remove("reveal-run"), 1100 + i * 90));
+    };
     const io = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
-          if (!e.isIntersecting) continue;
-          const el = e.target as HTMLElement;
-          el.classList.replace("reveal-wait", "reveal-run");
-          io.unobserve(el);
-          const i = Number(getComputedStyle(el).getPropertyValue("--i")) || 0;
-          window.setTimeout(() => el.classList.remove("reveal-run"), 1100 + i * 90);
+          if (!e.isIntersecting && e.boundingClientRect.top >= window.innerHeight) continue;
+          reveal(e.target as HTMLElement);
         }
       },
-      { rootMargin: "0px 0px -8% 0px", threshold: 0.12 },
+      { rootMargin: "0px 0px -4% 0px", threshold: 0.01 },
     );
     for (const el of els) if (el.classList.contains("reveal-wait")) io.observe(el);
+    // Catch layout shifts / Android dynamic viewport resizes and ensure tall mobile blocks never stay hidden.
+    timers.push(
+      window.setTimeout(() => {
+        const curVh = window.innerHeight;
+        for (const el of els) if (el.getBoundingClientRect().top < curVh) reveal(el);
+      }, 600),
+      window.setTimeout(() => {
+        for (const el of els) reveal(el);
+      }, 1800),
+    );
     return () => {
       io.disconnect();
+      for (const id of timers) window.clearTimeout(id);
+      for (const el of els) el.classList.remove("reveal-wait", "reveal-run");
       root.classList.remove("js-motion");
     };
   }, [selector]);

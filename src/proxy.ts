@@ -47,7 +47,8 @@ export async function proxy(request: NextRequest) {
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (process.env.AUTH_MODE !== "dev" && url && key) {
+  const hasSbCookie = request.cookies.getAll().some((c) => c.name.startsWith("sb-"));
+  if (process.env.AUTH_MODE !== "dev" && url && key && hasSbCookie) {
     const supabase = createServerClient(url, key, {
       cookieOptions: { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/" },
       cookies: {
@@ -82,8 +83,8 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      // Static files skip the proxy (no nonce or cookie needed): media range requests made one call each.
-      source: "/((?!api/warm|_next/static|_next/image|media/|favicon.ico|icon|apple-icon|robots.txt|sitemap.xml|manifest.webmanifest|.*\\.(?:png|svg|jpg|jpeg|webp|ico|css|js|mp4|webm|woff2)$).*)",
+      // Static files and immutable event covers skip the proxy (no nonce or cookie needed).
+      source: "/((?!api/warm|event-cover/|_next/static|_next/image|media/|favicon.ico|icon|apple-icon|robots.txt|sitemap.xml|manifest.webmanifest|.*\\.(?:png|svg|jpg|jpeg|webp|ico|css|js|mp4|webm|woff2)$).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

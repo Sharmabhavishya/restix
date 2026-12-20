@@ -177,5 +177,27 @@ not sent, so their personal accounts appear in the picker. Remove the variable b
   listings show. The seller's name appears only together with a listing the viewer can already see, so a code cannot be
   used to look anyone up. No `asSystem`.
 - A share code is the public page link only. It never contains the ticket's own entry code.
-- **Platform admins** see and manage every college. The app cannot grant this; it takes database access.
+- **Platform admins** see and manage every college. The app cannot grant this; it takes database access (or being listed
+  in `OWNER_EMAILS` / the permanent owner `restix.co@gmail.com`).
 - A student's picture on an event request is re-encoded by the server and private until a moderator approves it.
+
+## Launch & offers hardening (20 Dec 2026, migrations `20261220090000` & `20261220100000`)
+
+- **Closed accounts & peer-admin isolation (`20261220090000`)**: `is_eligible()`, `can_browse()`, `is_platform()`,
+  `moderates()`, and `administers()` enforce `closed_at is null`. `college_requests` and `analytics_events` are
+  restricted to `is_platform()`. `guard_peer_admin_role()` blocks college admins from touching peer `admin` roles,
+  `guard_closed_profile()` stops closed-account status changes outside `asSystem` (`reopenAccount`), `profile_status_reason()`
+  is scoped to self or `moderates(college_id)`, and `guard_one_number()` uses `pg_advisory_xact_lock` so closed-account
+  WhatsApp numbers stay locked without TOCTOU races.
+- **Offers RLS & action parity (`20261220100000`)**: `answerOffer()` (`canWindDown`) and Postgres `offers_update` RLS +
+  `guard_offer_update()` block `suspended`, `closed`, `unverified`, `domain_not_allowed`, and `no_profile` accounts from
+  withdrawing, declining, or accepting offers, while allowing `restricted` users to wind down (`withdraw`/`decline`) and
+  requiring `is_eligible()` to `accept`.
+- **Owner transcript review (`/admin/deals`)**: platform-owner only (`dealProof()`), audit-logged into
+  `restix.moderation_actions` (`action = 'read_deal'`, deduplicated per 10 minutes per deal).
+- **Owner sign-in & release fallback**: `restix.co@gmail.com` is always included in `ownerEmails` and `scripts/release.ts`,
+  and `completeSignIn()` falls back to the earliest configured college if `DEFAULT_COLLEGE_SLUG` is unset so the platform
+  owner cannot be locked out.
+- **Alert caps & cron safety**: `alertSignIn()` is capped at 1 per 7 days (`SIGN_INS_EACH = 1`), `morningRun()` delivers
+  the admin digest first with a 38s budget (`maxDuration = 60`), and `alertWanted()`/`morningRun()` pre-filter against
+  `alert_log` and `email_alerts` so opted-out/already-alerted rows cannot starve remaining students.

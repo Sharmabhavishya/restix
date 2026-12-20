@@ -140,6 +140,117 @@ describe("email alerts", () => {
     const rows = await asUser(a.id, (tx) => tx`update restix.profile_private set email_alerts = true where user_id = ${b.id} returning user_id`);
     expect(rows).toHaveLength(0);
   });
+
+  it("alertWanted() does not starve eligible users behind >20 opted-out, unverified, or already-alerted users", async () => {
+    const { alertWanted } = await import("@/server/alerts");
+    const seller = await makeUser();
+    const { eventId, ticketTypeId, listingId } = await makeListing(seller.id);
+    const [{ day }] = await asSystem((tx) => tx<{ day: string }[]>`select to_char(now() at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day`);
+
+    // 24 ineligible preceding wants (mix of opted-out, unverified, suspended, and already-alerted today)
+    for (let i = 0; i < 24; i++) {
+      const u = await makeUser({ verified: i % 3 !== 0, status: i % 3 === 1 ? "suspended" : "active" });
+      if (i % 3 === 2) {
+        await alertsOn(u.id);
+        await asSystem((tx) => tx`insert into restix.alert_log (user_id, kind, ref, status) values (${u.id}, 'wanted', ${`${eventId}:${day}`}, 'sent')`);
+      }
+      await asSystem((tx) => tx`
+        insert into restix.event_wants (event_id, user_id, quantity, created_at)
+        values (${eventId}, ${u.id}, 1, now() - interval '2 hours' + (${i} * interval '1 second'))`);
+    }
+
+    // 2 eligible users added after the 24 ineligible rows
+    const [e1, e2] = [await makeUser(), await makeUser()];
+    await alertsOn(e1.id);
+    await alertsOn(e2.id);
+    await asSystem((tx) => tx`
+      insert into restix.event_wants (event_id, user_id, quantity, created_at)
+      values (${eventId}, ${e1.id}, 1, now() - interval '1 minute'),
+             (${eventId}, ${e2.id}, 1, now())`);
+
+    // Ensure a second listing doesn't reuse an earlier wanted ref if eventId is fresh
+    void ticketTypeId;
+    await alertWanted(listingId);
+    expect(inbox.map((m) => m.to)).toEqual([e1.email, e2.email]);
+  });
+
+  it("morningRun() sends Admin Digest first and does not starve eligible reminders behind >25 ineligible rows", async () => {
+    const { morningRun } = await import("@/server/alerts");
+    const [{ day }] = await asSystem((tx) => tx<{ day: string }[]>`select to_char(now() at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day`);
+    await asSystem((tx) => tx`delete from restix.alert_log where kind = 'digest' and ref = ${day}`);
+
+    // Create an old open report so the Admin Digest has something to report.
+    const reporter = await makeUser();
+    const reportedSeller = await makeUser();
+    const reportedListing = await makeListing(reportedSeller.id);
+    await asSystem((tx) => tx`
+      insert into restix.reports (reporter_id, listing_id, reason, status, created_at)
+      values (${reporter.id}, ${reportedListing.listingId}, 'other', 'open', now() - interval '25 hours')`);
+
+    // >25 ineligible "still have it?" listings with earlier starts_at (opted out or already alerted)
+    const { eventId: soonEvId, ticketTypeId: soonTtId } = await makeEvent();
+    for (let i = 0; i < 26; i++) {
+      const s = await makeUser();
+      if (i % 2 === 0) await alertsOn(s.id);
+      const [l] = await asSystem((tx) => tx<{ id: string }[]>`
+        insert into restix.ticket_listings (event_id, ticket_type_id, seller_id, format, quantity, asking_price_paise,
+          handover_method, status, expires_at, created_at, published_at)
+        values (${soonEvId}, ${soonTtId}, ${s.id}, 'wristband', 1, 50000, 'in_person', 'active',
+                now() + interval '12 hours', now() - interval '26 hours', now() - interval '26 hours')
+        returning id`);
+      if (i % 2 === 0) {
+        await asSystem((tx) => tx`insert into restix.alert_log (user_id, kind, ref, status) values (${s.id}, 'still', ${l.id}, 'sent')`);
+      }
+    }
+    await asSystem((tx) => tx`update restix.events set starts_at = now() + interval '10 hours', ends_at = now() + interval '14 hours', is_fixture = false where id = ${soonEvId}`);
+
+    // 1 eligible "still have it?" listing with slightly later starts_at
+    const eligibleStillSeller = await makeUser();
+    await alertsOn(eligibleStillSeller.id);
+    const { eventId: laterSoonEvId, ticketTypeId: laterSoonTtId } = await makeEvent();
+    const [eligibleStillListing] = await asSystem((tx) => tx<{ id: string }[]>`
+      insert into restix.ticket_listings (event_id, ticket_type_id, seller_id, format, quantity, asking_price_paise,
+        handover_method, status, expires_at, created_at, published_at)
+      values (${laterSoonEvId}, ${laterSoonTtId}, ${eligibleStillSeller.id}, 'wristband', 1, 50000, 'in_person', 'active',
+              now() + interval '22 hours', now() - interval '26 hours', now() - interval '26 hours')
+      returning id`);
+    void eligibleStillListing;
+    await asSystem((tx) => tx`update restix.events set starts_at = now() + interval '20 hours', ends_at = now() + interval '24 hours', is_fixture = false where id = ${laterSoonEvId}`);
+
+    // >25 ineligible "after" deals with newer created_at (deals query orders by i.created_at desc limit 25)
+    const { eventId: pastEvId, ticketTypeId: pastTtId } = await makeEvent();
+    for (let i = 0; i < 26; i++) {
+      const [s, b] = [await makeUser(), await makeUser()];
+      const l = await makeListing(s.id, { eventId: pastEvId, ticketTypeId: pastTtId });
+      await asSystem((tx) => tx`
+        insert into restix.inquiries (listing_id, buyer_id, seller_id, quantity_requested, message, status, responded_at, created_at)
+        values (${l.listingId}, ${b.id}, ${s.id}, 1, 'Hey, is this still available?', 'accepted', now() - interval '2 hours', now() - interval '1 hour' + (${i} * interval '1 second'))`);
+    }
+
+    // 1 eligible "after" deal with older created_at
+    const [afterSeller, afterBuyer] = [await makeUser(), await makeUser()];
+    await alertsOn(afterSeller.id);
+    await alertsOn(afterBuyer.id);
+    const afterListing = await makeListing(afterSeller.id, { eventId: pastEvId, ticketTypeId: pastTtId });
+    await asSystem((tx) => tx`
+      insert into restix.inquiries (listing_id, buyer_id, seller_id, quantity_requested, message, status, responded_at, created_at)
+      values (${afterListing.listingId}, ${afterBuyer.id}, ${afterSeller.id}, 1, 'Hey, is this still available?', 'accepted', now() - interval '4 hours', now() - interval '5 hours')`);
+    await asSystem((tx) => tx`update restix.ticket_listings set expires_at = now() - interval '12 hours', version = version + 1 where event_id = ${pastEvId}`);
+    await asSystem((tx) => tx`update restix.events set starts_at = now() - interval '16 hours', ends_at = now() - interval '12 hours', is_fixture = false where id = ${pastEvId}`);
+
+    const res = await morningRun();
+    expect(res).toEqual({ asked: 1, digest: true });
+    expect(inbox[0].to).toBe("owner@test.local");
+    expect(inbox.map((m) => m.to)).toEqual([
+      "owner@test.local",
+      eligibleStillSeller.email,
+      afterSeller.email,
+      afterBuyer.email,
+    ]);
+    const [digestLog] = await asSystem((tx) => tx<{ status: string }[]>`
+      select status from restix.alert_log where kind = 'digest' and ref = ${day} and user_id is null`);
+    expect(digestLog?.status).toBe("sent");
+  });
 });
 
 describe("college requests", () => {
@@ -157,16 +268,23 @@ describe("college requests", () => {
     for (let i = 0; i < 3; i++) expect((await requestCollege(input, "203.0.113.9")).ok).toBe(true);
     expect((await requestCollege(input, "203.0.113.9")).ok).toBe(false);
     expect(inbox[0].to).toBe("owner@test.local");
-    const [student, mod, admin] = [await makeUser(), await makeUser({ role: "moderator" }), await makeUser({ role: "admin" })];
+    const [student, mod, collegeAdmin, platformAdmin] = [
+      await makeUser(),
+      await makeUser({ role: "moderator" }),
+      await makeUser({ role: "admin" }),
+      await makeUser({ role: "admin", platform: true }),
+    ];
     expect(await collegeRequests(student.id)).toHaveLength(0);
     expect(await collegeRequests(mod.id)).toHaveLength(0);
-    const mine = (await collegeRequests(admin.id)).filter((r) => r.name === input.name);
+    expect(await collegeRequests(collegeAdmin.id)).toHaveLength(0);
+    const mine = (await collegeRequests(platformAdmin.id)).filter((r) => r.name === input.name);
     expect(mine).toHaveLength(3);
     expect((await decideCollegeRequest(mod.id, mine[0].id, "added")).ok).toBe(false);
-    expect((await decideCollegeRequest(admin.id, mine[0].id, "added")).ok).toBe(true);
+    expect((await decideCollegeRequest(collegeAdmin.id, mine[0].id, "added")).ok).toBe(false);
+    expect((await decideCollegeRequest(platformAdmin.id, mine[0].id, "added")).ok).toBe(true);
     expect(await outcome(asUser(student.id, (tx) => tx`insert into restix.college_requests (name) values ('Sneaky College')`))).toBe("42501");
     await asSystem((tx) => tx`select restix.purge_alerts()`);
-    expect((await collegeRequests(admin.id)).find((r) => r.id === mine[0].id)?.contactEmail).toBeNull();
+    expect((await collegeRequests(platformAdmin.id)).find((r) => r.id === mine[0].id)?.contactEmail).toBeNull();
   });
 });
 

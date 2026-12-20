@@ -161,14 +161,22 @@ test("list a wristband, get contacted, sell, report, moderate, measure", async (
   await expect(mod.page.getByText("resolve report").first()).toBeVisible();
   await expect(mod.page.getByText("hide listing").first()).toBeVisible();
 
-  // 10. Analytics reflect the recorded actions (and never sample data).
-  await mod.page.goto("/admin/analytics?days=7");
-  const published = mod.page.getByText("Listings published", { exact: true }).locator("..");
+  // 10. Analytics reflect the recorded actions (and never sample data). Platform owner only.
+  const ownerCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
+  const ownerPage = await ownerCtx.newPage();
+  await signIn(ownerPage, "restix.co@gmail.com", "ResTix Owner");
+  await expect(ownerPage).toHaveURL(/\/welcome/);
+  await ownerPage.goto("/admin/analytics?days=7");
+  const published = ownerPage.getByText("Listings published", { exact: true }).locator("..");
   await expect(published.locator(".num")).toHaveText("1");
   // Sample-data events never count: the KPI and its chart agree.
-  const requests = mod.page.getByText("Contact requests", { exact: true }).locator("..");
+  const requests = ownerPage.getByText("Contact requests", { exact: true }).locator("..");
   await expect(requests.locator(".num")).toHaveText("1");
-  await expect(mod.page.getByText("Both sides confirmed a handover")).toBeVisible();
+  await expect(ownerPage.getByText("Both sides confirmed a handover")).toBeVisible();
+  // Owner can also browse all conversations across the site.
+  await ownerPage.goto("/admin/deals");
+  await expect(ownerPage.getByRole("heading", { name: "All conversations" })).toBeVisible();
+  await ownerCtx.close();
 
   // 11. An ordinary student is denied moderator pages and actions.
   await buyer.page.goto("/admin");

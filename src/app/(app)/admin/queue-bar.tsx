@@ -9,21 +9,41 @@ const QUEUES = [
   { key: "events", href: "/admin/events", label: "Event requests", icon: CalendarPlus },
 ] as const;
 
-/** The four queues side by side with what's waiting in each, so a moderator works through them without going back. */
+/** Calm segmented strip for the four moderation queues. */
 export async function QueueBar({ modId, at }: { modId: string; at: (typeof QUEUES)[number]["key"] }) {
   const c = await queueCounts(modId);
   const n = { reports: c.open + c.inReview, reviews: c.pendingListings, appeals: c.openAppeals, events: c.openSuggestions };
   return (
-    <nav aria-label="Moderation queues" className="mb-7 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+    <nav
+      aria-label="Moderation queues"
+      className="mb-6 grid grid-cols-2 overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface sm:grid-cols-4 sm:divide-x sm:divide-rule"
+    >
       {QUEUES.map(({ key, href, label, icon: Icon }) => {
-        const on = key === at; const count = n[key];
+        const on = key === at;
+        const count = n[key];
         return (
-          <Link key={key} href={href} aria-current={on ? "page" : undefined}
-            className={`flex min-h-[4.75rem] items-center gap-3 rounded-[18px] border p-3.5 transition-[border-color,transform] duration-200 motion-safe:active:scale-[0.98] ${on ? "border-accent bg-accent-soft" : "border-border bg-surface hover:border-control-hover"}`}>
-            <span aria-hidden className={`grid size-11 flex-none place-items-center rounded-[12px] ${count > 0 ? "bg-accent text-white" : "bg-raised text-muted"}`}><Icon className="size-5" /></span>
-            <span className="min-w-0 leading-tight">
-              <span className={`num block font-display text-[24px] leading-none font-extrabold tracking-[-0.03em] ${count ? "" : "text-muted"}`}>{count}</span>
-              <span className="mt-1 block text-[13px] font-medium text-ink-soft">{label}</span>
+          <Link
+            key={key}
+            href={href}
+            aria-current={on ? "page" : undefined}
+            className={`flex min-h-14 items-center justify-between gap-2.5 px-4 py-3 text-sm transition-colors duration-150 ${
+              on ? "bg-accent-soft font-semibold text-accent-ink" : "text-ink-soft hover:bg-raised hover:text-ink"
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <Icon className={`size-4 flex-none ${on ? "text-accent-strong" : "text-muted"}`} strokeWidth={1.75} aria-hidden />
+              <span className="truncate">{label}</span>
+            </span>
+            <span
+              className={`num flex-none rounded-full px-2 py-0.5 text-[12px] font-semibold ${
+                count > 0
+                  ? on
+                    ? "bg-accent text-white"
+                    : "bg-raised text-ink"
+                  : "text-muted"
+              }`}
+            >
+              {count}
             </span>
           </Link>
         );

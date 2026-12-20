@@ -268,12 +268,12 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
      clears .reveal-wait). Without script, or with reduced motion, everything just shows. */
   [data-reveal] {
     transition:
-      opacity 700ms var(--ease-out-quart), transform 1000ms var(--ease-out-expo),
+      opacity 560ms var(--ease-glide, var(--ease-out-quart)), transform 720ms var(--ease-glide, var(--ease-out-expo)),
       translate 300ms var(--ease-out-expo), background-color 300ms, border-color 300ms;
   }
   .js-motion [data-reveal].reveal-wait {
     opacity: 0;
-    transform: translateY(56px) scale(0.97);
+    transform: translateY(32px) scale(0.98);
     transition: none;
   }
   /* Reading pages: a short, quiet rise, so text never feels like it's flying in. */
@@ -716,6 +716,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
+  overscroll-behavior-y: contain;
 }
 .wheel::-webkit-scrollbar { display: none; }
 
@@ -890,8 +891,8 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   [data-seen] .rise-list > *, [data-seen] .page-head > * { animation: none; }
   .moment[data-leaving] { opacity: 0; transition: opacity 220ms var(--ease-out-quart); animation: none; }
   .moment[data-leaving] .moment-disc { animation: none; transform: scale(0.9); }
-  .menu-in { animation: menu-in 260ms var(--ease-out-expo) both; }
-  .menu-in nav a { animation: menu-in 320ms var(--ease-out-expo) backwards; }
+  .menu-in { animation: menu-in 260ms var(--ease-glide, var(--ease-out-expo)) both; }
+  .menu-in nav a { animation: menu-in 280ms var(--ease-glide, var(--ease-out-expo)) backwards; }
   .menu-in nav li:nth-child(2) a { animation-delay: 30ms; }
   .menu-in nav li:nth-child(3) a { animation-delay: 55ms; }
   .menu-in nav li:nth-child(4) a { animation-delay: 80ms; }

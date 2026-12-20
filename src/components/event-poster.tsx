@@ -2,14 +2,10 @@ import Image from "next/image";
 import Link from "@/components/ui/link";
 import type { CSSProperties, ReactNode } from "react";
 import { formatPaise } from "@/lib/money";
-import { formatTime, TIME_ZONE } from "@/lib/format";
+import { eventDateBlock, formatMonthYear, formatTime } from "@/lib/format";
 import { eventPhoto } from "@/lib/event-photos";
 import { EVENT_CATEGORIES } from "@/server/event-admin";
 import { coverUrl } from "@/server/event-covers";
-
-const day = new Intl.DateTimeFormat("en-IN", { timeZone: TIME_ZONE, day: "numeric" });
-const month = new Intl.DateTimeFormat("en-IN", { timeZone: TIME_ZONE, month: "short" });
-const weekday = new Intl.DateTimeFormat("en-IN", { timeZone: TIME_ZONE, weekday: "short" });
 
 export interface PosterEvent {
   id: string;
@@ -19,6 +15,8 @@ export interface PosterEvent {
   category: string;
   venue: string | null;
   startsAt: Date;
+  endsAt?: Date | null;
+  dateTentative?: boolean;
   status: string;
   isFixture: boolean;
   availableTickets: number;
@@ -89,15 +87,22 @@ export function EventPoster({
 
 
       <div className="flex items-start justify-between gap-3">
-        <span className="poster-stub relative flex items-stretch overflow-hidden rounded-[14px] bg-white text-[#111827]">
-          <span className="flex flex-col items-center justify-center px-3 py-2 leading-none">
-            <span className="num font-display text-[1.75rem] font-extrabold tracking-[-0.03em]">{day.format(e.startsAt)}</span>
-            <span className="mt-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase">{month.format(e.startsAt)}</span>
-          </span>
-          <span className="flex items-center border-l-2 border-dashed border-[#d1d5db] px-2.5 text-[12px] font-semibold text-[#5f6672] [writing-mode:vertical-rl] rotate-180">
-            {weekday.format(e.startsAt)}
-          </span>
-        </span>
+        {(() => {
+          const db = eventDateBlock(e.startsAt, e.endsAt, e.dateTentative);
+          return (
+            <span className="poster-stub relative flex items-stretch overflow-hidden rounded-[14px] bg-surface/95 text-ink">
+              <span className="flex flex-col items-center justify-center px-3 py-2 leading-none">
+                <span className={`num font-display font-extrabold tracking-[-0.03em] ${e.dateTentative || db.multi ? "text-[1.15rem] py-1" : "text-[1.75rem]"}`}>
+                  {db.top}
+                </span>
+                <span className="mt-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase">{db.mid}</span>
+              </span>
+              <span className="flex items-center border-l-2 border-dashed border-control px-2.5 text-[12px] font-semibold text-muted [writing-mode:vertical-rl] rotate-180">
+                {e.dateTentative ? "Expected" : db.sub}
+              </span>
+            </span>
+          );
+        })()}
         <span className="flex flex-wrap justify-end gap-1.5">
           {e.status === "cancelled" && <Tag tone="bg-[#c4242a]">Cancelled</Tag>}
           {e.status === "postponed" && <Tag tone="bg-[#b45309]">Postponed</Tag>}
@@ -107,7 +112,7 @@ export function EventPoster({
 
       <div>
         <p className="text-[13px] font-semibold text-white [text-shadow:0_1px_8px_rgb(0_0_0/0.85)]">
-          {kind} · {formatTime(e.startsAt)}{e.venue ? ` · ${e.venue}` : ""}{e.hostCollege ? ` · ${e.hostCollege}` : ""}
+          {kind} · {e.dateTentative ? `Expected · ${formatMonthYear(e.startsAt)}` : formatTime(e.startsAt)}{e.venue ? ` · ${e.venue}` : ""}{e.hostCollege ? ` · ${e.hostCollege}` : ""}
         </p>
         {hero ? (
           <h1 className="mt-2 max-w-[18ch] font-display text-[clamp(2.4rem,6vw,4.75rem)] leading-[0.92] font-extrabold tracking-[-0.04em] text-balance [overflow-wrap:anywhere]">{e.name}</h1>

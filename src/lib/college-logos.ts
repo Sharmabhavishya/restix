@@ -56,6 +56,51 @@ const SIZES: Record<string, [number, number, number?]> = {
   "nit-calicut": [51, 60],
   "nitk-surathkal": [65, 60],
   "svnit-surat": [62, 60],
+  // 20 Dec 2026: remaining NITs, top IIITs, IIMs/management schools, and universities (verified portals/Wikimedia).
+  "nit-silchar": [59, 60],
+  "nit-hamirpur": [61, 60],
+  "nit-jalandhar": [57, 60],
+  "nit-jamshedpur": [50, 60],
+  "nit-raipur": [54, 60],
+  "nit-patna": [60, 60],
+  "nit-goa": [60, 60],
+  "nit-delhi": [60, 60],
+  "nit-agartala": [52, 60],
+  "iiitdm-kancheepuram": [60, 60],
+  "iiit-lucknow": [68, 60],
+  "iiit-pune": [60, 60],
+  "iiitm-gwalior": [43, 60],
+  "iiitdm-jabalpur": [60, 60],
+  "iim-ahmedabad": [120, 18],
+  "iim-bangalore": [79, 60],
+  "iim-calcutta": [62, 60],
+  "iim-lucknow": [67, 60],
+  "iim-indore": [37, 60],
+  "iim-kozhikode": [58, 60],
+  "xlri": [75, 60],
+  "mdi-gurgaon": [120, 21],
+  "spjimr": [120, 46],
+  "iift": [88, 60],
+  "ashoka": [120, 43],
+  "flame": [120, 48],
+  "krea": [113, 60],
+  "plaksha": [120, 36],
+  "delhi-university": [60, 60],
+  "dtu": [60, 60],
+  "jadavpur": [60, 60],
+  "coep": [49, 60],
+  "vjti": [42, 60],
+  "anna-university": [63, 60],
+  "pec-chandigarh": [91, 60],
+  "rvce": [60, 60],
+  "pes-university": [120, 57],
+  "bmsce": [60, 60],
+  "da-iict": [60, 60],
+  "lnmiit": [120, 56],
+  "srmist": [120, 41],
+  "symbiosis": [120, 42],
+  "christ-university": [60, 60],
+  "nmims": [120, 41],
 };
 
 /** A square-ish version of a lettering logo, for small tiles where the full lettering can't be read (SNU's own
@@ -63,11 +108,17 @@ const SIZES: Record<string, [number, number, number?]> = {
 const MARKS: Record<string, { src: string; width: number; height: number }> = {
   snu: { src: "/colleges/snu-mark.webp", width: 49, height: 23 },
 };
-export const collegeMark = (shortName: string) => MARKS[shortName.trim().toLowerCase().replace(/\s+/g, "-")] ?? null;
+const slugify = (shortName: string) => shortName.trim().toLowerCase().replace(/\s+/g, "-");
+
+export const collegeMark = (shortName: string) => {
+  const slug = slugify(shortName);
+  return MARKS[slug === "snu-chennai" ? "snu" : slug] ?? null;
+};
 
 /** The logo for a college's short name, or null for a college added later without one. */
 export function collegeLogo(shortName: string): { src: string; width: number; height: number; dy: number; hasName: boolean } | null {
-  const slug = shortName.trim().toLowerCase().replace(/\s+/g, "-");
+  const slug = slugify(shortName);
+  if (slug === "snu-chennai") return { ...MARKS.snu, dy: 0, hasName: false };
   const id = slug.startsWith("bits-") ? "bits" : slug; // the three BITS campuses share one logo
   const size = SIZES[id];
   return size ? { src: `/colleges/${id}.webp`, width: size[0], height: size[1], dy: size[2] ?? 0, hasName: id === "snu" } : null;

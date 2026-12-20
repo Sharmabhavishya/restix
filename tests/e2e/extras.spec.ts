@@ -69,6 +69,8 @@ test("the owner's control room: a message on every page and selling paused, then
     const other = await asFixture(browser, who);
     await other.page.goto("/admin/control");
     await expect(other.page).not.toHaveURL(/control/);
+    await other.page.goto("/admin/deals");
+    await expect(other.page).not.toHaveURL(/\/deals/);
     await other.context.close();
   }
 });

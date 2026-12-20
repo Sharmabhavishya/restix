@@ -39,8 +39,21 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  // The ticket picture in emails reads these at run time (src/mail/art.tsx), and any action can send one.
-  outputFileTracingIncludes: { "/**": ["./src/assets/events/*.jpg", "./src/assets/fonts/*-mail.ttf", "./public/colleges/*.webp"] },
+  // The ticket picture in emails reads these at run time (src/mail/art.tsx). Scope only to routes that send mail
+  // so lightweight routes (/, /api/warm, /api/track, /event-cover, legal pages) don't carry ~5.8 MB of extra assets.
+  outputFileTracingIncludes: {
+    "/api/cron/maintenance": ["./src/assets/events/*.jpg", "./src/assets/fonts/*-mail.ttf", "./public/colleges/*.webp"],
+    "/auth/callback": ["./src/assets/fonts/*-mail.ttf"],
+    "/sign-in": ["./src/assets/fonts/*-mail.ttf"],
+    "/sell": ["./src/assets/events/*.jpg", "./src/assets/fonts/*-mail.ttf", "./public/colleges/*.webp"],
+    "/selling": ["./src/assets/events/*.jpg", "./src/assets/fonts/*-mail.ttf", "./public/colleges/*.webp"],
+    "/listings/[id]": ["./src/assets/events/*.jpg", "./src/assets/fonts/*-mail.ttf", "./public/colleges/*.webp"],
+    "/listings/[id]/edit": ["./src/assets/events/*.jpg", "./src/assets/fonts/*-mail.ttf", "./public/colleges/*.webp"],
+    "/inquiries": ["./src/assets/events/*.jpg", "./src/assets/fonts/*-mail.ttf", "./public/colleges/*.webp"],
+    "/events": ["./src/assets/events/*.jpg", "./src/assets/fonts/*-mail.ttf", "./public/colleges/*.webp"],
+    "/admin": ["./src/assets/events/*.jpg", "./src/assets/fonts/*-mail.ttf", "./public/colleges/*.webp"],
+    "/admin/**": ["./src/assets/events/*.jpg", "./src/assets/fonts/*-mail.ttf", "./public/colleges/*.webp"],
+  },
   experimental: {
     // Going back to a page seen in the last half minute shows it at once. Any change made in the app clears this.
     staleTimes: { dynamic: 30 },
@@ -62,6 +75,8 @@ const nextConfig: NextConfig = {
       { source: "/:path*", headers: securityHeaders },
       // Clips and posters: cache hard at the CDN and in the browser; renaming a file busts it.
       { source: "/media/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }] },
+      // College marks are static monochrome WebP crests; cache immutably at CDN and browser.
+      { source: "/colleges/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
     ];
   },
 };

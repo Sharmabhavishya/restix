@@ -25,7 +25,7 @@ export async function shellData(viewerId: string, moderates = false): Promise<{ 
   return asUser(viewerId, async (tx) => {
     const waiting = countsIn(tx, viewerId);
     const upcoming = tx<EventSummary[]>`
-      select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.status, e.transfer_policy,
+      select e.id, e.slug, e.name, e.category, e.venue, e.starts_at, e.ends_at, e.date_tentative, e.status, e.transfer_policy,
              e.policy_source, e.is_fixture, null::int as cover_version, null as cover_blur, 0 as available_listings,
              (select coalesce(sum(l.quantity), 0)::int from restix.ticket_listings l where l.event_id = e.id and ${available(tx)}) as available_tickets,
              null as lowest_price_paise

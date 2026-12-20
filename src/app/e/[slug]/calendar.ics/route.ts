@@ -8,7 +8,7 @@ import { buildIcs } from "@/lib/ics";
 export async function GET(_req: Request, ctx: RouteContext<"/e/[slug]/calendar.ics">) {
   const { slug } = await ctx.params;
   const event = await publicEventBySlug(slug);
-  if (!event) return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  if (!event || event.dateTentative) return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   const base = env().APP_URL.replace(/\/+$/, "");
   const body = buildIcs(
     {

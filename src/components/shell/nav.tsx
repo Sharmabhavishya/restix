@@ -4,13 +4,13 @@ import Link, { LinkPending } from "@/components/ui/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
-  BarChart3, CalendarDays, ClipboardCheck, Flag, Gavel, Inbox, LayoutDashboard, LayoutList, Menu, ScrollText, Search, ShieldCheck, Tag, User, Users, X, GraduationCap, SlidersHorizontal } from "lucide-react";
+  BarChart3, CalendarDays, ClipboardCheck, Flag, Gavel, Inbox, LayoutDashboard, LayoutList, Menu, MessageSquareText, ScrollText, Search, ShieldCheck, Tag, User, Users, X, GraduationCap, SlidersHorizontal } from "lucide-react";
 import { Wordmark } from "../logo";
 import { Glide } from "../ui/glide";
 
 const ICONS = {
   search: Search, calendar: CalendarDays, tag: Tag, list: LayoutList, inbox: Inbox, user: User,
-  flag: Flag, review: ClipboardCheck, users: Users, gavel: Gavel, log: ScrollText, chart: BarChart3, dash: LayoutDashboard, team: ShieldCheck, shield: ShieldCheck, college: GraduationCap, control: SlidersHorizontal,
+  flag: Flag, review: ClipboardCheck, users: Users, gavel: Gavel, log: ScrollText, chart: BarChart3, dash: LayoutDashboard, team: ShieldCheck, shield: ShieldCheck, college: GraduationCap, control: SlidersHorizontal, deals: MessageSquareText,
 } as const;
 
 export interface NavItem {
@@ -50,7 +50,7 @@ function NavLinks({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () 
                     eager={gi === 0}
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
-                    className={`flex h-10 items-center gap-3 rounded-[var(--radius-control)] px-3 text-sm transition-colors duration-150 md:h-8 ${
+                    className={`flex min-h-11 items-center gap-3 rounded-[var(--radius-control)] px-3 text-sm transition-colors duration-150 md:min-h-8 md:h-8 ${
                       active ? "bg-accent-soft font-medium text-accent-ink" : "text-nav hover:bg-raised hover:text-ink"
                     }`}
                   >
@@ -134,7 +134,7 @@ export function MobileBar({ groups, footer, scope }: { groups: NavGroup[]; foote
           onClick={() => setOpen(true)}
           aria-expanded={open}
           aria-controls="mobile-menu"
-          className="relative -mr-2 flex size-11 items-center justify-center rounded-[var(--radius-control)] hover:bg-raised"
+          className="relative -mr-2 flex size-11 touch-manipulation items-center justify-center rounded-[var(--radius-control)] hover:bg-raised"
         >
           <Menu className="size-5" aria-hidden />
           <span className="sr-only">Open menu{waiting ? `, ${waiting} waiting` : ""}</span>
@@ -149,7 +149,7 @@ export function MobileBar({ groups, footer, scope }: { groups: NavGroup[]; foote
         <div ref={sheet} id="mobile-menu" role="dialog" aria-modal="true" aria-label="Menu" className="menu-in fixed inset-0 z-40 flex flex-col bg-ground">
           <div className="flex h-12 flex-none items-center justify-between border-b border-border px-4">
             <span className="text-sm text-muted">{scope}</span>
-            <button type="button" onClick={() => setOpen(false)} className="-mr-2 flex size-11 items-center justify-center rounded-[var(--radius-control)] hover:bg-raised" autoFocus>
+            <button type="button" onClick={() => setOpen(false)} className="-mr-2 flex size-11 touch-manipulation items-center justify-center rounded-[var(--radius-control)] hover:bg-raised" autoFocus>
               <X className="size-5" aria-hidden />
               <span className="sr-only">Close menu</span>
             </button>
@@ -157,7 +157,7 @@ export function MobileBar({ groups, footer, scope }: { groups: NavGroup[]; foote
           <div className="flex-1 overflow-y-auto px-3 py-4">
             <NavLinks groups={groups} onNavigate={() => setOpen(false)} />
           </div>
-          <div className="border-t border-border px-4 py-4">{footer}</div>
+          <div className="border-t border-border px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</div>
         </div>
       )}
     </div>
@@ -180,7 +180,7 @@ export function TabBar({ waiting }: { waiting: number }) {
   const pathname = usePathname();
   if (pathname === "/sell" || pathname.startsWith("/listings/")) return null;
   return (
-    <nav aria-label="Quick tabs" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+    <nav aria-label="Quick tabs" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
       <ul className="mx-auto grid h-16 max-w-lg grid-cols-5">
         {TABS.map((t) => {
           const Icon = ICONS[t.icon];
@@ -189,7 +189,7 @@ export function TabBar({ waiting }: { waiting: number }) {
           const count = t.href === "/inquiries" ? waiting : 0;
           return (
             <li key={t.href}>
-              <Link href={t.href} eager aria-current={on ? "page" : undefined} className={`relative flex h-full flex-col items-center justify-center gap-1 text-[12px] font-medium transition-transform duration-150 motion-safe:active:scale-95 ${on ? "text-ink" : "text-muted"}`}>
+              <Link href={t.href} eager aria-current={on ? "page" : undefined} className={`relative flex h-full touch-manipulation flex-col items-center justify-center gap-1 text-[12px] font-medium transition-transform duration-150 motion-safe:active:scale-95 ${on ? "text-ink" : "text-muted"}`}>
                 <span aria-hidden className={`relative grid h-7 w-12 place-items-center rounded-full ${sell ? "bg-accent text-white" : on ? "bg-accent-soft text-accent-strong" : ""}`}>
                   <Icon className="size-5" strokeWidth={1.9} />
                   {count > 0 && <span className="num absolute -top-1 right-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1 text-[11px] leading-none font-bold text-white">{count > 9 ? "9+" : count}</span>}

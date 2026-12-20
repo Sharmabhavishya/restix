@@ -26,6 +26,43 @@ const monthYear = new Intl.DateTimeFormat("en-IN", { timeZone: TIME_ZONE, month:
 export function formatMonthYear(d: Date): string {
   return monthYear.format(d);
 }
+/** "Sat, 12 Dec" or "Expected · Feb 2027" when dates are tentative. */
+export function formatEventDate(startsAt: Date, tentative = false): string {
+  return tentative ? `Expected · ${formatMonthYear(startsAt)}` : formatDate(startsAt);
+}
+/** "2–6 Jan", "28 Feb – 2 Mar", or "Sat, 12 Dec" for single-day events; "Expected · Feb 2027" when tentative. */
+export function formatEventDateRange(startsAt: Date, endsAt?: Date | null, tentative = false): string {
+  if (tentative) return `Expected · ${formatMonthYear(startsAt)}`;
+  if (!endsAt) return formatDate(startsAt);
+  const sDay = isoDay.format(startsAt);
+  const eDay = isoDay.format(endsAt);
+  if (sDay === eDay) return formatDate(startsAt);
+  const sp = Object.fromEntries(dateOnly.formatToParts(startsAt).map((p) => [p.type, p.value]));
+  const ep = Object.fromEntries(dateOnly.formatToParts(endsAt).map((p) => [p.type, p.value]));
+  return sp.month === ep.month ? `${sp.day}–${ep.day} ${sp.month}` : `${sp.day} ${sp.month} – ${ep.day} ${ep.month}`;
+}
+/** Compact date block for tickets & posters: shows "2–6 / Jan / 5 days" for multi-day fests. */
+export function eventDateBlock(startsAt: Date, endsAt?: Date | null, tentative = false): { top: string; mid: string; sub: string; multi: boolean } {
+  const sp = Object.fromEntries(dateOnly.formatToParts(startsAt).map((p) => [p.type, p.value]));
+  if (tentative) return { top: "TBA", mid: sp.month, sub: "Exp.", multi: false };
+  if (endsAt) {
+    const sIso = isoDay.format(startsAt);
+    const eIso = isoDay.format(endsAt);
+    if (sIso !== eIso) {
+      const ep = Object.fromEntries(dateOnly.formatToParts(endsAt).map((p) => [p.type, p.value]));
+      const span = Math.max(2, Math.round((new Date(`${eIso}T00:00:00+05:30`).getTime() - new Date(`${sIso}T00:00:00+05:30`).getTime()) / 86_400_000) + 1);
+      if (sp.month === ep.month) {
+        return { top: `${sp.day}–${ep.day}`, mid: sp.month, sub: `${span} days`, multi: true };
+      }
+      return { top: `${sp.day} ${sp.month}`, mid: `–${ep.day} ${ep.month}`, sub: `${span} days`, multi: true };
+    }
+  }
+  return { top: sp.day, mid: sp.month, sub: sp.weekday, multi: false };
+}
+/** "Sat, 12 Dec, 7:00 pm" or "Expected · Feb 2027 (dates TBA)" when dates are tentative. */
+export function formatEventDateTime(startsAt: Date, tentative = false): string {
+  return tentative ? `Expected · ${formatMonthYear(startsAt)} (dates TBA)` : formatDateTime(startsAt);
+}
 export function formatTime(d: Date): string {
   return timeOnly.format(d).toLowerCase();
 }

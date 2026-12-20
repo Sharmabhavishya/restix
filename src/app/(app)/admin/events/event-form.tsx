@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { checkSlugAction, saveEventAction } from "../actions";
-import { Field, Input, Select, Textarea, describedBy } from "@/components/ui/field";
+import { Checkbox, Field, Input, Select, Textarea, describedBy } from "@/components/ui/field";
 import { Notice } from "@/components/ui/bits";
 import { DateTimeQuick, KindPicker, VenueChips } from "@/components/event-fields";
 import { useFormAction } from "@/lib/use-form-action";
@@ -29,6 +29,7 @@ export interface EventDefaults {
   description?: string | null;
   startsAt?: string;
   endsAt?: string;
+  dateTentative?: boolean;
   status?: string;
   transferPolicy?: string;
   policySource?: string | null;
@@ -143,6 +144,16 @@ export function EventForm({ d = {}, hosts, colleges }: {
         </div>
         <DateTimeQuick id="startsAt" name="startsAt" label="Starts" value={startsAt} onChange={(x) => { setStartsAt(x); setMiss({}); }} error={fe.startsAt ?? miss.startsAt} hint="Campus time (IST)." />
         <DateTimeQuick id="endsAt" name="endsAt" label="Ends" optional value={endsAt} onChange={setEndsAt} startValue={startsAt} error={fe.endsAt} hint="Listings close when the event ends." />
+        <div className="sm:col-span-2">
+          <Checkbox
+            key={`tentative-${rev}`}
+            id="dateTentative"
+            name="dateTentative"
+            label="Dates are still expected / TBA"
+            hint="Shows Expected · Month Year instead of an exact day and time, and hides Add to calendar."
+            defaultChecked={v ? v.dateTentative === "on" : Boolean(d.dateTentative)}
+          />
+        </div>
         <Field label="Venue" htmlFor="venue" optional error={fe.venue} className="sm:col-span-2">
           <Input id="venue" name="venue" maxLength={120} value={venue} onChange={(e) => setVenue(e.target.value)} />
           <VenueChips value={venue} onPick={setVenue} />

@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Glide } from "@/components/ui/glide";
 import { playTap } from "@/lib/sound";
+import type { TransferPolicy } from "@/lib/listing-rules";
 
 export interface DeskRow {
   id: string;
@@ -13,6 +14,8 @@ export interface DeskRow {
   /** What a screen reader hears for the row. */
   label: string;
   who: string;
+  faceValuePaise?: number | null;
+  transferPolicy?: TransferPolicy;
   face: ReactNode;
   pane: ReactNode;
 }

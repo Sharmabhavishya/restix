@@ -45,7 +45,7 @@ export function CollegeFinder({ colleges, mode = "grid" }: { colleges: FinderCol
       <div className={`relative ${mode === "grid" ? "max-w-[34rem]" : "max-w-[28rem]"}`}>
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-5 size-5 -translate-y-1/2 text-muted" />
         <input
-          id={`${id}-q`} type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search for your college" placeholder="Search your college" autoComplete="off" enterKeyHint="search"
+          id={`${id}-q`} type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search for your college" placeholder={`Search ${colleges.length} colleges`} autoComplete="off" enterKeyHint="search"
           className="h-14 w-full rounded-full border border-control bg-surface pr-12 pl-13 text-[17px] transition-[border-color,box-shadow] placeholder:text-placeholder hover:border-control-hover focus:border-accent focus:ring-4 focus:ring-accent-track focus:outline-none [&::-webkit-search-cancel-button]:hidden"
         />
         {typed && (

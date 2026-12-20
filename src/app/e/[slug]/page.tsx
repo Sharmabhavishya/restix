@@ -7,7 +7,7 @@ import { EventPoster } from "@/components/event-poster";
 import { ButtonLink } from "@/components/ui/button";
 import { getViewer } from "@/server/auth/viewer";
 import { getEventBySlug, publicEventBySlug } from "@/server/events";
-import { formatDateTime } from "@/lib/format";
+import { formatEventDateTime } from "@/lib/format";
 
 // The page behind a shared event link: what the event is and how many tickets are up, nothing
 // about who is selling. Signed-in students go straight to the real event page.
@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: PageProps<"/e/[slug]">): Prom
   if (!event) return { title: "Event", robots: { index: false } };
   return {
     title: `${event.name} tickets`,
-    description: `${event.name}, ${formatDateTime(event.startsAt)}. Student-to-student tickets on ResTix.`,
+    description: `${event.name}, ${formatEventDateTime(event.startsAt, event.dateTentative)}. Student-to-student tickets on ResTix.`,
     robots: { index: false, follow: false },
   };
 }

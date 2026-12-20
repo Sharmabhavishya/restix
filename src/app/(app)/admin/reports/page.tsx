@@ -7,7 +7,7 @@ import { formatPaise } from "@/lib/money";
 import { relativeTime } from "@/lib/format";
 import { QueueBar } from "../queue-bar";
 import { Glide } from "@/components/ui/glide";
-import { EmptyState, PageTitle, Pill, type Tone } from "@/components/ui/bits";
+import { EmptyState, PageTitle, Panel, Pill, type Tone } from "@/components/ui/bits";
 
 export const metadata: Metadata = { title: "Reports" };
 
@@ -67,26 +67,27 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
           </EmptyState>
         </>
       ) : (
-          <ul className="rise-list flex flex-col gap-3">
+        <Panel className="overflow-hidden">
+          <ul className="divide-y divide-rule">
             {shown.map((r) => {
               const snap = r.targetSnapshot as Record<string, string | number | undefined>;
               return (
                 <li key={r.id}>
-                  <Link href={`/admin/reports/${r.id}`} className={`group flex flex-col gap-2 rounded-[18px] border border-l-[6px] bg-surface py-4 pr-5 pl-4 transition-[border-color,transform] duration-200 hover:border-control-hover motion-safe:hover:-translate-y-0.5 sm:flex-row sm:items-center sm:gap-5 ${r.priority === "urgent" || r.priority === "high" ? "border-border border-l-negative" : r.priority === "normal" ? "border-border border-l-notice-line" : "border-border border-l-control"}`}>
-                    <div className="flex flex-none items-center gap-2 sm:w-44">
+                  <Link href={`/admin/reports/${r.id}`} className="group flex flex-col gap-2 px-5 py-4 transition-colors duration-150 hover:bg-raised/60 sm:flex-row sm:items-center sm:gap-5">
+                    <div className="flex flex-none items-center gap-2 sm:w-40">
                       <Pill tone={PRIORITY_TONE[r.priority]}>{r.priority[0].toUpperCase() + r.priority.slice(1)}</Pill>
                       {r.status === "in_review" && <Pill tone="accent">In review</Pill>}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[17px] leading-snug font-semibold">{REPORT_REASONS[r.reason]}</p>
-                      <p className="mt-0.5 line-clamp-2 text-[14px] text-muted">
+                      <p className="text-[15px] leading-snug font-semibold">{REPORT_REASONS[r.reason]}</p>
+                      <p className="mt-0.5 line-clamp-1 text-[13.5px] text-muted">
                         {snap.event ? `${snap.event} · ${snap.ticketType ?? ""} · ${typeof snap.askingPricePaise === "number" ? formatPaise(snap.askingPricePaise) : ""} · ` : ""}
                         {r.reportedUserName ? `seller ${r.reportedUserName}` : snap.userName ? `account ${snap.userName}` : ""}
                         {r.details ? ` · “${r.details.slice(0, 80)}${r.details.length > 80 ? "…" : ""}”` : ""}
                       </p>
                     </div>
                     <div className="flex flex-none items-center gap-3 text-[13px] text-muted sm:justify-end">
-                      {r.reportsOnTarget > 1 && <span className="font-medium text-negative">{r.reportsOnTarget} open reports on this</span>}
+                      {r.reportsOnTarget > 1 && <span className="font-medium text-negative">{r.reportsOnTarget} open reports</span>}
                       <span>{relativeTime(r.createdAt)}</span>
                     </div>
                   </Link>
@@ -94,6 +95,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
               );
             })}
           </ul>
+        </Panel>
       )}
     </>
   );

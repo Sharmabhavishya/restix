@@ -39,15 +39,15 @@ export async function dashboard(modId: string): Promise<Dashboard> {
              (select count(*)::int from restix.event_suggestions where status = 'open') as open_suggestions,
              (select count(distinct inquiry_id)::int from restix.transaction_confirmations
                where outcome = 'disputed' and created_at > now() - interval '30 days') as disputes,
-             (select count(*)::int from restix.events where transfer_policy = 'unknown' and starts_at > now()) as unknown_policy,
+             (select count(*)::int from restix.events where transfer_policy = 'unknown' and starts_at > now() and (college_id = (select restix.my_college_id()) or (select restix.is_platform()))) as unknown_policy,
              (select count(*)::int from restix.college_requests where status = 'open') as college_requests`;
     const q2 = tx<Dashboard["numbers"][]>`
       select (select count(*)::int from restix.profiles where (college_id = (select restix.my_college_id()) or (select restix.is_platform()))) as users,
              (select count(*)::int from restix.profiles where (college_id = (select restix.my_college_id()) or (select restix.is_platform())) and created_at > now() - interval '7 days') as new_users,
              (select count(*)::int from restix.profiles where (college_id = (select restix.my_college_id()) or (select restix.is_platform())) and status <> 'active') as restricted,
-             (select count(*)::int from restix.ticket_listings where status = 'active' and expires_at > now()) as live_listings,
-             (select coalesce(sum(quantity), 0)::int from restix.ticket_listings where status = 'active' and expires_at > now()) as live_tickets,
-             (select count(*)::int from restix.events where starts_at > now() and status = 'scheduled') as upcoming_events,
+             (select count(*)::int from restix.ticket_listings l join restix.events e on e.id = l.event_id where l.status = 'active' and l.expires_at > now() and (e.college_id = (select restix.my_college_id()) or (select restix.is_platform()))) as live_listings,
+             (select coalesce(sum(l.quantity), 0)::int from restix.ticket_listings l join restix.events e on e.id = l.event_id where l.status = 'active' and l.expires_at > now() and (e.college_id = (select restix.my_college_id()) or (select restix.is_platform()))) as live_tickets,
+             (select count(*)::int from restix.events where starts_at > now() and status = 'scheduled' and (college_id = (select restix.my_college_id()) or (select restix.is_platform()))) as upcoming_events,
              (select count(*)::int from restix.inquiries where created_at > now() - interval '7 days') as requests,
              (select count(*)::int from restix.inquiries where responded_at > now() - interval '7 days' and status in ('accepted', 'closed')) as accepted,
              (select count(distinct inquiry_id)::int from restix.transaction_confirmations
@@ -61,7 +61,7 @@ export async function dashboard(modId: string): Promise<Dashboard> {
       select * from (
         (select 'student' as kind, display_name as what, created_at as at from restix.profiles where (college_id = (select restix.my_college_id()) or (select restix.is_platform())) order by created_at desc limit 8)
         union all
-        (select 'listing', e.name, l.published_at from restix.ticket_listings l join restix.events e on e.id = l.event_id where l.published_at is not null order by l.published_at desc limit 8)
+        (select 'listing', e.name, l.published_at from restix.ticket_listings l join restix.events e on e.id = l.event_id where l.published_at is not null and (e.college_id = (select restix.my_college_id()) or (select restix.is_platform())) order by l.published_at desc limit 8)
         union all
         (select 'request', e.name, i.created_at from restix.inquiries i join restix.ticket_listings l on l.id = i.listing_id join restix.events e on e.id = l.event_id order by i.created_at desc limit 8)
         union all
@@ -122,15 +122,27 @@ export async function exportAccounts(adminId: string): Promise<ExportRow[] | nul
   return asUser(adminId, async (tx) => {
     if (!(await isAdmin(tx, adminId))) return null;
     const rows = await tx<ExportRow[]>`
+      with
+        l_agg as (
+          select seller_id, count(*)::int as listings,
+                 count(*) filter (where status = 'active' and expires_at > now())::int as live_listings
+          from restix.ticket_listings group by seller_id
+        ),
+        i_agg as (select buyer_id, count(*)::int as requests from restix.inquiries group by buyer_id),
+        r_agg as (select reported_user_id, count(*)::int as reports_against from restix.reports where reported_user_id is not null group by reported_user_id)
       select p.display_name, pp.email, pp.whatsapp_number, p.status, r.role, p.created_at,
-             (select c.short_name from restix.colleges c where c.id = p.college_id) as college,
-             (select count(*)::int from restix.ticket_listings l where l.seller_id = p.id) as listings,
-             (select count(*)::int from restix.ticket_listings l where l.seller_id = p.id and l.status = 'active' and l.expires_at > now()) as live_listings,
-             (select count(*)::int from restix.inquiries i where i.buyer_id = p.id) as requests,
-             (select count(*)::int from restix.reports x where x.reported_user_id = p.id) as reports_against
+             c.short_name as college,
+             coalesce(l.listings, 0) as listings,
+             coalesce(l.live_listings, 0) as live_listings,
+             coalesce(i.requests, 0) as requests,
+             coalesce(x.reports_against, 0) as reports_against
       from restix.profiles p
+      join restix.colleges c on c.id = p.college_id
       left join restix.profile_private pp on pp.user_id = p.id
       left join restix.admin_roles r on r.user_id = p.id
+      left join l_agg l on l.seller_id = p.id
+      left join i_agg i on i.buyer_id = p.id
+      left join r_agg x on x.reported_user_id = p.id
       where (p.college_id = (select restix.my_college_id()) or (select restix.is_platform()))
       order by p.created_at`;
     await audit(tx, adminId, { action: "export_users", reason: "Exported accounts to a spreadsheet", metadata: { rows: rows.length } });

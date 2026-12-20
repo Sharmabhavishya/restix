@@ -58,7 +58,7 @@ export function FormatShowcase({ items, children }: { items: ShowcaseItem[]; /**
       <div className="min-w-0">{children}</div>
       <div
         ref={root} role="group" aria-label="Kinds of ticket" onKeyDown={onKey} className="wal"
-        onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}
+        onPointerEnter={(e) => e.pointerType === "mouse" && setHeld(true)} onPointerLeave={(e) => e.pointerType === "mouse" && setHeld(false)}
         onFocus={(e) => e.target.matches(":focus-visible") && setHeld(true)} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setHeld(false)}
       >
         {items.map((it, i) => {
@@ -83,7 +83,7 @@ export function FormatShowcase({ items, children }: { items: ShowcaseItem[]; /**
                     <span aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,rgb(12_6_9/0.85),rgb(12_6_9/0.1)_70%)]" />
                     {/* The handover in small: the ticket goes across first, the money comes back after. */}
                     {on && (
-                      <span key={open} aria-hidden className="wal-pass absolute top-4 right-4 flex items-center gap-1 rounded-full bg-black/55 px-2 py-1.5 backdrop-blur">
+                      <span key={open} aria-hidden className="wal-pass absolute top-4 right-4 flex items-center gap-1 rounded-full bg-black/80 px-2 py-1.5">
                         <span className="grid size-7 place-items-center rounded-full bg-white/15 text-white"><User className="size-3.5" /></span>
                         <span className="wal-lane relative mx-1 h-7 w-20">
                           <span className="absolute inset-x-0 top-1/2 border-t-2 border-dashed border-white/35" />

@@ -66,6 +66,7 @@ export async function deleteAccount(viewerId: string): Promise<Result> {
        and not exists (
          select 1 from restix.admin_roles r join restix.profiles p on p.id = r.user_id
          where r.role = 'admin' and r.user_id <> ${viewerId}
+           and p.status = 'active' and p.closed_at is null
            and p.college_id = (select college_id from restix.profiles where id = ${viewerId})) as sole_admin`);
   if (!who?.exists) return { ok: false, error: "Account not found." };
   if (who.platform) return { ok: false, error: "You run ResTix, so this account can't be closed from here." };

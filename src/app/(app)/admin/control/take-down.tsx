@@ -14,7 +14,7 @@ export function TakeDownEverything() {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   return (
-    <section aria-labelledby="everything-heading" className="rounded-[24px] border border-negative-line p-5 sm:p-6">
+    <section aria-labelledby="everything-heading" className="rounded-[var(--radius-card)] border border-negative-line bg-surface p-5">
       <h2 id="everything-heading" className="text-[17px] font-semibold text-negative">Take down every ticket</h2>
       <p className="mt-1 text-sm text-muted">For a clean start: every ticket on ResTix comes down and every open request closes. Nothing is deleted; each ticket can be restored from its seller&apos;s page.</p>
       {state.ok && <Notice tone="success" className="mt-4">{state.message}</Notice>}

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import Link from "@/components/ui/link";
 import type { ReactNode } from "react";
 import { requireAdmin } from "@/server/auth/viewer";
@@ -58,6 +59,7 @@ function analyticsRange(sp: Record<string, string | string[] | undefined>) {
 export default async function AnalyticsPage({ searchParams }: PageProps<"/admin/analytics">) {
   const sp = await searchParams;
   const admin = await requireAdmin();
+  if (!admin.platform) redirect("/admin?notice=admins-only");
   const { days, customFrom, from, to } = analyticsRange(sp);
   const m = await computeMetrics(admin.id, { from, to });
 

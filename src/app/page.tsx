@@ -14,7 +14,7 @@ import { MomentHost } from "@/components/moment";
 import { Tape } from "@/components/tape";
 import { env } from "@/server/env";
 import { formatPaise } from "@/lib/money";
-import { formatDate, formatTime, TIME_ZONE } from "@/lib/format";
+import { eventDateBlock, formatEventDateRange, formatMonthYear, formatTime } from "@/lib/format";
 import { bandStyle } from "@/lib/tint";
 import type { TicketFormat } from "@/lib/listing-rules";
 import { PublicHeader } from "@/components/shell/public-header";
@@ -206,25 +206,26 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
               ) : (
                 <ul className="rise-list mt-4 flex flex-col gap-2.5">
                   {events.slice(0, 5).map((e) => {
-                    const [wd, day, mon] = landingDate(e.startsAt);
+                    const db = eventDateBlock(e.startsAt, e.endsAt, e.dateTentative);
+                    const rangeText = formatEventDateRange(e.startsAt, e.endsAt, e.dateTentative);
                     return (
                       <li key={e.id}>
-                        {/* Each row is a small ticket: date block, the event, and a stub with the live price. */}
+                        {/* Each row is a small ticket: date block (full range for multi-day fests), the event, and a stub with the live price. */}
                         <Link
                           href={`/events/${e.slug}`}
                           style={bandStyle(e.id) as React.CSSProperties}
                           className="mini-tix group flex items-stretch overflow-hidden rounded-[14px] bg-[var(--band)] transition-transform duration-300 ease-[var(--ease-out-expo)] active:scale-[0.98] motion-safe:hover:-translate-y-0.5"
                         >
-                          <span aria-hidden className="m-2 mr-0 flex w-11 flex-none flex-col items-center justify-center rounded-[10px] bg-[var(--band-strong)] py-1 leading-none text-[var(--band-ink)]">
-                            <span className="num font-display text-[19px] font-extrabold tracking-[-0.03em] text-ink">{day}</span>
-                            <span className="mt-0.5 text-[10px] font-bold">{mon}</span>
-                            <span className="text-[9.5px] opacity-80">{wd}</span>
+                          <span aria-hidden className="m-2 mr-0 flex w-14 flex-none flex-col items-center justify-center rounded-[10px] bg-[var(--band-strong)] px-1 py-1 leading-none text-[var(--band-ink)]">
+                            <span className={`num font-display font-extrabold tracking-[-0.03em] text-ink ${e.dateTentative || db.multi ? "text-[13px]" : "text-[19px]"}`}>{db.top}</span>
+                            <span className="mt-0.5 text-[10px] font-bold">{db.mid}</span>
+                            <span className="text-[9.5px] opacity-80">{db.sub}</span>
                           </span>
                           <span className="flex min-w-0 flex-1 flex-col justify-center px-3 py-2.5">
                             <span className="line-clamp-2 text-[14px] leading-snug font-semibold">{e.name}</span>
                             <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-[var(--band-ink)]">
                               {e.isFixture && <span className="flex-none rounded-full bg-notice-soft px-1.5 text-[10.5px] font-medium text-notice-ink">sample</span>}
-                              <span className="truncate"><span className="sr-only">{formatDate(e.startsAt)}, </span>{formatTime(e.startsAt)} · {e.collegeShortName}{e.venue ? ` · ${e.venue}` : ""}</span>
+                              <span className="truncate"><span className="sr-only">{rangeText}, </span>{e.dateTentative ? `Expected · ${formatMonthYear(e.startsAt)}` : db.multi ? rangeText : formatTime(e.startsAt)} · {e.collegeShortName}{e.venue ? ` · ${e.venue}` : ""}</span>
                             </span>
                           </span>
                           <span className="relative flex w-[5.6rem] flex-none flex-col items-end justify-center bg-[var(--band-strong)] px-3 py-2 text-right before:absolute before:top-2 before:bottom-2 before:left-0 before:border-l-2 before:border-dotted before:border-[color-mix(in_oklab,var(--band-ink)_35%,transparent)]">
@@ -403,12 +404,4 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
       <SiteFooter year={new Date().getFullYear()} />
     </div>
   );
-}
-
-const LANDING_PARTS = new Intl.DateTimeFormat("en-IN", { timeZone: TIME_ZONE, weekday: "short", day: "numeric", month: "short" });
-/** ["Sat", "12", "Dec"] in campus time, for the small date blocks. */
-function landingDate(d: Date): [string, string, string] {
-  const parts = LANDING_PARTS.formatToParts(d);
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-  return [get("weekday"), get("day"), get("month")];
 }

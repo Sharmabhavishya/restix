@@ -136,7 +136,7 @@ function MiniTicket({ price, note }: { price: ReactNode; note: ReactNode }) {
     <div className="how-in overflow-hidden rounded-[18px] bg-[light-dark(#fdeef5,#2a1620)]" style={{ "--d": "80ms" } as CSSProperties}>
       <span className="relative block h-24"><Image src={photosFor("fest")[0]} alt="" fill sizes="300px" className="object-cover" /><span className="absolute inset-0 bg-[linear-gradient(to_top,rgb(0_0_0/0.75),transparent_70%)]" />
         <span className="absolute bottom-2 left-3 font-display text-[19px] leading-none font-extrabold tracking-[-0.03em] text-white">Fest night</span>
-        <span className="absolute top-2 left-3 rounded-[8px] bg-white px-2 py-1 text-[11px] leading-none font-extrabold text-[#111827]">Sat</span></span>
+        <span className="absolute top-2 left-3 rounded-[8px] border border-control bg-surface px-2 py-1 text-[11px] leading-none font-extrabold text-ink">Sat</span></span>
       <span className="flex items-center justify-between gap-2 border-t-2 border-dashed border-[light-dark(#f0bcd3,#5a2740)] px-3 py-2.5"><span className="text-[11px] leading-tight text-muted">{note}</span><span className="num font-display text-[24px] leading-none font-extrabold tracking-[-0.03em]">{price}</span></span>
     </div>
   );

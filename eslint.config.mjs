@@ -15,6 +15,7 @@ const eslintConfig = defineConfig([
     // Scratch scripts from simulated-user test runs (not part of the app).
     ".sim/**",
     "demo-screenshots/**",
+    "launch-video/**",
   ]),
 ]);
 

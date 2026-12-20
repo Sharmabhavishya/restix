@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/ui/link";
 import { Contents, ProsePage } from "@/components/prose-page";
+import { CONTACT_EMAIL } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -27,7 +28,7 @@ export default function TermsPage() {
     <ProsePage
       title="Terms of Service"
       intro="The rules for using ResTix. Please read them before you list or request a ticket."
-      updated="28 October 2026"
+      updated="20 December 2026"
     >
       <Contents items={SECTIONS} />
 
@@ -64,10 +65,11 @@ export default function TermsPage() {
           A verified email shows that you control that address. It is not proof of identity, enrolment or ticket ownership.
         </li>
         <li>If you are under 18, you may use ResTix only with the consent of a parent or guardian.</li>
-        <li>One account per person. Don&apos;t share your account or use anyone else&apos;s.</li>
+        <li>One account per person. Don&apos;t share your account or use anyone else&apos;s. A WhatsApp number can only be linked to one account at a time (including closed accounts, until permanently deleted or reopened by the owner).</li>
         <li>
-          Your name comes from your Google account and is shown on your listings and requests. Don&apos;t use an account that
-          impersonates another person or organisation.
+          Your name comes from your Google account and is shown on your listings and requests, unless the ResTix owner sets a locked
+          name on your account (which then stays across sign-ins). Don&apos;t use an account that impersonates another person or
+          organisation.
         </li>
         <li>You are responsible for activity on your account. Keep your Google account secure.</li>
       </ul>
@@ -140,10 +142,12 @@ export default function TermsPage() {
         reported isn&apos;t told who reported them.
       </p>
       <p>
-        To keep ResTix safe, our moderators may hide, remove or restore listings; restrict an account so that it can browse but
-        can&apos;t list, request or report; or suspend an account, which also takes down its live listings. We may act without notice
-        when we reasonably believe someone is at risk or these Terms have been broken. Every moderation action is recorded with a
-        reason.
+        To keep ResTix safe, our moderators may hide, remove or restore listings; restrict an account so that it can browse and wind
+        down open requests or offers but can&apos;t list, send new requests, accept offers or report; or suspend an account, which also
+        takes down its live listings. The platform owner may also review full request transcripts (messages, offers, shared numbers and
+        outcomes) on <code>/admin/deals</code> when settling a dispute or enforcing these Terms, with each view recorded in the
+        moderation audit log. We may act without notice when we reasonably believe someone is at risk or these Terms have been broken.
+        Every moderation action is recorded with a reason.
       </p>
       <p>
         If you disagree with a decision, appeal from your <Link href="/account">Account page</Link>. Where possible, a different
@@ -170,8 +174,10 @@ export default function TermsPage() {
 
       <h2 id="ending">11. Ending your account</h2>
       <p>
-        You can close your account at any time from your <Link href="/account">Account page</Link>. What we keep after that is
-        described in our <Link href="/privacy">Privacy Policy</Link>.
+        You can close your account at any time from your <Link href="/account">Account page</Link>. Closing it suspends sign-in, takes
+        down your listings, closes open requests and stops emails; we retain its records and keep its WhatsApp number locked against
+        reuse until the owner reopens or permanently deletes the account, as described in our{" "}
+        <Link href="/privacy">Privacy Policy</Link>.
       </p>
       <p>We may restrict, suspend or close accounts that break these Terms or put other users at risk.</p>
 
@@ -185,7 +191,8 @@ export default function TermsPage() {
       </p>
       <p>
         For problems with a listing or the person behind it, use Report on the listing. To challenge a moderation decision, use Appeal on your{" "}
-        <Link href="/account">Account page</Link>.
+        <Link href="/account">Account page</Link>. For questions, account reopening, deletion requests or urgent reports, email{" "}
+        <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
       </p>
     </ProsePage>
   );
